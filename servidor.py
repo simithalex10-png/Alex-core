@@ -1490,15 +1490,15 @@ class Handler(BaseHTTPRequestHandler):
 
 def initialize_creative_storage():
     if not os.environ.get("DATABASE_URL", "").strip():
-        print("[ALEX VISION] DATABASE_URL ausente; armazenamento visual persistente aguardando configuração.")
+        print("[ALEX VISION] DATABASE_URL ausente; armazenamento visual persistente aguardando configuração.", flush=True)
         return False
     try:
         character_core.ensure_schema()
         creative_assets.ensure_schema()
-        print("[ALEX VISION] PostgreSQL acessível; schema de identidade, referências, gerações e projetos validado.")
+        print("[ALEX VISION] PostgreSQL acessível; schema de identidade, referências, gerações e projetos validado.", flush=True)
         return True
     except Exception as exc:
-        print("[ALEX VISION] Schema visual indisponível: " + type(exc).__name__)
+        print("[ALEX VISION] Schema visual indisponível: " + type(exc).__name__, flush=True)
         return False
 
 
