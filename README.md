@@ -1,72 +1,75 @@
 # ALEX CORE
 
-Assistente pessoal com interface web, seleção de provedores de IA e opção de execução local via Ollama.
+Assistente pessoal com interface web, personalidade configurável, histórico local, companheira virtual e integração com modelos de IA online ou locais.
 
-## Acesso pelo iPhone (Render)
+## O que existe neste projeto
 
-O GitHub Pages publica apenas arquivos estáticos. Para conversar pelo Safari, o servidor Python precisa estar hospedado em um serviço como o Render.
+- Interface responsiva para celular e computador.
+- Chat com seleção automática ou manual de provedor.
+- Provedores compatíveis com API de chat: Gemini, OpenAI, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
+- Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
+- Personalidade e notas configuráveis, armazenadas no navegador.
+- Histórico de conversa local.
+- Frieren como companheira visual 2D, com animação e síntese de voz nativa do navegador.
+- Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
-Este repositório já inclui `render.yaml` para criar um Web Service:
-- Runtime: Python
-- Build: `python -m py_compile servidor.py`
-- Start: `python servidor.py`
-- Health check: `/api/status`
+## Implantar para usar no iPhone
 
-### Implantação
+O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para conversar com IA online pelo Safari, publique o serviço em um host de aplicações Python, como Render.
 
-1. Entre no Render com sua conta GitHub.
-2. Crie um Blueprint e selecione este repositório e a branch `main`.
-3. O Render deve detectar o arquivo `render.yaml`.
-4. Antes ou depois do primeiro deploy, configure as variáveis privadas:
-   - `GEMINI_API_KEY`: chave criada no Google AI Studio.
-   - `ALEX_ACCESS_PASSWORD`: senha exclusiva criada por você.
-   - `GEMINI_MODEL`: já definida como `gemini-2.5-flash` no Blueprint.
-5. Faça o deploy e abra a URL HTTPS fornecida pelo Render no Safari.
-6. Digite no campo de senha do ALEX CORE a mesma senha definida em `ALEX_ACCESS_PASSWORD`.
+1. Abra o [Blueprint do Render](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Fsimithalex10-png%2FAlex-core).
+2. Autorize o acesso ao repositório `simithalex10-png/Alex-core` e selecione a branch `main`.
+3. O Render lê o arquivo `render.yaml` e cria o serviço.
+4. Em Environment, configure `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey).
+5. Configure `ALEX_ACCESS_PASSWORD` com uma senha longa e exclusiva. Não reutilize sua senha de outros serviços.
+6. Salve e faça o deploy. Abra a URL HTTPS que o Render fornecer.
+7. No ALEX CORE, digite a mesma senha privada no campo de acesso e escolha Automático ou Google Gemini.
 
-**Nunca envie sua chave de API ou senha pelo chat, nem as coloque no GitHub ou no HTML.** Insira-as somente nos campos privados de Environment do Render.
+**Não envie chaves de API ou senhas no chat, no código HTML ou em commits do GitHub.** Elas devem ficar apenas nas variáveis privadas do servidor.
 
-## Provedores de IA
+## Variáveis de ambiente
 
-O servidor aceita:
-- Google Gemini: `GEMINI_API_KEY`
-- OpenAI: `OPENAI_API_KEY`
-- OpenRouter: `OPENROUTER_API_KEY`
-- Groq: `GROQ_API_KEY`
-- DeepSeek: `DEEPSEEK_API_KEY`
-- Mistral: `MISTRAL_API_KEY`
-- Together AI: `TOGETHER_API_KEY`
+| Variável | Uso |
+|---|---|
+| `GEMINI_API_KEY` | Chave do Google Gemini |
+| `OPENAI_API_KEY` | Chave OpenAI |
+| `GROQ_API_KEY` | Chave Groq |
+| `DEEPSEEK_API_KEY` | Chave DeepSeek |
+| `OPENROUTER_API_KEY` | Chave OpenRouter |
+| `MISTRAL_API_KEY` | Chave Mistral |
+| `TOGETHER_API_KEY` | Chave Together AI |
+| `ALEX_ACCESS_PASSWORD` | Proteção opcional das rotas da API |
+| `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
+| `OLLAMA_MODEL` | Modelo local preferido |
 
-Cada provedor pode receber uma variável opcional de modelo, como `GEMINI_MODEL`. O modo Automático escolhe o primeiro provedor configurado, priorizando OpenAI quando disponível. Com apenas Gemini configurado, ele será usado automaticamente.
+Os nomes de modelo podem ser definidos por variáveis como `GEMINI_MODEL` ou `OPENAI_MODEL`. O modo Automático escolhe um provedor configurado, priorizando Gemini e depois OpenAI.
 
-O uso de provedores online exige internet, está sujeito a cotas, políticas e limites do provedor e pode envolver cobrança conforme a conta e o plano. Não existe uso ilimitado garantido.
+## Executar localmente e usar offline
 
-## Modo local e offline
+É necessário um computador para executar o servidor e o Ollama:
 
-Para executar a IA no próprio computador:
-1. Instale Python 3 e Ollama.
-2. Abra o Ollama e baixe um modelo, por exemplo: `ollama pull qwen2.5:3b`.
-3. Inicie o servidor com `python servidor.py`.
+1. Instale Python 3 e [Ollama](https://ollama.com/download).
+2. Baixe um modelo, por exemplo `ollama pull qwen2.5:3b`.
+3. Execute `python servidor.py` na pasta do projeto.
 4. Abra `http://127.0.0.1:8765`.
 
-Depois de baixar o modelo, a conversa local pode funcionar sem internet. O desempenho depende do hardware disponível. O iPhone, sozinho, não executa este servidor Python/Ollama como um serviço local persistente.
+Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenho depende do computador e do modelo. O iPhone, sozinho, não executa este servidor Python/Ollama de forma persistente. O cache PWA mantém a interface disponível, mas não transforma um provedor online em IA offline.
 
-## Privacidade e armazenamento
+## Privacidade e limites
 
-- As chaves dos provedores ficam nas variáveis de ambiente do servidor, nunca no navegador.
-- No modo online, o texto enviado é processado pelo provedor selecionado, de acordo com os termos e a política dele.
-- No modo local, as mensagens são processadas pelo Ollama no computador.
-- O histórico e as notas atuais são armazenados no `localStorage` do navegador e não sincronizam automaticamente entre aparelhos.
-- A senha opcional `ALEX_ACCESS_PASSWORD` protege a rota de conversa. Use uma senha longa e exclusiva.
-- Não coloque informações confidenciais de terceiros ou da empresa sem autorização.
+- As chaves ficam no ambiente do servidor, não no navegador.
+- A senha protege as rotas de status, pesquisa e chat quando configurada.
+- O histórico, as notas e a personalidade são armazenados no navegador e não sincronizam automaticamente entre aparelhos.
+- No modo online, o conteúdo enviado é processado pelo provedor selecionado e segue as políticas dele.
+- No modo local, o processamento ocorre no Ollama do computador.
+- O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
+- O avatar atual é 2D animado e usa a voz disponível no navegador. Não é um modelo 3D realista nem uma voz neural exclusiva.
 
-## Arquivos principais
+## Arquivos
 
-- `index.html`: interface web.
-- `servidor.py`: servidor HTTP, chat e integrações.
-- `render.yaml`: configuração do serviço Render.
-- `iniciar.bat` e `iniciar.sh`: iniciadores locais, se presentes no repositório.
-
-## Limitações atuais
-
-O ALEX CORE é um projeto em desenvolvimento. A interface da Frieren usa animações 2D e a síntese de voz disponível no navegador; ainda não é um avatar 3D realista. O sistema não tem acesso automático a todos os aplicativos, arquivos ou modelos de IA existentes. Cada integração precisa ser configurada e autorizada.
+- `index.html`: interface e lógica do navegador.
+- `servidor.py`: API HTTP, autenticação simples e roteamento dos modelos.
+- `alex-avatar.svg`: avatar vetorial.
+- `app.webmanifest` e `sw.js`: instalação PWA e cache da interface.
+- `render.yaml`: definição do serviço Render.
+- `.github/workflows/validate.yml`: validação automática de sintaxe.
