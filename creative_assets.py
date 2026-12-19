@@ -38,10 +38,12 @@ def ensure_schema():
             sha256 TEXT NOT NULL, content BYTEA NOT NULL,
             provider_allowed BOOLEAN NOT NULL DEFAULT FALSE,
             review_status TEXT NOT NULL DEFAULT 'reference',
+            is_primary BOOLEAN NOT NULL DEFAULT FALSE,
             metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             deleted_at TIMESTAMPTZ NULL
         )""")
+        cur.execute("ALTER TABLE alex_visual_assets ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT FALSE")
         cur.execute("""CREATE INDEX IF NOT EXISTS alex_visual_assets_character
             ON alex_visual_assets(owner_id, character_id, created_at DESC)
             WHERE deleted_at IS NULL""")
@@ -108,14 +110,18 @@ def create_asset(character_id, data, mime_type, file_name, asset_type="primary",
             raise ValueError("Este personagem já possui o máximo de 20 referências ativas.")
         identifier = str(uuid.uuid4())
         digest = hashlib.sha256(bytes(data)).hexdigest()
+        is_primary = asset_type == "primary"
+        if is_primary:
+            cur.execute("""UPDATE alex_visual_assets SET is_primary=FALSE
+                WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL""", (character_id,))
         cur.execute("""INSERT INTO alex_visual_assets
             (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
-             sha256,content,provider_allowed,review_status,metadata)
-            VALUES(%s,'owner',%s,%s,%s,%s,%s,%s,%s,%s,%s,'reference',%s::jsonb)
+             sha256,content,provider_allowed,review_status,is_primary,metadata)
+            VALUES(%s,'owner',%s,%s,%s,%s,%s,%s,%s,%s,%s,'reference',%s,%s::jsonb)
             RETURNING id,character_id,asset_type,label,file_name,mime_type,byte_size,
-            sha256,provider_allowed,review_status,created_at""",
+            sha256,provider_allowed,review_status,is_primary,created_at""",
             (identifier, character_id, asset_type, label, safe_name, mime_type,
-             len(data), digest, bytes(data), bool(provider_allowed),
+             len(data), digest, bytes(data), bool(provider_allowed), is_primary,
              json.dumps(metadata, ensure_ascii=False)))
         return cur.fetchone()
 
@@ -160,7 +166,7 @@ def list_assets(character_id, include_generated=True):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,character_id,asset_type,label,file_name,mime_type,
-            byte_size,sha256,provider_allowed,review_status,created_at
+            byte_size,sha256,provider_allowed,review_status,is_primary,created_at
             FROM alex_visual_assets WHERE owner_id='owner' AND character_id=%s
             AND deleted_at IS NULL AND (%s OR asset_type <> 'generated')
             ORDER BY created_at DESC LIMIT 150""",
@@ -263,3 +269,19 @@ def list_video_projects(character_id=None):
             AND (%s IS NULL OR character_id=%s) ORDER BY updated_at DESC LIMIT 100""",
             (character_id, character_id))
         return cur.fetchall()
+
+
+def set_primary_asset(character_id, asset_id):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id FROM alex_visual_assets
+            WHERE owner_id='owner' AND id=%s AND character_id=%s
+            AND deleted_at IS NULL AND asset_type <> 'generated'""",
+            (str(asset_id)[:100], str(character_id)[:100]))
+        if not cur.fetchone():
+            return False
+        cur.execute("""UPDATE alex_visual_assets SET is_primary=(id=%s)
+            WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
+            AND asset_type <> 'generated'""",
+            (str(asset_id)[:100], str(character_id)[:100]))
+        return True
