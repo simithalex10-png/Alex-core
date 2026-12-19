@@ -447,7 +447,7 @@ async function loadFrieren3DFile(file){
   const previousUrl=frieren3dObjectUrl;frieren3dObjectUrl=nextUrl;
   if(previousUrl)URL.revokeObjectURL(previousUrl);
   frieren3dActive=true;$('portrait').classList.add('three-d-active');$('frieren3dFallback').hidden=false;
-  setFrieren3DStatus(extension.toUpperCase()+' carregado neste aparelho. Arraste para girar e use a roda/gesto de zoom quando disponível. As animações e expressões dependem do conteúdo real do arquivo.');
+  setFrieren3DStatus(extension.toUpperCase()+' carregado neste aparelho. Arraste para girar e use a roda/gesto de zoom quando disponível. As animações e expressões dependem do conteúdo real do arquivo. A abertura de boca acompanha apenas o estado de fala, não há sincronização labial por fonemas.');
   toast('Modelo 3D carregado localmente.');
  }catch(error){
   URL.revokeObjectURL(nextUrl);
