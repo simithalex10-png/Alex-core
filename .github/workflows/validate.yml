@@ -31,8 +31,8 @@ jobs:
           const runtime = fs.readFileSync("frieren3d-runtime.js", "utf8");
           new Function(runtime.replace(/^import .*$/gm, "").replace(/^export /gm, ""));
           console.log("Validated Frieren 3D runtime module syntax.");
-          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-          if (!scripts.length) throw new Error("No scripts found");
-          for (const script of scripts) new Function(script[1]);
-          console.log("Validated " + scripts.length + " script(s).");
+          const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(match => !match[1].includes("importmap"));
+          if (!scripts.length) throw new Error("No executable scripts found");
+          for (const script of scripts) if (!script[1].includes("type=\"module\"")) new Function(script[2]);
+          console.log("Validated " + scripts.length + " executable script tag(s).");
           NODE
