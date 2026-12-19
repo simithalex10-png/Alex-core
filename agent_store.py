@@ -72,6 +72,18 @@ def ensure_schema():
             "CREATE INDEX IF NOT EXISTS alex_agent_tasks_recent ON alex_agent_tasks(owner_id, status, updated_at DESC)",
             "CREATE INDEX IF NOT EXISTS alex_agent_activity_recent ON alex_agent_activity(owner_id, task_id, created_at DESC)",
             "CREATE INDEX IF NOT EXISTS alex_agent_runs_recent ON alex_agent_runs(owner_id, task_id, started_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_agent_messages (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, task_id TEXT NULL,
+                sender_agent_id TEXT NOT NULL, recipient_agent_id TEXT NOT NULL,
+                message_type TEXT NOT NULL, content TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+            "CREATE INDEX IF NOT EXISTS alex_agent_messages_recent ON alex_agent_messages(owner_id, task_id, created_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_agent_memory (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'operational', content TEXT NOT NULL,
+                importance INTEGER NOT NULL DEFAULT 3, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), UNIQUE(owner_id,agent_id,content))""",
+            "CREATE INDEX IF NOT EXISTS alex_agent_memory_lookup ON alex_agent_memory(owner_id,agent_id,importance DESC,updated_at DESC)",
         ]
         with _connect() as conn, conn.cursor() as cur:
             for sql in statements:
@@ -456,3 +468,76 @@ def record_agent_final(task_id, content):
             ON CONFLICT(id) DO UPDATE SET content=EXCLUDED.content""",(result_id,task_id,OWNER,content))
         cur.execute("UPDATE alex_agent_tasks SET result=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s",(content,OWNER,task_id))
         return True
+
+
+def get_agent_profile(agent_id):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,name,role,personality,status,config,created_at,updated_at
+            FROM alex_agents WHERE owner_id=%s AND id=%s""", (OWNER, str(agent_id)[:80]))
+        return cur.fetchone()
+
+
+def record_agent_message(task_id, sender, recipient, message_type, content):
+    ensure_schema()
+    from agent_collaboration import validate_agent_message
+    item = validate_agent_message({"sender":sender,"recipient":recipient,"type":message_type,"content":content})
+    message_id = str(uuid.uuid4())
+    with _connect() as conn, conn.cursor() as cur:
+        if task_id:
+            cur.execute("SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND id=%s", (OWNER,str(task_id)[:100]))
+            if not cur.fetchone():
+                raise ValueError("Missão não encontrada para vincular a mensagem.")
+        cur.execute("""INSERT INTO alex_agent_messages
+            (id,owner_id,task_id,sender_agent_id,recipient_agent_id,message_type,content)
+            VALUES(%s,%s,%s,%s,%s,%s,%s)""",
+            (message_id,OWNER,str(task_id)[:100] if task_id else None,item["sender"],
+             item["recipient"],item["type"],item["content"]))
+    return message_id
+
+
+def list_agent_messages(task_id=None, limit=50):
+    ensure_schema()
+    limit=max(1,min(100,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        if task_id:
+            cur.execute("""SELECT id,task_id,sender_agent_id,recipient_agent_id,message_type,content,created_at
+                FROM alex_agent_messages WHERE owner_id=%s AND task_id=%s
+                ORDER BY created_at DESC LIMIT %s""",(OWNER,str(task_id)[:100],limit))
+        else:
+            cur.execute("""SELECT id,task_id,sender_agent_id,recipient_agent_id,message_type,content,created_at
+                FROM alex_agent_messages WHERE owner_id=%s ORDER BY created_at DESC LIMIT %s""",(OWNER,limit))
+        return cur.fetchall()
+
+
+def save_agent_memory(agent_id, content, category="operational", importance=3):
+    ensure_schema()
+    agent_id=str(agent_id)[:80]
+    content=str(content or "").strip()[:2000]
+    if not content or not get_agent_profile(agent_id):
+        raise ValueError("Agente inexistente ou memória vazia.")
+    importance=max(1,min(5,int(importance)))
+    memory_id=str(uuid.uuid4())
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agent_memory(id,owner_id,agent_id,category,content,importance)
+            VALUES(%s,%s,%s,%s,%s,%s)
+            ON CONFLICT(owner_id,agent_id,content) DO UPDATE SET
+            category=EXCLUDED.category,importance=EXCLUDED.importance,updated_at=NOW()""",
+            (memory_id,OWNER,agent_id,str(category)[:40],content,importance))
+        cur.execute("SELECT id FROM alex_agent_memory WHERE owner_id=%s AND agent_id=%s AND content=%s",
+            (OWNER,agent_id,content))
+        return cur.fetchone()["id"]
+
+
+def list_agent_memory(agent_id, query="", limit=20):
+    ensure_schema()
+    agent_id=str(agent_id)[:80]
+    query=str(query or "").strip()[:120]
+    limit=max(1,min(50,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,agent_id,category,content,importance,created_at,updated_at
+            FROM alex_agent_memory WHERE owner_id=%s AND agent_id=%s
+            AND (%s='' OR content ILIKE %s)
+            ORDER BY importance DESC,updated_at DESC LIMIT %s""",
+            (OWNER,agent_id,query,"%"+query+"%",limit))
+        return cur.fetchall()
