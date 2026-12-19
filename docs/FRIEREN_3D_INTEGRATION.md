@@ -1,0 +1,67 @@
+# Frieren 3D runtime integration
+
+## Current scope
+
+This branch adds an isolated browser runtime for loading real VRM/GLB assets. It does not claim that the current GLB prototypes are rigged or animated. The existing SVG avatar, chat, browser speech synthesis, and backend AI routes remain untouched.
+
+## Files
+
+- `frieren3d-runtime.js`: lazy Three.js + `@pixiv/three-vrm` runtime, renderer lifecycle, resize handling, VRM expression controls, animation mixer for clips embedded in the loaded glTF, and explicit disposal.
+- `docs/FRIEREN_3D_INTEGRATION.md`: integration contract and validation requirements.
+
+## Runtime API
+
+Load the module with:
+
+```html
+<script type="module" src="/frieren3d-runtime.js"></script>
+```
+
+After the module loads:
+
+```js
+const runtime = window.AlexFrieren3D.create({
+  mount: document.querySelector("#frieren3dMount"),
+  modelUrl: "/assets/frieren/frieren.vrm",
+  outfitUrls: {
+    classic: "/assets/frieren/frieren.vrm",
+    gothic: "/assets/frieren/outfits/gothic.vrm"
+  },
+  onStatus: ({ state, detail }) => console.info("[Frieren 3D]", state, detail)
+});
+await runtime.init();
+runtime.setExpression("happy", 0.8);
+runtime.setTalking(true);
+runtime.setTalking(false);
+await runtime.setOutfit("gothic");
+runtime.dispose();
+```
+
+The example URLs are deployment paths, not files included in this commit. Do not point the runtime at the current six GLB prototypes and call them rigged outfits. They have no skeleton, clips, or morph targets according to the delivery audit.
+
+## Important technical boundaries
+
+- VRM loading is validated by checking the loader's `gltf.userData.vrm`.
+- Generic GLB loading is supported for inspection, but it is not automatically treated as a humanoid VRM.
+- Facial expressions require actual VRM expression presets/morph targets in the model.
+- Animation playback requires actual clips embedded in the glTF. The runtime does not synthesize or fake animation clips.
+- Outfit replacement currently loads a separate asset URL. A shared-skeleton modular outfit system requires model assets authored and validated against the same rig.
+- `setTalking` is a coarse mouth-open state only. `setViseme` accepts real externally computed viseme weights; phoneme-level lip sync is not implemented by this module.
+- The existing browser SpeechSynthesis API does not expose PCM/audio samples consistently. Real audio-driven lip sync requires an audio source with analyzable samples or viseme timestamps.
+- Three.js and three-vrm are loaded from jsDelivr at pinned versions. A future production-hardening step should vendor/bundle dependencies and pin integrity through the project's build pipeline.
+
+## Existing ALEX CORE integration
+
+The existing `#companion` page and `talk(message, 'companion')` flow remain the source of conversation. The existing `speak(text)` function remains the source of browser speech. This module intentionally exposes a small API rather than creating another AI, conversation history, memory store, or speech engine.
+
+## Required model package before enabling the viewer
+
+- One validated humanoid VRM with humanoid skeleton and facial expression presets.
+- Ten tested expression mappings (some may map to VRM standard presets; custom expressions must be present in the asset).
+- Ten actual animation clips, either embedded in a supported glTF or loaded through a separately implemented VRMA pipeline.
+- Six outfit assets sharing the same skeleton and proportions, or a documented separate-model fallback with identity validation.
+- Preview and source project/license information.
+
+## Validation status
+
+Static source checks are possible in CI. Browser/WebGL rendering, iPhone performance, real VRM expression playback, animation playback, and audio-driven lip sync must be tested with the actual model files on target browsers. They are not declared passed by this branch.
