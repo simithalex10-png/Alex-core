@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from agent_core import build_plan
+from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
 
@@ -674,11 +675,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True, "tool": tool_name, "result": result})
                 return
             if request_path == "/api/agents/plan":
-                plan = build_plan(data.get("title", ""), data.get("description", ""))
+                plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
                 self.send_json(200, {"ok": True, "plan": plan})
                 return
             if request_path == "/api/agents/tasks":
-                plan = build_plan(data.get("title", ""), data.get("description", ""))
+                plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
                 task = agent_store.create_task(plan, data.get("priority", "normal"))
                 self.send_json(201, {"ok": True, "task": task})
                 return
