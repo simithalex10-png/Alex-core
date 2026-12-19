@@ -1072,5 +1072,8 @@ $('agentPlanForm').addEventListener('submit',async event=>{
 setInterval(()=>{if(accessPassword&&document.visibilityState==='visible')refreshAgentTasks()},15000);
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
-</script><script type="module" src="/frieren3d-runtime.js"></script>
+</script><script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
+<script type="module" src="/frieren3d-runtime.js"></script>
 </body></html>
