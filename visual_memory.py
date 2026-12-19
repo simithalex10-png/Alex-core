@@ -65,8 +65,6 @@ def perceptual_hash(image_bytes):
     median = ordered[len(ordered)//2]
     bits = 0
     for value, u, v in coeffs:
-        if (u, v) == (0, 0):
-            continue
         bits = (bits << 1) | int(value > median)
     return f"{bits:016x}"
 
