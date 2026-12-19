@@ -97,6 +97,20 @@ def ensure_schema():
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER NOT NULL DEFAULT 60")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
             cur.execute("CREATE INDEX IF NOT EXISTS alex_agent_steps_queue ON alex_agent_steps(owner_id,status,priority,updated_at)")
+            cur.execute("ALTER TABLE alex_agent_tasks ADD COLUMN IF NOT EXISTS autonomy_cycle INTEGER NOT NULL DEFAULT 0")
+            cur.execute("""CREATE TABLE IF NOT EXISTS alex_agent_reviews (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, task_id TEXT NOT NULL,
+                cycle INTEGER NOT NULL DEFAULT 0, step_key TEXT NOT NULL DEFAULT '',
+                reviewer_agent_id TEXT NOT NULL, review_type TEXT NOT NULL,
+                decision TEXT NOT NULL, content JSONB NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(owner_id,task_id,cycle,step_key,reviewer_agent_id,review_type))""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS alex_agent_plan_versions (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, task_id TEXT NOT NULL,
+                version INTEGER NOT NULL, cycle INTEGER NOT NULL, reason TEXT NOT NULL,
+                plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(owner_id,task_id,version))""")
+
             # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
             # são somente leitura ou geração de texto, então podem ser repetidas.
             cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
@@ -362,6 +376,123 @@ def fail_task(task_id, message, actor="system"):
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
             VALUES(%s,%s,%s,%s,%s)""",(task_id,OWNER,actor,action,detail))
         return True
+
+
+
+def record_agent_review(task_id, cycle, step_key, reviewer_agent_id, review_type, decision, content):
+    """Persiste revisão idempotente e impede o agente avaliado de assinar sua própria auditoria."""
+    ensure_schema()
+    reviewer = str(reviewer_agent_id)[:80]
+    kind = str(review_type)[:40]
+    if kind == "audit" and reviewer != "auditor":
+        raise PermissionError("Somente o Auditor pode registrar uma auditoria.")
+    if kind == "step" and reviewer not in ("researcher","developer","analyst","auditor","frieren"):
+        raise ValueError("Revisor inválido.")
+    if decision not in ("approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
+        raise ValueError("Decisão de revisão inválida.")
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agent_reviews
+            (id,owner_id,task_id,cycle,step_key,reviewer_agent_id,review_type,decision,content)
+            SELECT %s,%s,id,%s,%s,%s,%s,%s,%s::jsonb FROM alex_agent_tasks
+            WHERE owner_id=%s AND id=%s
+            ON CONFLICT(owner_id,task_id,cycle,step_key,reviewer_agent_id,review_type) DO NOTHING""",
+            (str(uuid.uuid4()),OWNER,int(cycle),str(step_key)[:80],reviewer,kind,decision,
+             json.dumps(content,ensure_ascii=False)[:10000],OWNER,str(task_id)[:100]))
+        return cur.rowcount == 1
+
+
+def hold_task_for_audit(task_id, reason):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE alex_agent_tasks SET status='paused',error=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s AND status='completed'",
+                    (str(reason)[:1000],OWNER,task_id))
+        if cur.rowcount:
+            cur.execute("UPDATE alex_agent_runs SET status='paused' WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued')",(OWNER,task_id))
+            cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+                VALUES(%s,%s,'auditor','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
+        return cur.rowcount == 1
+
+
+def reject_task_after_audit(task_id, reason):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("UPDATE alex_agent_tasks SET status='failed',error=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s AND status='completed'",
+                    (str(reason)[:1000],OWNER,task_id))
+        if cur.rowcount:
+            cur.execute("UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','paused')",(str(reason)[:1000],OWNER,task_id))
+            cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+                VALUES(%s,%s,'auditor','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
+        return cur.rowcount == 1
+
+
+def append_replan(task_id, normalized_steps, reason, max_cycles=3):
+    """Acrescenta subtarefas novas em transação; somente IDs novos e DAG validado."""
+    ensure_schema()
+    if not isinstance(normalized_steps,list) or not 1 <= len(normalized_steps) <= 6:
+        raise ValueError("Replanejamento precisa conter de 1 a 6 novas etapas.")
+    from agent_orchestrator import validate_plan_steps
+    payload = [{
+        "id":s["id"],"title":s["title"],"tool":s["tool"],"arguments":s["arguments"],
+        "agent_id":s["agent_id"],"depends_on":s.get("depends_on",[]),
+        "priority":s.get("priority","normal"),"timeout_seconds":s.get("timeout_seconds",60)
+    } for s in normalized_steps]
+    normalized = validate_plan_steps(payload,max_steps=6)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status,autonomy_cycle FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE",(OWNER,task_id))
+        task=cur.fetchone()
+        if not task or task["status"] not in ("completed","paused"):
+            raise ValueError("Missão não está em estado válido para replanejar.")
+        cycle=int(task.get("autonomy_cycle") or 0)
+        if cycle >= max(1,min(3,int(max_cycles))):
+            raise ValueError("Limite de ciclos autônomos atingido.")
+        cur.execute("SELECT step_key,status FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s",(OWNER,task_id))
+        existing=cur.fetchall()
+        known={row["step_key"] for row in existing}
+        completed={row["step_key"] for row in existing if row["status"]=="completed"}
+        if any(s["id"] in known for s in normalized):
+            raise ValueError("O replanejamento tentou duplicar uma subtarefa existente.")
+        for s in normalized:
+            if any(dep not in {x["id"] for x in normalized} and dep not in completed for dep in s["depends_on"]):
+                raise ValueError("Nova subtarefa depende de etapa anterior ainda não concluída.")
+        cur.execute("SELECT COALESCE(MAX(position),0) AS position FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s",(OWNER,task_id))
+        position=cur.fetchone()["position"]
+        for s in normalized:
+            detail=json.dumps({"tool":s["tool"],"arguments":s["arguments"]},ensure_ascii=False)
+            cur.execute("""INSERT INTO alex_agent_steps
+                (id,task_id,owner_id,step_key,title,detail,status,position,agent_id,depends_on,priority,timeout_seconds,idempotency_key)
+                VALUES(%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s::jsonb,%s,%s,%s)""",
+                (str(uuid.uuid4()),task_id,OWNER,s["id"],s["title"],detail,position+1,s["agent_id"],
+                 json.dumps(s["depends_on"]),s["priority"],s["timeout_seconds"],task_id+":"+s["id"]))
+            position+=1
+        next_cycle=cycle+1
+        cur.execute("UPDATE alex_agent_tasks SET status='approved',autonomy_cycle=%s,error=NULL,updated_at=NOW() WHERE owner_id=%s AND id=%s",
+                    (next_cycle,OWNER,task_id))
+        cur.execute("UPDATE alex_agent_runs SET status='queued',finished_at=NULL WHERE owner_id=%s AND task_id=%s AND status IN ('paused','completed','failed')",(OWNER,task_id))
+        cur.execute("INSERT INTO alex_agent_runs(id,task_id,owner_id,status) VALUES(%s,%s,%s,'queued')",(str(uuid.uuid4()),task_id,OWNER))
+        cur.execute("SELECT COALESCE(MAX(version),0)+1 AS version FROM alex_agent_plan_versions WHERE owner_id=%s AND task_id=%s",(OWNER,task_id))
+        version=cur.fetchone()["version"]
+        plan=[{"id":s["id"],"title":s["title"],"agent_id":s["agent_id"],"depends_on":s["depends_on"],"tool":s["tool"]} for s in normalized]
+        cur.execute("""INSERT INTO alex_agent_plan_versions(id,owner_id,task_id,version,cycle,reason,plan)
+            VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb)""",
+            (str(uuid.uuid4()),OWNER,task_id,version,next_cycle,str(reason)[:1000],json.dumps(plan,ensure_ascii=False)))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,'frieren','mission_replanned',%s)""",
+            (task_id,OWNER,"Ciclo "+str(next_cycle)+": "+str(reason)[:800]))
+        cur.execute("SELECT COUNT(*) AS total,COUNT(*) FILTER (WHERE status='completed') AS done FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s",(OWNER,task_id))
+        counts=cur.fetchone()
+        progress=int(counts["done"]*100/max(1,counts["total"]))
+        cur.execute("UPDATE alex_agent_tasks SET progress=%s WHERE owner_id=%s AND id=%s",(progress,OWNER,task_id))
+        return {"cycle":next_cycle,"version":version,"added":len(normalized)}
+
+
+def list_agent_reviews(task_id, limit=50):
+    ensure_schema()
+    limit=max(1,min(100,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT cycle,step_key,reviewer_agent_id,review_type,decision,content,created_at
+            FROM alex_agent_reviews WHERE owner_id=%s AND task_id=%s ORDER BY created_at DESC LIMIT %s""",
+            (OWNER,str(task_id)[:100],limit))
+        return cur.fetchall()
 
 
 def list_agents():
