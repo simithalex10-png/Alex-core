@@ -706,7 +706,18 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/images/generate":
                 from image_engine import generate_image
                 prompt = str(data.get("prompt", "")).strip()
-                result = generate_image(prompt)
+                if not prompt:
+                    self.send_json(400, {"error": "Descreva a imagem que deseja criar."})
+                    return
+                try:
+                    result = generate_image(prompt)
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:300]})
+                    return
+                except Exception as exc:
+                    print("[ALEX VISION] Falha na geração: " + type(exc).__name__ + ": " + str(exc)[:400])
+                    self.send_json(502, {"error": "Falha na geração de imagem: " + str(exc)[:350]})
+                    return
                 self.send_json(200, {"ok": True, **result})
                 return
             if request_path == "/api/agents/control":
