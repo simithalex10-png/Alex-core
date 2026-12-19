@@ -91,6 +91,12 @@ def ensure_schema():
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS last_error TEXT NULL")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NULL")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS agent_id TEXT NOT NULL DEFAULT 'frieren'")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS depends_on JSONB NOT NULL DEFAULT '[]'::jsonb")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS priority TEXT NOT NULL DEFAULT 'normal'")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER NOT NULL DEFAULT 60")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
+            cur.execute("CREATE INDEX IF NOT EXISTS alex_agent_steps_queue ON alex_agent_steps(owner_id,status,priority,updated_at)")
             # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
             # são somente leitura ou geração de texto, então podem ser repetidas.
             cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
@@ -129,7 +135,8 @@ def _task(cur, task_id):
     task = cur.fetchone()
     if not task:
         return None
-    cur.execute("""SELECT id,step_key,title,detail,status,result,position,updated_at
+    cur.execute("""SELECT id,step_key,title,detail,status,result,position,updated_at,
+        agent_id,depends_on,priority,attempts,timeout_seconds,last_error
         FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s ORDER BY position""", (OWNER, task_id))
     task["steps"] = cur.fetchall()
     cur.execute("""SELECT id,actor,action,detail,created_at FROM alex_agent_activity
@@ -155,9 +162,11 @@ def create_task(plan, priority="normal"):
             (task_id, OWNER, title, description, priority if priority in ("low","normal","high") else "normal", plan["risk"], status))
         for position, step in enumerate(plan["steps"], 1):
             cur.execute("""INSERT INTO alex_agent_steps
-                (id,task_id,owner_id,step_key,title,detail,status,position)
-                VALUES(%s,%s,%s,%s,%s,%s,'pending',%s)""",
-                (str(uuid.uuid4()), task_id, OWNER, step["id"], step["title"], step["detail"], position))
+                (id,task_id,owner_id,step_key,title,detail,status,position,agent_id,depends_on,priority,timeout_seconds,idempotency_key)
+                VALUES(%s,%s,%s,%s,%s,%s,'pending',%s,%s,%s::jsonb,%s,%s,%s)""",
+                (str(uuid.uuid4()), task_id, OWNER, step["id"], step["title"], step["detail"], position,
+                 step.get("agent_id","frieren"), json.dumps(step.get("depends_on",[])), step.get("priority","normal"),
+                 max(10,min(120,int(step.get("timeout_seconds",60)))), task_id+":"+step["id"]))
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
             VALUES(%s,%s,'admin','created','Tarefa criada e enviada para aprovação.')""", (task_id, OWNER))
         return _task(cur, task_id)
@@ -246,9 +255,16 @@ def _advance_task_unlocked(task_id, actor="admin"):
         cur.execute("SELECT COUNT(*) AS active FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s AND status='running'", (OWNER,task_id))
         if cur.fetchone()["active"]:
             raise ValueError("Já existe uma etapa desta tarefa em execução.")
-        cur.execute("""SELECT id,step_key,title,detail FROM alex_agent_steps
-            WHERE owner_id=%s AND task_id=%s AND status='pending'
-            ORDER BY position LIMIT 1 FOR UPDATE""", (OWNER,task_id))
+        cur.execute("""SELECT s.id,s.step_key,s.title,s.detail,s.agent_id,s.depends_on,s.timeout_seconds
+            FROM alex_agent_steps s
+            WHERE s.owner_id=%s AND s.task_id=%s AND s.status='pending'
+            AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(s.depends_on) dep(step_key)
+                WHERE NOT EXISTS (SELECT 1 FROM alex_agent_steps d WHERE d.owner_id=s.owner_id
+                    AND d.task_id=s.task_id AND d.step_key=dep.step_key AND d.status='completed')
+            )
+            ORDER BY CASE s.priority WHEN 'high' THEN 0 WHEN 'normal' THEN 1 ELSE 2 END,
+                     s.position LIMIT 1 FOR UPDATE""", (OWNER,task_id))
         step = cur.fetchone()
         if not step:
             raise ValueError("Não há etapas pendentes para executar.")
@@ -422,7 +438,12 @@ def list_runnable_tasks(limit=5):
                 AND r.owner_id=t.owner_id AND r.status IN ('queued','running'))
             AND EXISTS (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=t.id
                 AND s.owner_id=t.owner_id AND s.status='pending'
-                AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW()))
+                AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW())
+                AND NOT EXISTS (
+                    SELECT 1 FROM jsonb_array_elements_text(s.depends_on) dep(step_key)
+                    WHERE NOT EXISTS (SELECT 1 FROM alex_agent_steps d WHERE d.owner_id=s.owner_id
+                        AND d.task_id=s.task_id AND d.step_key=dep.step_key AND d.status='completed')
+                ))
             ORDER BY t.priority DESC,t.created_at ASC LIMIT %s""",(OWNER,limit))
         return [row["id"] for row in cur.fetchall()]
 
@@ -547,15 +568,7 @@ def list_agent_memory(agent_id, query="", limit=20):
         return cur.fetchall()
 
 
-# Limite global por processo: impede que o worker e ações administrativas executem
-# ferramentas simultaneamente em tarefas diferentes na instância web.
-_EXECUTION_LOCK = threading.Lock()
-
-
+# O claim usa SELECT ... FOR UPDATE por missão e UPDATE condicional da etapa.
+# Isso permite paralelismo entre missões sem permitir duas claims da mesma etapa.
 def advance_task(task_id, actor="admin"):
-    if not _EXECUTION_LOCK.acquire(blocking=False):
-        raise RuntimeError("Limite de concorrência atingido: outra etapa está em execução.")
-    try:
-        return _advance_task_unlocked(task_id, actor)
-    finally:
-        _EXECUTION_LOCK.release()
+    return _advance_task_unlocked(task_id, actor)
