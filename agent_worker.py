@@ -30,7 +30,8 @@ def _model_review(task, step):
     spec = json.loads(step.get("detail") or "{}")
     agent_id = agent_for_tool(spec.get("tool", ""))
     profile = agent_store.get_agent_profile(agent_id) or {}
-    messages = build_review_messages(agent_id, task, step, profile)
+    memories = agent_store.list_agent_memory(agent_id, step.get("title", ""), 5)
+    messages = build_review_messages(agent_id, task, step, profile, memories)
     answer, model = remote_chat("gemini", messages)
     review = answer[:1200]
     agent_store.record_agent_message(
