@@ -898,7 +898,7 @@ class Handler(BaseHTTPRequestHandler):
                     diagnostics["duration_ms"] = round((time.monotonic() - started) * 1000)
                     record_provider_telemetry(diagnostics)
                     self.send_json(502, {"ok": False, **diagnostics,
-                        "communication": "failed", "message": str(exc)})
+                        "communication": "failed", "message": str(exc), "error": str(exc)})
                 return
             message = str(data.get("message", "")).strip()[:5000]
             if not message:
