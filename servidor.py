@@ -38,7 +38,7 @@ PROVIDERS = {
     "openai": {"label": "OpenAI", "url": "https://api.openai.com/v1/chat/completions", "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL", "default": "gpt-4o-mini"},
     "openrouter": {"label": "OpenRouter", "url": "https://openrouter.ai/api/v1/chat/completions", "key": "OPENROUTER_API_KEY", "model": "OPENROUTER_MODEL", "default": "openai/gpt-4o-mini"},
     "groq": {"label": "Groq", "url": "https://api.groq.com/openai/v1/chat/completions", "key": "GROQ_API_KEY", "model": "GROQ_MODEL", "default": "llama-3.3-70b-versatile"},
-    "gemini": {"label": "Google Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "key": "GEMINI_API_KEY", "model": "GEMINI_MODEL", "default": "gemini-2.5-flash"},
+    "gemini": {"label": "Google Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "key": "GEMINI_API_KEY", "model": "GEMINI_MODEL", "default": "gemini-3.5-flash-lite"},
     "deepseek": {"label": "DeepSeek", "url": "https://api.deepseek.com/chat/completions", "key": "DEEPSEEK_API_KEY", "model": "DEEPSEEK_MODEL", "default": "deepseek-chat"},
     "mistral": {"label": "Mistral", "url": "https://api.mistral.ai/v1/chat/completions", "key": "MISTRAL_API_KEY", "model": "MISTRAL_MODEL", "default": "mistral-small-latest"},
     "together": {"label": "Together AI", "url": "https://api.together.xyz/v1/chat/completions", "key": "TOGETHER_API_KEY", "model": "TOGETHER_MODEL", "default": "meta-llama/Llama-3.3-70B-Instruct-Turbo"},
@@ -892,7 +892,7 @@ class Handler(BaseHTTPRequestHandler):
                         "communication": "ok", "message": "Gemini respondeu corretamente."})
                 except gemini_provider.GeminiProviderError as exc:
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None) or {
-                        "provider": provider_name, "model": os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                        "provider": provider_name, "model": os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite"),
                         "result": "error", "http_status": exc.http_status,
                         "duration_ms": round((time.monotonic() - started) * 1000),
                         "input_tokens": None, "output_tokens": None,
