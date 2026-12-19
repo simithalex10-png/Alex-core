@@ -757,6 +757,19 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX VIDEO] Consulta da tarefa falhou: " + type(exc).__name__, flush=True)
                 self.send_json(503, {"error": "Não foi possível consultar o status da geração."})
             return
+        if path == "/api/creative/video-projects/versions":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            project_id = query.get("id", [""])[0].strip()
+            if not project_id:
+                self.send_json(400, {"error": "Informe id do projeto."})
+                return
+            try:
+                self.send_json(200, {"versions": creative_assets.list_video_project_versions(project_id)})
+            except Exception as exc:
+                self.send_json(503, {"error": "Histórico de versões do projeto indisponível."})
+            return
         if path == "/api/creative/video-projects":
             if not self.require_access():
                 return
