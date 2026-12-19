@@ -295,7 +295,25 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <input class="field" id="visionFilmCamera" placeholder="Câmera e movimento de câmera">
     <input class="field" id="visionFilmDuration" type="number" min="1" max="600" value="30" placeholder="Duração em segundos">
     <div class="settings-actions"><button class="btn" id="visionSaveFilm" type="button">Salvar projeto e cenas</button></div>
-    <p class="foot">Sem provedor de vídeo configurado. Este projeto salva roteiro, cenas e parâmetros para futura geração; não cria vídeo.</p>
+    <p class="foot">Este bloco salva quadros-chave e estrutura narrativa. Vídeo só é habilitado quando o adaptador oficial e suas credenciais estiverem configurados.</p>
+   </div>
+   <div class="panel" style="margin-top:14px" id="visionCinematicStudio">
+    <div class="panel-head"><h3>Cinematic Studio · pipeline criativo</h3><span class="tag">8 ESPECIALISTAS</span></div>
+    <p class="foot">O planejamento é executado por especialistas com contratos distintos. A geração de imagens e vídeo continua separada e exige aprovação.</p>
+    <textarea id="visionPipelineRequest" maxlength="5000" placeholder="Ex.: A personagem caminha por uma cidade medieval sob chuva, encontra uma antiga torre e observa as luzes ao longe."></textarea>
+    <div class="settings-actions"><button class="btn primary" id="visionPipelinePlan" type="button">Planejar sequência com agentes</button></div>
+    <div id="visionPipelineOutput" class="provider-list" aria-live="polite">Nenhum planejamento criado.</div>
+    <div class="divider"></div>
+    <div class="panel-head"><h3>Geração de vídeo real</h3><span class="tag" id="visionVideoProviderStatus">VERIFICANDO</span></div>
+    <p class="foot" id="visionVideoProviderDetails">Consultando provedores configurados no servidor…</p>
+    <div class="field-wrap"><label for="visionVideoPrompt">Direção de movimento e vídeo</label><textarea id="visionVideoPrompt" maxlength="5000" placeholder="Descreva a ação, o movimento, a câmera e a continuidade da cena."></textarea></div>
+    <div class="field-wrap"><label for="visionVideoStartFrame">Quadro inicial aprovado e autorizado</label><select id="visionVideoStartFrame" class="select"><option value="">Somente texto</option></select></div>
+    <div class="field-wrap"><label for="visionVideoDuration">Duração do clipe</label><select id="visionVideoDuration" class="select"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>
+    <div class="field-wrap"><label for="visionVideoRatio">Proporção do vídeo</label><select id="visionVideoRatio" class="select"><option value="16:9">16:9 horizontal</option><option value="9:16">9:16 vertical</option></select></div>
+    <div class="settings-actions"><button class="btn primary" id="visionVideoGenerate" type="button">Enviar tarefa de vídeo</button></div>
+    <div class="field-wrap"><label for="visionVideoTaskId">ID da tarefa</label><input id="visionVideoTaskId" class="field" placeholder="Será preenchido após o envio"></div>
+    <div class="settings-actions"><button class="btn" id="visionVideoCheck" type="button">Consultar status</button></div>
+    <p class="foot" id="visionVideoTaskStatus" role="status">Nenhuma tarefa enviada. O modo de quadros-chave permanece disponível.</p>
    </div>
    <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionSurprise" type="button">✦ Criar ideia com IA</button><button class="btn" id="visionCharacter" type="button">♙ Usar personagem ativo</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
    <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
@@ -410,7 +428,9 @@ async function loadVisualReferences(){
  const id=$('visionIdentitySelect').value;if(!id||!adminAuth)return;
  const data=await adminRequest('/api/creative/assets?character_id='+encodeURIComponent(id));
  const box=$('visionReferenceList');box.replaceChildren();
+ const frameSelect=$('visionVideoStartFrame');if(frameSelect){frameSelect.replaceChildren(new Option('Somente texto',''))}
  (data.assets||[]).filter(item=>item.asset_type!=='generated').forEach(item=>{
+  if(frameSelect&&item.review_status==='approved'&&item.provider_allowed&&['image/png','image/jpeg'].includes(item.mime_type))frameSelect.add(new Option((item.label||item.file_name)+' · '+item.asset_type,item.id));
   const row=document.createElement('div');row.className='provider-row';
   const title=document.createElement('strong');title.textContent=item.label||item.file_name+' · '+item.asset_type;
   const meta=document.createElement('p');meta.className='foot';meta.textContent=item.mime_type+' · '+Math.round(item.byte_size/1024)+' KB · '+(item.provider_allowed?'envio autorizado':'privada')+(item.is_primary?' · PRINCIPAL':'');
@@ -419,9 +439,12 @@ async function loadVisualReferences(){
   const actions=document.createElement('div');actions.className='actions';
   const primary=document.createElement('button');primary.type='button';primary.className='btn';primary.textContent=item.is_primary?'Principal':'Definir como principal';primary.disabled=!!item.is_primary;
   primary.addEventListener('click',async()=>{await adminRequest('/api/creative/assets/primary',{method:'POST',body:JSON.stringify({character_id:id,asset_id:item.id})});await loadVisualReferences()});
+  const approve=document.createElement('button');approve.type='button';approve.className='btn';approve.textContent=item.review_status==='approved'?'Aprovada':'Aprovar';
+  approve.disabled=item.review_status==='approved';
+  approve.addEventListener('click',async()=>{await adminRequest('/api/creative/assets/review',{method:'POST',body:JSON.stringify({id:item.id,decision:'approved'})});await loadVisualReferences()});
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Excluir';
   remove.addEventListener('click',async()=>{if(!window.confirm('Excluir esta referência?'))return;await adminRequest('/api/creative/assets?id='+encodeURIComponent(item.id),{method:'DELETE'});await loadVisualReferences()});
-  actions.append(primary,remove);row.append(title,meta,thumb,actions);box.appendChild(row);
+  actions.append(primary,approve,remove);row.append(title,meta,thumb,actions);box.appendChild(row);
  });
  if(!box.childElementCount)box.textContent='Nenhuma referência enviada.';
 }
@@ -452,6 +475,59 @@ $('visionPromptAssist').addEventListener('click',async()=>{
   const result=await response.json();if(!response.ok)throw Error(result.error||'Assistente indisponível');
   $('visionPrompt').value=String(result.reply||'').slice(0,5000);toast('Prompt estruturado.');
  }catch(error){toast('Assistente: '+error.message)}finally{button.disabled=false}
+});
+async function loadVideoCapabilities(){
+ try{
+  const data=await adminRequest('/api/creative/video/providers');
+  const veo=data.providers?.vertex_veo||{};
+  $('visionVideoProviderStatus').textContent=veo.configured?'VEO DISPONÍVEL':'AGUARDANDO CREDENCIAIS';
+  $('visionVideoProviderDetails').textContent=veo.configured?'Google Vertex AI · '+(veo.models||[]).join(', ')+' · texto para vídeo e imagem para vídeo.':'Veo 3.1 está implementado, mas requer '+(veo.requirements||[]).join(', ')+'. O ALEX CORE não usa Sora, cuja API foi encerrada.';
+ }catch(error){$('visionVideoProviderStatus').textContent='INDISPONÍVEL';$('visionVideoProviderDetails').textContent=error.message}
+}
+$('visionPipelinePlan').addEventListener('click',async()=>{
+ const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
+ if(!characterId){toast('Selecione um personagem visual salvo.');return}
+ if(!request){toast('Descreva a sequência que deseja planejar.');return}
+ const button=$('visionPipelinePlan');button.disabled=true;button.textContent='Planejando…';
+ try{
+  const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,project_name:$('visionFilmName').value||'Projeto criativo'})});
+  const pipeline=data.pipeline,project=pipeline.project.project||pipeline.project;
+  const summary=document.createElement('div');summary.className='provider-row';
+  const heading=document.createElement('strong');heading.textContent='Plano criado · '+(project.scenes||[]).length+' cenas · '+(project.total_duration_seconds||0)+' segundos';
+  const details=document.createElement('p');details.className='foot';details.textContent='Agentes executados: '+pipeline.agents.map(x=>x.agent).join(' → ')+'. Aprovação humana necessária antes de gerar ativos.';
+  summary.append(heading,details);
+  const sceneList=document.createElement('ol');
+  (project.scenes||[]).forEach(scene=>{const li=document.createElement('li');li.textContent=scene.title+': '+scene.description+' · '+scene.duration_seconds+'s';sceneList.appendChild(li)});
+  $('visionPipelineOutput').replaceChildren(summary,sceneList);
+  $('visionFilmName').value=project.name||$('visionFilmName').value;
+  $('visionFilmScript').value=project.script||request;
+  toast('Pipeline criativo planejado e salvo no PostgreSQL.');
+ }catch(error){toast('Falha no pipeline: '+error.message)}
+ finally{button.disabled=false;button.textContent='Planejar sequência com agentes'}
+});
+$('visionVideoGenerate').addEventListener('click',async()=>{
+ const characterId=$('visionIdentitySelect').value;
+ if(!characterId){toast('Selecione o personagem do projeto.');return}
+ const prompt=$('visionVideoPrompt').value.trim();if(!prompt){toast('Descreva o movimento do vídeo.');return}
+ const button=$('visionVideoGenerate');button.disabled=true;
+ try{
+  const data=await adminRequest('/api/creative/video/generate',{method:'POST',body:JSON.stringify({
+   character_id:characterId,prompt,image_asset_id:$('visionVideoStartFrame').value||undefined,
+   duration_seconds:Number($('visionVideoDuration').value),aspect_ratio:$('visionVideoRatio').value
+  })});
+  $('visionVideoTaskId').value=data.task.task_id;
+  $('visionVideoTaskStatus').textContent='Tarefa enviada para '+data.task.provider+' · '+data.task.model+'. Consulte o status após alguns segundos.';
+  toast('Tarefa de vídeo enviada.');
+ }catch(error){$('visionVideoTaskStatus').textContent=error.message;toast('Vídeo: '+error.message)}
+ finally{button.disabled=false}
+});
+$('visionVideoCheck').addEventListener('click',async()=>{
+ const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
+ try{
+  const data=await adminRequest('/api/creative/video/tasks?id='+encodeURIComponent(id));
+  const task=data.task;
+  $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.output_uri?' · Arquivo privado no GCS: '+task.output_uri:'')+(task.error?' · '+task.error:'');
+ }catch(error){$('visionVideoTaskStatus').textContent=error.message}
 });
 $('visionSaveFilm').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value;
@@ -573,7 +649,7 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
- if(id==='vision'&&adminAuth)loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});
+ if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
