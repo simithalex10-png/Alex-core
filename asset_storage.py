@@ -13,7 +13,8 @@ def status():
     endpoint = os.environ.get("ALEX_S3_ENDPOINT_URL", "").strip()
     return {"backend": backend if backend in ("postgres", "s3") else "postgres",
             "s3_configured": configured, "endpoint_configured": bool(endpoint),
-            "required_variables": required + ["ALEX_S3_REGION", "ALEX_S3_ENDPOINT_URL"]}
+            "required_variables": required,
+            "optional_variables": ["ALEX_S3_REGION", "ALEX_S3_ENDPOINT_URL"]}
 
 
 def _client():
@@ -24,7 +25,7 @@ def _client():
         import boto3
         return boto3.client("s3",
             endpoint_url=os.environ.get("ALEX_S3_ENDPOINT_URL", "").strip() or None,
-            region_name=os.environ.get("ALEX_S3_REGION", "auto").strip(),
+            region_name=os.environ.get("ALEX_S3_REGION", "us-east-1").strip(),
             aws_access_key_id=os.environ["ALEX_S3_ACCESS_KEY_ID"],
             aws_secret_access_key=os.environ["ALEX_S3_SECRET_ACCESS_KEY"])
     except Exception as exc:
