@@ -53,7 +53,7 @@ def allowed_tool(agent_id, tool_name):
     return str(tool_name) in profile["tools"]
 
 
-def build_review_messages(agent_id, task, step, profile=None):
+def build_review_messages(agent_id, task, step, profile=None, memories=None):
     """Cria uma sessão contextual isolada por papel; saídas externas são sempre não confiáveis."""
     agent_id = str(agent_id) if str(agent_id) in AGENTS else "frieren"
     role = AGENTS[agent_id]
@@ -66,6 +66,10 @@ def build_review_messages(agent_id, task, step, profile=None):
         "step": str(step.get("title") or "")[:200],
         "tool": str(json.loads(step.get("detail") or "{}").get("tool") or "")[:80],
         "observed_output": str(step.get("result") or "")[:MAX_REVIEW_CHARS],
+        "agent_memories": [
+            {"category": str(item.get("category") or "operational")[:40], "content": str(item.get("content") or "")[:500]}
+            for item in (memories or [])[:5]
+        ],
         "remaining_steps": [
             str(item.get("title") or "")[:200]
             for item in task.get("steps", []) if item.get("status") == "pending"
