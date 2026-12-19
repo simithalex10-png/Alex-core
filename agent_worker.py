@@ -176,6 +176,7 @@ def run_worker(poll_seconds=None):
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
     in_flight = {}
+    schema_ready_logged = False
     RUNNING.set()
     LOG.info("ALEX CORE worker iniciado; intervalo %.1fs; concorrência %d", poll, concurrency)
     try:
@@ -192,7 +193,10 @@ def run_worker(poll_seconds=None):
                     if PAUSED.is_set():
                         STOP.wait(0.5)
                         continue
-                    agent_store.recover_stale_steps()
+                    recovered = agent_store.recover_stale_steps()
+                    if not schema_ready_logged:
+                        LOG.info("PostgreSQL acessível; schema multiagente validado; %d etapa(s) recuperadas", recovered)
+                        schema_ready_logged = True
                     slots = concurrency - len(in_flight)
                     if slots > 0 and not STOP.is_set():
                         candidates = agent_store.list_runnable_tasks(limit=5)
