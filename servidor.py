@@ -30,6 +30,10 @@ import evolution_core
 import knowledge_core
 import character_core
 import creative_assets
+import visual_memory
+import cinematic_core
+import creative_agents
+import video_engine
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
@@ -682,6 +686,54 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 self.send_json(503, {"error": "Histórico de identidade indisponível."})
             return
+        if path == "/api/creative/visual-memory":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            character_id = query.get("character_id", [""])[0].strip()
+            if not character_id:
+                self.send_json(400, {"error": "Informe character_id."})
+                return
+            try:
+                image_asset_id = query.get("image_asset_id", [""])[0].strip()
+                if image_asset_id:
+                    asset = creative_assets.get_asset(image_asset_id)
+                    if not asset or asset["character_id"] != character_id:
+                        self.send_json(404, {"error": "Referência não encontrada para este personagem."})
+                        return
+                    results = visual_memory.search_similar_image(character_id, bytes(asset["content"]), limit=30, include_rejected=True)
+                    method = "dct_perceptual_hash_hamming"
+                else:
+                    term = query.get("q", [""])[0][:500]
+                    results = visual_memory.search_text(character_id, term, limit=30, include_rejected=True) if term else visual_memory.list_entries(character_id)
+                    method = "lexical_token_overlap" if term else "inventory"
+                self.send_json(200, {"items": results, "method": method,
+                    "semantic_embeddings_available": False,
+                    "note": "Busca lexical ou hash perceptual DCT; não é busca semântica por embeddings."})
+            except Exception as exc:
+                print("[ALEX VISION] Memória visual indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Memória visual indisponível."})
+            return
+        if path == "/api/creative/video/providers":
+            if not self.require_access():
+                return
+            self.send_json(200, {"providers": video_engine.provider_capabilities()})
+            return
+        if path == "/api/creative/video/tasks":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("id", [""])[0].strip()
+            if not task_id:
+                self.send_json(400, {"error": "Informe id da tarefa."})
+                return
+            try:
+                task = video_engine.get_task(task_id, refresh=True)
+                self.send_json(200 if task else 404, {"task": task} if task else {"error": "Tarefa não encontrada."})
+            except Exception as exc:
+                print("[ALEX VIDEO] Consulta da tarefa falhou: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível consultar o status da geração."})
+            return
         if path == "/api/creative/video-projects":
             if not self.require_access():
                 return
@@ -1030,12 +1082,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects")) and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
@@ -1088,6 +1140,54 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)})
                 except Exception as exc:
                     self.send_json(503, {"error": "Não foi possível registrar a avaliação."})
+                return
+            if request_path == "/api/creative/pipeline/plan":
+                try:
+                    character_id = str(data.get("character_id", "")).strip()
+                    profile = character_core.get_character(character_id) if character_id else None
+                    if not profile:
+                        self.send_json(404, {"error": "Selecione um personagem visual salvo."})
+                        return
+                    result = creative_agents.build_pipeline(
+                        data.get("request", ""), profile.get("profile", {}), character_id,
+                        video_engine.provider_capabilities().get("providers", {}).get("vertex_veo", {}))
+                    project_data = result["project"]
+                    project_data["name"] = str(data.get("project_name") or "Projeto criativo")[:120]
+                    saved = creative_assets.save_video_project(project_data, data.get("project_id"))
+                    result["project"] = saved
+                    self.send_json(201, {"ok": True, "pipeline": result})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:300]})
+                except Exception as exc:
+                    print("[ALEX CREATIVE] Pipeline falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível preparar o pipeline criativo."})
+                return
+            if request_path == "/api/creative/video/generate":
+                try:
+                    image_bytes = None
+                    image_mime = None
+                    image_asset_id = str(data.get("image_asset_id") or "").strip()
+                    character_id = str(data.get("character_id") or "").strip() or None
+                    if image_asset_id:
+                        asset = creative_assets.get_asset(image_asset_id)
+                        if not asset or (character_id and asset["character_id"] != character_id):
+                            self.send_json(404, {"error": "Imagem inicial não encontrada para este personagem."})
+                            return
+                        if not asset["provider_allowed"] or asset["review_status"] != "approved":
+                            self.send_json(403, {"error": "A imagem precisa estar aprovada e autorizada para envio ao provedor."})
+                            return
+                        image_bytes, image_mime = bytes(asset["content"]), asset["mime_type"]
+                    task = video_engine.start_generation(
+                        data.get("prompt", ""), image_bytes=image_bytes, image_mime=image_mime,
+                        duration_seconds=int(data.get("duration_seconds", 6)),
+                        aspect_ratio=str(data.get("aspect_ratio", "16:9")),
+                        project_id=data.get("project_id"), character_id=character_id)
+                    self.send_json(202, {"ok": True, "task": task})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:300]})
+                except Exception as exc:
+                    print("[ALEX VIDEO] Não foi possível iniciar tarefa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": str(exc)[:300]})
                 return
             if request_path == "/api/creative/video-projects":
                 try:
@@ -1495,7 +1595,9 @@ def initialize_creative_storage():
     try:
         character_core.ensure_schema()
         creative_assets.ensure_schema()
-        print("[ALEX VISION] PostgreSQL acessível; schema de identidade, referências, gerações e projetos validado.", flush=True)
+        visual_memory.ensure_schema()
+        video_engine.ensure_schema()
+        print("[ALEX VISION] PostgreSQL acessível; identidade, referências, memória visual, gerações, projetos e tarefas de vídeo validados.", flush=True)
         return True
     except Exception as exc:
         print("[ALEX VISION] Schema visual indisponível: " + type(exc).__name__, flush=True)
