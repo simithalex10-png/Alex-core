@@ -481,6 +481,34 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX CORE] Falha ao consultar mensagens entre agentes: " + type(exc).__name__)
                 self.send_json(503, {"error": "Mensagens entre agentes indisponíveis."})
             return
+        if path == "/api/agents/reviews":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("task_id", [""])[0][:100]
+            if not task_id:
+                self.send_json(400, {"error": "Informe task_id."})
+                return
+            try:
+                self.send_json(200, {"reviews": agent_store.list_agent_reviews(task_id, 100)})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar auditorias: " + type(exc).__name__)
+                self.send_json(503, {"error": "Auditorias indisponíveis."})
+            return
+        if path == "/api/agents/plans":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("task_id", [""])[0][:100]
+            if not task_id:
+                self.send_json(400, {"error": "Informe task_id."})
+                return
+            try:
+                self.send_json(200, {"versions": agent_store.list_plan_versions(task_id)})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar versões do plano: " + type(exc).__name__)
+                self.send_json(503, {"error": "Histórico de planos indisponível."})
+            return
         if path == "/api/agents/memory":
             if not self.require_access():
                 return
