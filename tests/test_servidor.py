@@ -56,6 +56,22 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
 
+    def test_agent_worker_status_requires_admin_authentication(self):
+        import agent_worker
+        status, _ = self.request("/api/agents/worker")
+        self.assertEqual(status, 401)
+        agent_worker.RUNNING.set()
+        try:
+            status, body = self.request(
+                "/api/agents/worker",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(body["running"])
+            self.assertEqual(body["queue"], "postgresql")
+        finally:
+            agent_worker.RUNNING.clear()
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
