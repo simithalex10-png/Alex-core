@@ -181,6 +181,12 @@ def create_task(plan, priority="normal"):
                 (str(uuid.uuid4()), task_id, OWNER, step["id"], step["title"], step["detail"], position,
                  step.get("agent_id","frieren"), json.dumps(step.get("depends_on",[])), step.get("priority","normal"),
                  max(10,min(120,int(step.get("timeout_seconds",60)))), task_id+":"+step["id"]))
+        initial_plan=[{"id":step["id"],"title":step["title"],"agent_id":step.get("agent_id","frieren"),
+                       "depends_on":step.get("depends_on",[]),"tool":json.loads(step["detail"]).get("tool","")}
+                      for step in plan["steps"]]
+        cur.execute("""INSERT INTO alex_agent_plan_versions(id,owner_id,task_id,version,cycle,reason,plan)
+            VALUES(%s,%s,%s,1,0,'Plano inicial gerado e validado pelo Gemini',%s::jsonb)""",
+            (str(uuid.uuid4()),OWNER,task_id,json.dumps(initial_plan,ensure_ascii=False)))
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
             VALUES(%s,%s,'admin','created','Tarefa criada e enviada para aprovação.')""", (task_id, OWNER))
         return _task(cur, task_id)
@@ -190,7 +196,7 @@ def list_tasks(status=""):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         if status and status in TASK_STATES:
-            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,autonomy_cycle,
                 approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
                 WHERE owner_id=%s AND status=%s ORDER BY updated_at DESC LIMIT 100""", (OWNER,status))
         else:
