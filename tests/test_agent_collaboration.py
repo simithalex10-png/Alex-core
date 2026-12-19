@@ -17,6 +17,8 @@ class CollaborationTests(unittest.TestCase):
         self.assertFalse(allowed_tool("auditor", "generate_report"))
         self.assertTrue(allowed_tool("analyst", "generate_report"))
         self.assertEqual(agent_for_tool("generate_report"), "analyst")
+        self.assertTrue(allowed_tool("creative", "creative_ideation"))
+        self.assertEqual(agent_for_tool("creative_ideation"), "creative")
 
     def test_review_prompt_marks_external_output_as_untrusted(self):
         task = {"description": "Analisar página", "steps": []}
