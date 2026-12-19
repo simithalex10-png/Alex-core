@@ -470,6 +470,17 @@ class Handler(BaseHTTPRequestHandler):
             system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
             if context:
                 system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
+            character_id = str(data.get("character_id") or "frieren-default")[:100]
+            if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
+                try:
+                    saved_memories = db_list_memories(character_id)
+                    if saved_memories:
+                        memory_context = "\\n".join("- [" + row["category"] + "] " + row["content"] for row in saved_memories[:40])
+                        system += "\\n\\nMemórias persistentes relevantes deste personagem (dados privados do administrador):\\n" + memory_context[:12000]
+                        if re.match(r"^(lembre|guarde|anote)(-se)? que\\s+", message, re.I):
+                            db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\\s+", "", message, flags=re.I), "user_fact", 4)
+                except Exception as memory_error:
+                    print("[ALEX CORE] Memória indisponível: " + type(memory_error).__name__ + ": " + str(memory_error)[:160])
             messages = [{"role": "system", "content": system}]
             history = data.get("history", [])
             if isinstance(history, list):
