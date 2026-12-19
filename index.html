@@ -414,10 +414,12 @@ async function loadVisualReferences(){
   const row=document.createElement('div');row.className='provider-row';
   const title=document.createElement('strong');title.textContent=item.label||item.file_name+' · '+item.asset_type;
   const meta=document.createElement('p');meta.className='foot';meta.textContent=item.mime_type+' · '+Math.round(item.byte_size/1024)+' KB · '+(item.provider_allowed?'envio autorizado':'privada');
+  const thumb=document.createElement('img');thumb.alt='Referência visual '+(item.label||item.asset_type);thumb.style.cssText='width:84px;height:84px;object-fit:cover;border-radius:10px;margin:8px 0';
+  fetch('/api/creative/assets?id='+encodeURIComponent(item.id),{headers:{'X-Alex-Session':accessPassword}}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
   const actions=document.createElement('div');actions.className='actions';
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Excluir';
   remove.addEventListener('click',async()=>{if(!window.confirm('Excluir esta referência?'))return;await adminRequest('/api/creative/assets?id='+encodeURIComponent(item.id),{method:'DELETE'});await loadVisualReferences()});
-  actions.appendChild(remove);row.append(title,meta,actions);box.appendChild(row);
+  actions.appendChild(remove);row.append(title,meta,thumb,actions);box.appendChild(row);
  });
  if(!box.childElementCount)box.textContent='Nenhuma referência enviada.';
 }
@@ -468,7 +470,9 @@ async function loadVisualHistory(){
   const row=document.createElement('div');row.className='provider-row';
   const title=document.createElement('strong');title.textContent=item.model+' · '+item.review_status;
   const detail=document.createElement('p');detail.className='foot';detail.textContent=item.prompt+' · '+new Date(item.created_at).toLocaleString('pt-BR');
-  row.append(title,detail);
+  const thumb=document.createElement('img');thumb.alt='Geração salva';thumb.style.cssText='width:88px;height:88px;object-fit:cover;border-radius:10px;margin:8px 0';
+  if(item.asset_id)fetch('/api/creative/assets?id='+encodeURIComponent(item.asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(r=>{if(!r.ok)throw Error('asset');return r.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
+  row.append(title,detail,thumb);
   if(item.review_status==='pending'){
    ['approved','rejected'].forEach(decision=>{const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.textContent=decision==='approved'?'Aprovar':'Rejeitar';
     btn.addEventListener('click',async()=>{await adminRequest('/api/creative/generations/review',{method:'POST',body:JSON.stringify({id:item.id,decision})});await loadVisualHistory()});row.appendChild(btn)});
@@ -492,6 +496,11 @@ async function generateVisionImage(){
   visionImageData=data.image;visionGenerationId=data.generation_id||'';
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
   const preview=$('visionPreview');preview.replaceChildren(image);
+  if(data.variations&&data.variations.length>1){
+   const gallery=document.createElement('div');gallery.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px';
+   data.variations.forEach((variation,index)=>{const thumb=document.createElement('img');thumb.alt='Variação '+(index+1);thumb.src=variation.image;thumb.style.cssText='width:100%;border-radius:10px;object-fit:contain;cursor:pointer';thumb.addEventListener('click',()=>{visionImageData=variation.image;visionGenerationId=variation.generation_id||'';image.src=visionImageData});gallery.appendChild(thumb)});
+   preview.appendChild(gallery);
+  }
   $('visionProvider').textContent=String(data.provider||'IA').toUpperCase();
   $('visionModel').textContent=data.model||'Imagem gerada';
   $('visionDownload').disabled=false;
