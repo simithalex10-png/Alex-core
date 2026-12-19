@@ -6,6 +6,8 @@ não acessa ferramentas externas e nunca publica alterações.
 import re
 import uuid
 
+CRITICAL_RISK_TERMS = ("senha", "password", "credencial", "credential", "api key", "chave", "excluir", "apagar", "deletar", "delete")
+
 HIGH_RISK_TERMS = (
     "deploy", "produção", "producao", "banco", "database", "sql",
     "excluir", "apagar", "deletar", "senha", "chave", "credencial",
@@ -23,6 +25,7 @@ def build_plan(title, description):
         raise ValueError("Descreva o objetivo em até 1000 caracteres.")
 
     text = (title + " " + description).casefold()
+    critical_risk = any(term in text for term in CRITICAL_RISK_TERMS)
     high_risk = any(term in text for term in HIGH_RISK_TERMS)
     steps = [
         {"id": "inspect", "title": "Inspecionar contexto e recursos", "detail": "Identificar arquivos, dados, dependências e estado atual sem alterar recursos.", "status": "pending"},
@@ -36,7 +39,7 @@ def build_plan(title, description):
         "title": title,
         "description": description,
         "status": "proposed",
-        "risk": "high" if high_risk else "standard",
+        "risk": "critical" if critical_risk else "high" if high_risk else "standard",
         "requires_approval": True,
         "execution_enabled": False,
         "steps": steps,
