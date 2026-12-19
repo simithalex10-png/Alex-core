@@ -1487,7 +1487,22 @@ class Handler(BaseHTTPRequestHandler):
             print("[ALEX CORE] Falha no processamento: " + type(exc).__name__ + ": " + str(exc)[:300])
             self.send_json(502, {"error": "O núcleo não conseguiu obter uma resposta. Verifique o provedor, a chave, o modelo e a cota configurados."})
 
+def initialize_creative_storage():
+    if not os.environ.get("DATABASE_URL", "").strip():
+        print("[ALEX VISION] DATABASE_URL ausente; armazenamento visual persistente aguardando configuração.")
+        return False
+    try:
+        character_core.ensure_schema()
+        creative_assets.ensure_schema()
+        print("[ALEX VISION] PostgreSQL acessível; schema de identidade, referências, gerações e projetos validado.")
+        return True
+    except Exception as exc:
+        print("[ALEX VISION] Schema visual indisponível: " + type(exc).__name__)
+        return False
+
+
 def main():
+    initialize_creative_storage()
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8765"))
     server = ThreadingHTTPServer((host, port), Handler)
