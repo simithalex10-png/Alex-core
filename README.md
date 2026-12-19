@@ -121,3 +121,39 @@ Rotas privadas adicionais:
 O Creative Studio inclui upload, consentimento explícito para envio ao provedor, tipos de referência, prompt estruturado, pose, expressão, iluminação, enquadramento, proporção, variações, avaliações e projetos de continuidade cinematográfica. Projetos cinematográficos guardam roteiro, cenas, movimento, câmera, duração, iluminação, proporção e espaço para quadros-chave. Não há geração de vídeo ativa; a interface informa isso e não chama uma sequência de imagens de vídeo.
 
 **Armazenamento e retenção:** os bytes ficam em PostgreSQL, não no disco local do Render. Isso é persistente entre deploys, mas a instância atual do banco gratuito tem expiração prevista; para retenção de longo prazo, migre o banco para plano durável ou configure um bucket privado S3 compatível. Nenhuma credencial S3 é exigida pela implementação atual. O serviço não gera URLs públicas para referências.
+
+
+## Missão 27 — memória visual e pipeline cinematográfico
+
+### Memória visual por personagem
+- Tabela `alex_visual_memory` com vínculo obrigatório a `character_id`, asset, metadados, tags, status de aprovação, SHA-256 e assinatura perceptual.
+- A busca textual é **lexical por sobreposição de termos**, não usa embeddings semânticos.
+- A comparação de imagens usa **pHash DCT de 64 bits + distância de Hamming**. É uma heurística de semelhança visual/duplicidade, não reconhecimento facial nem uma porcentagem de identidade.
+- Referências são recuperadas por personagem e ordenadas por relevância lexical; somente referências com consentimento explícito (`provider_allowed`) são enviadas ao provedor de imagens.
+- A indexação é derivada dos metadados fornecidos no upload e do hash perceptual; não há visão computacional que descreva automaticamente o conteúdo da imagem.
+
+### Cinematic Studio e agentes
+- `cinematic_core.py` normaliza projetos, cenas, keyframes e propaga estado visual de uma cena para a seguinte, bloqueando alterações em atributos imutáveis.
+- `creative_agents.py` implementa oito especialistas determinísticos com contratos e saídas rastreáveis: Creative Director, Character Designer, Script Writer, Scene Planner, Visual Consistency, Image Generation, Video Generation e Quality Evaluator.
+- O pipeline cria e persiste um plano revisável. Não gera automaticamente todas as imagens nem executa tarefas destrutivas sem aprovação humana.
+
+### Vídeo
+- `video_engine.py` implementa o adaptador assíncrono oficial **Google Vertex AI Veo 3.1** por `predictLongRunning` e `fetchPredictOperation`.
+- Suporta texto-para-vídeo e imagem inicial-para-vídeo, clipes de 4/6/8 segundos, 16:9 ou 9:16, com saída MP4 em bucket privado GCS.
+- Não implementa vídeo-para-vídeo, extensão, múltiplas imagens de referência, nem download/entrega do MP4 dentro da interface. O URI GCS é privado.
+- Limite diário padrão: duas tarefas de vídeo por conta, configurável por `ALEX_VIDEO_DAILY_JOB_LIMIT`. Não há estimativa de preço automática; confira os preços e cotas do Google Cloud antes de ativar.
+- Sora não é integrado: sua API foi encerrada em 24 de setembro de 2026.
+
+### Configuração Veo no Render
+Defina como variáveis privadas:
+- `GOOGLE_CLOUD_PROJECT`
+- `GOOGLE_CLOUD_LOCATION=us-central1`
+- `GOOGLE_SERVICE_ACCOUNT_JSON` (JSON de service account com permissão de Vertex AI e escrita no bucket)
+- `ALEX_VIDEO_GCS_OUTPUT_URI=gs://seu-bucket/pasta`
+- Opcional: `VEO_MODEL_ID=veo-3.1-fast-generate-001`
+- Opcional: `ALEX_VIDEO_DAILY_JOB_LIMIT=2`
+
+### Dependências
+- `Pillow`: decodificação e hash perceptual de imagens.
+- `google-auth`: autenticação OAuth2 de service account para Vertex AI.
+- As referências binárias continuam armazenadas no PostgreSQL, não no disco efêmero do Render. Planejar migração para object storage externo se o volume crescer.
