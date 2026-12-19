@@ -63,6 +63,22 @@ class VisualProviderTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[2][0][0], "image[]")
         self.assertEqual(request.call_args.args[2][0][3], raw)
 
+    def test_provider_references_require_both_consent_and_approval(self):
+        class Cursor:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, sql, args): self.sql = sql
+            def fetchall(self): return []
+        class Conn:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def cursor(self): self.c = Cursor(); return self.c
+        connection = Conn()
+        with patch("creative_assets.ensure_schema"), patch("creative_assets._connect", return_value=connection):
+            self.assertEqual(creative_assets.provider_references("char-1", query="face"), [])
+        self.assertIn("provider_allowed=TRUE", connection.c.sql)
+        self.assertIn("review_status='approved'", connection.c.sql)
+
     def test_provider_fallback_only_uses_configured_adapters(self):
         with patch("image_engine.provider_capabilities", return_value={
             "gemini": {"configured": True}, "openai": {"configured": True}
