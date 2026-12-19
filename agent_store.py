@@ -486,6 +486,14 @@ def append_replan(task_id, normalized_steps, reason, max_cycles=3):
         return {"cycle":next_cycle,"version":version,"added":len(normalized)}
 
 
+def list_plan_versions(task_id):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT version,cycle,reason,plan,created_at FROM alex_agent_plan_versions
+            WHERE owner_id=%s AND task_id=%s ORDER BY version DESC LIMIT 20""",(OWNER,str(task_id)[:100]))
+        return cur.fetchall()
+
+
 def list_agent_reviews(task_id, limit=50):
     ensure_schema()
     limit=max(1,min(100,int(limit)))
