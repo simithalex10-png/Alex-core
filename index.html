@@ -101,6 +101,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 #admin .panel-head{align-items:center}#admin .actions{align-items:center}
 @media(max-width:850px){.auth-layout{grid-template-columns:1fr}.auth-art{min-height:260px;padding:28px}.auth-mark{width:54px;height:54px;margin-bottom:20px}.auth-art h2{font-size:30px}.auth-art p{font-size:12px;margin:7px 0}.auth-points{grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;font-size:10px}.auth-card{padding:28px}.admin-overview{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.auth-layout{border-radius:19px}.auth-art{min-height:220px}.auth-points{grid-template-columns:1fr}.auth-card{padding:22px}.admin-overview{grid-template-columns:1fr}.admin-stat{padding:14px}.admin-stat strong{font-size:20px}}
+
+.admin-integrations{margin:18px 0 22px;padding:20px;border:1px solid #ffffff16;background:#0e0c17;border-radius:18px}
+.admin-section-title{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:14px}.admin-section-title h3{margin:0 0 5px;font-size:14px}.admin-section-title p{margin:0;color:#9f95ad;font-size:11px;line-height:1.5}
+.provider-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.provider-row{display:grid;grid-template-columns:minmax(0,1fr) auto 8px;align-items:center;gap:10px;padding:11px 12px;border:1px solid #ffffff12;background:#171321;border-radius:11px}
+.provider-row strong{font-size:12px;font-weight:650}.provider-row span{font-size:10px;color:#a99db9}.provider-state{width:7px;height:7px;border-radius:50%;background:#887d97}.provider-state.online{background:#8ee0bc;box-shadow:0 0 9px #8ee0bc88}.provider-state.offline{background:#d19b9b}
+@media(max-width:620px){.admin-integrations{padding:14px}.admin-section-title{align-items:flex-start;flex-direction:column}.provider-list{grid-template-columns:1fr}.provider-row{padding:10px}}
 </style>
 </head>
 <body>
@@ -157,7 +164,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  <div class="panel">
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
-  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Provedores ativos</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-grid">
+  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Provedores ativos</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div><div class="admin-grid">
    <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A próxima etapa ligará estes controles ao núcleo do servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Espaço para criar, configurar e organizar personagens, aparências, vozes e personalidades.</p></div>
    <div class="admin-tile"><h3>◈ Memória e conhecimento</h3><p>Planejado para organizar memórias, documentos, preferências e conhecimentos da Frieren.</p></div>
@@ -206,6 +213,8 @@ async function requestStatus(){
  $('adminServer').textContent='Conectado';
  $('adminProviders').textContent=String(online.length);
  $('adminLocal').textContent=local?(data.models.length+' modelo(s)'):'Indisponível';
+ const list=$('providerList');list.replaceChildren();
+ (data.providers||[]).forEach(provider=>{const row=document.createElement('div');row.className='provider-row';const name=document.createElement('strong');name.textContent=provider.label||provider.id||'Provedor';const detail=document.createElement('span');detail.textContent=provider.configured?'Configurado':'Não configurado';const state=document.createElement('i');state.className='provider-state '+(provider.configured?'online':'offline');state.setAttribute('aria-label',provider.configured?'Configurado':'Não configurado');row.append(name,detail,state);list.appendChild(row)});
  $('accessFeedback').textContent='';return data;
 }
 $('accessForm').addEventListener('submit',async e=>{
