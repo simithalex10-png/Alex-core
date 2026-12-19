@@ -1030,12 +1030,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/generations/review", "/api/creative/video-projects"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/generations/review", "/api/creative/video-projects")) and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/generations/review", "/api/creative/video-projects")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
@@ -1072,6 +1072,13 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     print("[ALEX VISION] Upload falhou: " + type(exc).__name__)
                     self.send_json(503, {"error": "Não foi possível armazenar a referência no PostgreSQL."})
+                return
+            if request_path == "/api/creative/assets/primary":
+                try:
+                    ok = creative_assets.set_primary_asset(data.get("character_id"), data.get("asset_id"))
+                    self.send_json(200 if ok else 404, {"ok": ok})
+                except Exception as exc:
+                    self.send_json(503, {"error": "Não foi possível selecionar a referência principal."})
                 return
             if request_path == "/api/creative/generations/review":
                 try:
