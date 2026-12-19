@@ -276,6 +276,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div id="agentPlanResult" class="admin-memory-list" aria-live="polite"></div>
    <div class="admin-section-title" style="margin-top:22px"><div><h3>Central de agentes · Frieren</h3><p>Tarefas persistidas, aprovações e checkpoints auditáveis.</p></div><button class="btn" id="refreshAgentTasks" type="button">Atualizar</button></div>
    <div id="agentWorkerStatus" class="provider-row foot" role="status">Estado do worker: verificando…</div>
+   <div class="actions" style="margin:10px 0"><button class="btn" id="agentWorkerPause" type="button">Pausar execuções</button><button class="btn" id="agentWorkerResume" type="button">Retomar execuções</button><button class="btn" id="agentWorkerKill" type="button">Encerrar worker</button></div>
+   <div class="admin-section-title" style="margin-top:16px"><div><h3>Comunicação entre agentes</h3><p>Mensagens persistidas de especialistas para a coordenação.</p></div></div><div id="agentMessageList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
    <div id="agentTaskList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as tarefas.</div></div>
    <div class="admin-section-title" style="margin-top:18px"><div><h3>Ferramentas autorizadas</h3><p>Registro de ferramentas disponíveis, com escopo e nível de risco declarados.</p></div></div>
    <div id="agentToolList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
@@ -487,8 +489,9 @@ async function refreshAgentTasks(){
  const box=$('agentTaskList');if(!box||!accessPassword)return;
  box.replaceChildren();
  try{
-  const [tasksData,agentsData,toolsData,workerData]=await Promise.all([adminRequest('/api/agents/tasks'),adminRequest('/api/agents'),adminRequest('/api/agents/tools'),adminRequest('/api/agents/worker')]);
-  const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Worker em segundo plano: '+(workerData.running?'ATIVO':'INATIVO')+' · fila PostgreSQL · verificação automática';
+  const [tasksData,agentsData,toolsData,workerData,messagesData]=await Promise.all([adminRequest('/api/agents/tasks'),adminRequest('/api/agents'),adminRequest('/api/agents/tools'),adminRequest('/api/agents/worker'),adminRequest('/api/agents/messages')]);
+  const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Worker: '+(workerData.running?(workerData.paused?'PAUSADO':'ATIVO'):'INATIVO')+' · fila PostgreSQL · concorrência atual: 1';
+  const messageBox=$('agentMessageList');if(messageBox){messageBox.replaceChildren();const messages=messagesData.messages||[];if(!messages.length){const empty=document.createElement('div');empty.className='provider-row';empty.textContent='Ainda não há mensagens entre agentes.';messageBox.appendChild(empty)}messages.slice(0,20).forEach(message=>{const item=document.createElement('div');item.className='provider-row';const title=document.createElement('strong');title.textContent=message.sender_agent_id+' → '+message.recipient_agent_id+' · '+message.message_type;const body=document.createElement('p');body.className='foot';body.textContent=message.content;item.append(title,body);messageBox.appendChild(item)})}
   const agents=agentsData.agents||[],tasks=tasksData.tasks||[];
   const toolBox=$('agentToolList');if(toolBox){toolBox.replaceChildren();(toolsData.tools||[]).forEach(tool=>{const item=document.createElement('div');item.className='provider-row';const name=document.createElement('strong');name.textContent=tool.name+' · risco '+tool.risk;const desc=document.createElement('p');desc.className='foot';desc.textContent=tool.description+' Permissões: '+tool.permissions.join(', ')+'.';item.append(name,desc);toolBox.appendChild(item)})}
   if(!agents.length){const empty=document.createElement('div');empty.className='provider-row';empty.textContent='Nenhum agente registrado.';box.appendChild(empty)}
@@ -527,6 +530,10 @@ async function agentTaskAction(taskId,action,risk=''){
  }catch(error){toast(error.message||'Não foi possível atualizar a tarefa.')}
 }
 $('refreshAgentTasks').addEventListener('click',refreshAgentTasks);
+async function setAgentWorkerControl(action){try{const result=await adminRequest('/api/agents/control',{method:'POST',body:JSON.stringify({action})});toast(action==='kill'?'Worker encerrado. Reinicie o serviço para reativá-lo.':'Worker '+(action==='pause'?'pausado':'retomado')+'.');await refreshAgentTasks()}catch(error){toast(error.message||'Não foi possível alterar o worker.')}}
+$('agentWorkerPause').addEventListener('click',()=>setAgentWorkerControl('pause'));
+$('agentWorkerResume').addEventListener('click',()=>setAgentWorkerControl('resume'));
+$('agentWorkerKill').addEventListener('click',()=>{if(window.confirm('Encerrar o worker? Ele não poderá ser retomado sem reiniciar o serviço.'))setAgentWorkerControl('kill')});
 $('agentPlanForm').addEventListener('submit',async event=>{
  event.preventDefault();
  if(!accessPassword){$('agentPlanFeedback').textContent='Entre como administrador para continuar.';return}
