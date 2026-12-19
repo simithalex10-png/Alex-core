@@ -24,7 +24,14 @@ def _settings():
     bucket = os.environ.get("ALEX_VIDEO_GCS_OUTPUT_URI", "").strip()
     raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
     model = os.environ.get("VEO_MODEL_ID", "veo-3.1-fast-generate-001").strip()
-    configured = bool(project and location and bucket.startswith("gs://") and raw and model in ALLOWED_MODELS)
+    valid_service_account = False
+    if raw:
+        try:
+            parsed = json.loads(raw)
+            valid_service_account = parsed.get("type") == "service_account" and bool(parsed.get("client_email")) and bool(parsed.get("private_key"))
+        except Exception:
+            valid_service_account = False
+    configured = bool(project and location and bucket.startswith("gs://") and valid_service_account and model in ALLOWED_MODELS)
     return {"project": project, "location": location, "bucket": bucket,
             "service_account_configured": bool(raw), "model": model, "configured": configured}
 
@@ -102,8 +109,7 @@ def _daily_quota():
     limit = max(1, min(20, int(os.environ.get("ALEX_VIDEO_DAILY_JOB_LIMIT", "2"))))
     with creative_assets._connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT COUNT(*) AS count FROM alex_video_tasks
-            WHERE owner_id='owner' AND created_at >= date_trunc('day', NOW())
-            AND status <> 'failed'""")
+            WHERE owner_id='owner' AND created_at >= date_trunc('day', NOW())""")
         count = int(cur.fetchone()["count"])
     if count >= limit:
         raise RuntimeError("Limite diário de tarefas de vídeo atingido (" + str(limit) + ").")
@@ -124,6 +130,7 @@ def start_generation(prompt, image_bytes=None, image_mime=None, duration_seconds
             raise ValueError("Imagem inicial deve ser PNG ou JPEG.")
         if len(image_bytes) > 20 * 1024 * 1024:
             raise ValueError("Imagem inicial excede o limite de 20 MB do Veo.")
+    ensure_schema()
     remaining = _daily_quota()
     token, settings = _credentials()
     instance = {"prompt": prompt}
