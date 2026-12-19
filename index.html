@@ -286,6 +286,10 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
   <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
+  <div class="admin-integrations">
+   <div class="admin-section-title"><div><h3>Telemetria dos provedores</h3><p>Histórico técnico de chamadas, sem conteúdo das conversas ou credenciais.</p></div><button class="btn" id="refreshProviderTelemetry" type="button">Atualizar</button></div>
+   <div id="providerTelemetryList" class="provider-list"><div class="provider-row">Entre como administrador para consultar.</div></div>
+  </div>
   <div class="admin-integrations memory-manager">
    <div class="admin-section-title"><div><h3>Memória persistente</h3><p>Pesquise, revise, edite ou remova lembranças salvas no PostgreSQL para o personagem ativo.</p></div><button class="btn" id="refreshMemories" type="button">Atualizar</button></div>
    <div class="memory-toolbar"><input id="memorySearch" type="search" placeholder="Pesquisar nas memórias..." aria-label="Pesquisar memórias"><select id="memoryCategory" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option><option value="user_fact">Informações do usuário</option><option value="temporary_fact">Temporárias</option><option value="notes">Notas</option><option value="project">Projetos</option><option value="work">Trabalho</option><option value="preference">Preferências</option><option value="goal">Objetivos</option><option value="general">Geral</option></select></div>
@@ -406,6 +410,22 @@ async function adminRequest(path,options={}){
  if(!response.ok)throw Error(data.error||('Falha HTTP '+response.status));
  return data;
 }
+async function refreshProviderTelemetry(){
+ const box=$('providerTelemetryList');if(!box||!accessPassword)return;
+ box.replaceChildren();
+ try{
+  const data=await adminRequest('/api/provider-telemetry?limit=20');
+  if(!data.items?.length){const empty=document.createElement('div');empty.className='provider-row';empty.textContent='Nenhuma chamada registrada ainda.';box.appendChild(empty);return}
+  data.items.forEach(item=>{
+   const row=document.createElement('div');row.className='provider-row';
+   const title=document.createElement('strong');title.textContent=(item.provider||'provedor')+' · '+(item.model||'modelo');
+   const detail=document.createElement('span');detail.textContent=[String(item.result||'unknown').toUpperCase(),item.http_status?'HTTP '+item.http_status:null,item.duration_ms!=null?item.duration_ms+' ms':null,item.error_category||null,item.occurred_at?new Date(item.occurred_at).toLocaleString('pt-BR'):null].filter(Boolean).join(' · ');
+   const state=document.createElement('i');state.className='provider-state '+(item.result==='success'?'online':'offline');
+   row.append(title,detail,state);box.appendChild(row);
+  });
+ }catch(error){const item=document.createElement('div');item.className='provider-row';item.textContent='Telemetria indisponível: '+error.message;box.appendChild(item)}
+}
+$('refreshProviderTelemetry')?.addEventListener('click',refreshProviderTelemetry);
 let adminMemories=[];
 function renderAdminMemories(){
  const box=$('adminMemoryList');if(!box)return;box.replaceChildren();
