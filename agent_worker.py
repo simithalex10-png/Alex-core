@@ -65,43 +65,92 @@ def _final_report(task):
     return answer[:5000], model
 
 
+def _audit_and_finish(task):
+    """Auditoria Gemini obrigatória antes de consolidar ou replanejar uma missão."""
+    from servidor import remote_chat
+    from agent_autonomy import build_audit_messages, parse_audit_decision, build_replan_messages, validate_replan_payload
+    task_id=task["id"]
+    cycle=int(task.get("autonomy_cycle") or 0)
+    existing=agent_store.list_agent_reviews(task_id,100)
+    prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
+    if prior:
+        return {"status":"audit_already_recorded","decision":prior.get("decision")}
+    try:
+        audit_raw,audit_model=remote_chat("gemini",build_audit_messages(task))
+        completed_keys=[str(s.get("step_key") or "") for s in task.get("steps",[]) if s.get("status")=="completed"]
+        audit=parse_audit_decision(audit_raw,completed_keys)
+        agent_store.record_agent_review(task_id,cycle,"__mission__","auditor","audit",audit["decision"],{**audit,"model":audit_model})
+        agent_store.record_agent_message(task_id,"auditor","frieren","review",
+            "Auditoria do ciclo "+str(cycle)+": "+json.dumps(audit,ensure_ascii=False)[:3000])
+        agent_store.record_activity(task_id,"auditor","mission_audited",
+            "Modelo "+audit_model+"; decisão "+audit["decision"]+": "+audit["reason"])
+    except Exception as exc:
+        agent_store.hold_task_for_audit(task_id,"Auditoria independente indisponível ou inválida: "+type(exc).__name__)
+        agent_store.record_activity(task_id,"frieren","audit_unavailable",
+            "Missão retida; nenhuma conclusão foi declarada. Erro: "+type(exc).__name__)
+        return {"status":"paused","reason":"audit_unavailable"}
+    decision=audit["decision"]
+    if decision=="complete":
+        try:
+            report,model=_final_report(task)
+            if agent_store.record_agent_final(task_id,report):
+                agent_store.record_activity(task_id,"frieren","mission_reported",
+                    "Auditoria aprovada; relatório consolidado com evidências usando "+model+".")
+            return {"status":"completed","audit":"approved"}
+        except Exception as exc:
+            agent_store.record_activity(task_id,"frieren","final_report_unavailable",
+                "Auditoria aprovada, mas relatório final indisponível: "+type(exc).__name__)
+            return {"status":"completed","audit":"approved","report":"unavailable"}
+    if decision=="replan":
+        try:
+            raw,model=remote_chat("gemini",build_replan_messages(task,audit))
+            steps=validate_replan_payload(raw)
+            if not steps:
+                agent_store.hold_task_for_audit(task_id,"Frieren não encontrou subtarefas seguras para resolver as lacunas.")
+                return {"status":"paused","reason":"no_safe_replan"}
+            outcome=agent_store.append_replan(task_id,steps,audit["reason"],max_cycles=3)
+            agent_store.record_agent_message(task_id,"frieren","auditor","handoff",
+                "Novo plano do ciclo "+str(outcome["cycle"])+" usando "+model+": "+str(outcome["added"])+" subtarefas.")
+            return {"status":"approved","replanned":outcome}
+        except Exception as exc:
+            agent_store.hold_task_for_audit(task_id,"Replanejamento não pôde ser validado: "+type(exc).__name__)
+            agent_store.record_activity(task_id,"frieren","replan_unavailable",
+                "Missão retida; não foram criadas subtarefas sem validação. Erro: "+type(exc).__name__)
+            return {"status":"paused","reason":"replan_unavailable"}
+    if decision=="awaiting_evidence":
+        agent_store.hold_task_for_audit(task_id,audit["reason"])
+        return {"status":"paused","reason":"awaiting_evidence"}
+    agent_store.reject_task_after_audit(task_id,audit["reason"])
+    return {"status":"failed","reason":"auditor_rejected"}
+
+
 def process_task_once(task_id):
-    """Executa uma etapa; retorna estado observado e registra análise do modelo."""
-    task = agent_store.advance_task(task_id, actor="frieren")
+    """Executa uma etapa e exige auditoria independente antes da conclusão."""
+    task=agent_store.advance_task(task_id,actor="frieren")
     if not task:
-        return {"status": "missing"}
-    completed = [step for step in task.get("steps", []) if step.get("status") == "completed"]
+        return {"status":"missing"}
+    completed=[step for step in task.get("steps",[]) if step.get("status")=="completed"]
     if completed:
-        step = completed[-1]
-        try:
-            review, model = _model_review(task, step)
-            spec = json.loads(step.get("detail") or "{}")
-            from agent_collaboration import agent_for_tool, AGENTS
-            agent_id = agent_for_tool(spec.get("tool", ""))
-            label = AGENTS[agent_id]["name"]
-            agent_store.record_activity(
-                task_id, label, "step_reviewed",
-                "Modelo " + model + ": " + review
-            )
-        except Exception as exc:
-            agent_store.record_activity(
-                task_id, "frieren", "review_unavailable",
-                "A etapa foi executada, mas a revisão Gemini falhou: " + type(exc).__name__
-            )
-    if task.get("status") == "completed":
-        try:
-            report, model = _final_report(task)
-            if agent_store.record_agent_final(task_id, report):
-                agent_store.record_activity(
-                    task_id, "frieren", "mission_reported",
-                    "Relatório final elaborado com evidências usando " + model + "."
-                )
-        except Exception as exc:
-            agent_store.record_activity(
-                task_id, "frieren", "final_report_unavailable",
-                "Ferramentas concluídas; resumo contextual do Gemini indisponível: " + type(exc).__name__
-            )
-    return {"status": task.get("status"), "progress": task.get("progress", 0)}
+        step=completed[-1]
+        reviews=agent_store.list_agent_reviews(task_id,100)
+        already=any(r.get("review_type")=="step" and r.get("step_key")==step.get("step_key") for r in reviews)
+        if not already:
+            try:
+                review,model=_model_review(task,step)
+                spec=json.loads(step.get("detail") or "{}")
+                from agent_collaboration import agent_for_tool,AGENTS
+                agent_id=str(step.get("agent_id") or agent_for_tool(spec.get("tool","")))
+                agent_store.record_agent_review(task_id,int(task.get("autonomy_cycle") or 0),
+                    str(step.get("step_key") or ""),agent_id,"step","approved_with_notes",
+                    {"review":review,"model":model})
+                agent_store.record_activity(task_id,AGENTS.get(agent_id,AGENTS["frieren"])["name"],
+                    "step_reviewed","Modelo "+model+": "+review)
+            except Exception as exc:
+                agent_store.record_activity(task_id,"frieren","review_unavailable",
+                    "Etapa executada; revisão do especialista indisponível: "+type(exc).__name__)
+    if task.get("status")=="completed":
+        return _audit_and_finish(task)
+    return {"status":task.get("status"),"progress":task.get("progress",0)}
 
 
 def run_worker(poll_seconds=None):
