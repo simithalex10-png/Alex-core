@@ -44,7 +44,10 @@ def perceptual_hash(image_bytes):
     try:
         from PIL import Image
         import io
-        image = Image.open(io.BytesIO(bytes(image_bytes))).convert("L").resize((32, 32))
+        image = Image.open(io.BytesIO(bytes(image_bytes)))
+        if image.width < 1 or image.height < 1 or image.width * image.height > 40_000_000:
+            raise ValueError("Imagem excede os limites de dimensão para indexação.")
+        image = image.convert("L").resize((32, 32))
         pixels = list(image.getdata())
     except Exception as exc:
         raise ValueError("Não foi possível decodificar a imagem para comparação perceptual.") from exc
