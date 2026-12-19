@@ -292,6 +292,13 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <form id="creatorChatForm" class="composer" style="margin-top:12px"><input id="creatorPrompt" maxlength="5000" autocomplete="off" placeholder="Converse com sua Frieren privada..." aria-label="Mensagem privada para Frieren"><button class="btn primary" id="creatorSend" type="submit">Enviar</button></form>
    <p class="foot" id="creatorStatus">Gemini selecionado. Tarefas persistentes e ferramentas são gerenciadas no painel de agentes.</p>
   </div>
+  <div class="admin-integrations" id="adultPrivateArea">
+   <div class="admin-section-title"><div><h3>Chat adulto privado</h3><p>Ambiente independente, acessível somente nesta Administração autenticada. Não compartilha identidade ou memória com Frieren.</p></div><span class="tag">NAMESPACE ISOLADO</span></div>
+   <div class="chat-toolbar"><select class="select" id="adultProvider" aria-label="Provedor do chat adulto"><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option></select><span class="foot">A resposta depende das capacidades e políticas do provedor.</span></div>
+   <div id="adultMessages" class="chat" style="min-height:220px;max-height:420px" aria-live="polite"><div class="message ai">Chat adulto privado. Histórico separado do chat principal e dos personagens.</div></div>
+   <form id="adultChatForm" class="composer" style="margin-top:12px"><input id="adultPrompt" maxlength="5000" autocomplete="off" placeholder="Converse neste ambiente privado..." aria-label="Mensagem para o chat adulto privado"><button class="btn primary" id="adultSend" type="submit">Enviar</button></form>
+   <p class="foot" id="adultStatus">Somente conteúdo adulto consensual envolvendo adultos. Acesso administrativo obrigatório.</p>
+  </div>
   <div class="admin-integrations">
    <div class="admin-section-title"><div><h3>Telemetria dos provedores</h3><p>Histórico técnico de chamadas, sem conteúdo das conversas ou credenciais.</p></div><button class="btn" id="refreshProviderTelemetry" type="button">Atualizar</button></div>
    <div id="providerTelemetryList" class="provider-list"><div class="provider-row">Entre como administrador para consultar.</div></div>
@@ -448,6 +455,37 @@ async function refreshProviderTelemetry(){
   });
  }catch(error){const item=document.createElement('div');item.className='provider-row';item.textContent='Telemetria indisponível: '+error.message;box.appendChild(item)}
 }
+let adultHistory=[];
+function renderAdultHistory(){
+ const box=$('adultMessages');if(!box)return;box.replaceChildren();
+ if(!adultHistory.length){const empty=document.createElement('div');empty.className='message ai';empty.textContent='Chat adulto privado. Histórico independente de Frieren e dos demais chats.';box.appendChild(empty)}
+ adultHistory.slice(-40).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.content;box.appendChild(item)});
+ box.scrollTop=box.scrollHeight;
+}
+async function loadPrivateConversations(){
+ if(!accessPassword||!adminAuth)return;
+ try{
+  const [creator,adult]=await Promise.all([
+   adminRequest('/api/admin/private/conversation?environment=admin_creator_chat'),
+   adminRequest('/api/admin/private/conversation?environment=admin_adult_chat')
+  ]);
+  creatorHistory=Array.isArray(creator.conversation?.messages)?creator.conversation.messages:[];
+  adultHistory=Array.isArray(adult.conversation?.messages)?adult.conversation.messages:[];
+  renderCreatorHistory();renderAdultHistory();
+ }catch(error){$('adultStatus').textContent='Não foi possível carregar os históricos privados.'}
+}
+$('adultChatForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();const message=$('adultPrompt').value.trim();
+ if(!message)return;if(!accessPassword||!adminAuth){toast('Autentique-se para acessar o chat adulto privado.');return}
+ const button=$('adultSend'),provider=$('adultProvider').value;button.disabled=true;
+ const prior=adultHistory.slice(-30);adultHistory.push({role:'user',content:message});renderAdultHistory();$('adultPrompt').value='';$('adultStatus').textContent='Consultando o provedor selecionado...';
+ try{
+  const data=await adminRequest('/api/admin/adult/chat',{method:'POST',body:JSON.stringify({message,provider,history:prior})});
+  adultHistory.push({role:'assistant',content:data.reply+'\\n\\n['+data.provider+' · '+data.model+']'});renderAdultHistory();
+  $('adultStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
+ }catch(error){adultHistory.push({role:'assistant',content:'Falha: '+error.message});renderAdultHistory();$('adultStatus').textContent='A solicitação não foi concluída.'}
+ finally{button.disabled=false;$('adultPrompt').focus()}
+});
 $('refreshProviderTelemetry')?.addEventListener('click',refreshProviderTelemetry);
 let adminMemories=[];
 function renderAdminMemories(){
@@ -549,7 +587,7 @@ async function requestStatus(){
  $('adminLocal').textContent=local?(data.models.length+' modelo(s)'):'Indisponível';
  const list=$('providerList');list.replaceChildren();
  (data.providers||[]).forEach(provider=>{const row=document.createElement('div');row.className='provider-row';const name=document.createElement('strong');name.textContent=provider.label||provider.id||'Provedor';const detail=document.createElement('span');detail.textContent=provider.configured?'Chave detectada · teste pendente':'Não configurado';const test=document.createElement('button');test.type='button';test.className='provider-test';test.textContent=provider.configured?'Testar':'Sem chave';test.disabled=!provider.configured;test.dataset.testProvider=provider.id;const state=document.createElement('i');state.className='provider-state '+(provider.configured?'pending':'offline');state.setAttribute('aria-label',provider.configured?'Chave detectada; conexão não testada':'Não configurado');row.append(name,detail,test,state);list.appendChild(row)});
- $('accessFeedback').textContent='';syncAdminData();return data;
+ $('accessFeedback').textContent='';syncAdminData();loadPrivateConversations().catch(()=>{});return data;
 }
 $('accessForm').addEventListener('submit',async e=>{
  e.preventDefault();const button=$('accessButton'),feedback=$('accessFeedback'),field=$('accessPassword');
