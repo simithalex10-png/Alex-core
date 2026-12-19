@@ -444,9 +444,11 @@ async function loadVisualReferences(){
   const approve=document.createElement('button');approve.type='button';approve.className='btn';approve.textContent=item.review_status==='approved'?'Aprovada':'Aprovar';
   approve.disabled=item.review_status==='approved';
   approve.addEventListener('click',async()=>{await adminRequest('/api/creative/assets/review',{method:'POST',body:JSON.stringify({id:item.id,decision:'approved'})});await loadVisualReferences()});
+  const history=document.createElement('button');history.type='button';history.className='btn';history.textContent='Histórico';
+  history.addEventListener('click',async()=>{try{const result=await adminRequest('/api/creative/visual-memory/history?character_id='+encodeURIComponent(id)+'&asset_id='+encodeURIComponent(item.id));window.alert((result.history||[]).map(entry=>new Date(entry.created_at).toLocaleString('pt-BR')+' · '+entry.snapshot.review_status+' · '+entry.snapshot.memory_type).join('\n')||'Sem histórico.')}catch(error){toast('Histórico: '+error.message)}});
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Excluir';
   remove.addEventListener('click',async()=>{if(!window.confirm('Excluir esta referência?'))return;await adminRequest('/api/creative/assets?id='+encodeURIComponent(item.id),{method:'DELETE'});await loadVisualReferences()});
-  actions.append(primary,approve,remove);row.append(title,meta,thumb,actions);box.appendChild(row);
+  actions.append(primary,approve,history,remove);row.append(title,meta,thumb,actions);box.appendChild(row);
  });
  if(!box.childElementCount)box.textContent='Nenhuma referência enviada.';
 }
