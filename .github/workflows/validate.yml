@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Validate Python
-        run: python -m py_compile servidor.py gemini_provider.py agent_core.py agent_store.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py
+        run: python -m py_compile servidor.py gemini_provider.py character_core.py image_engine.py creative_core.py creator_core.py model_hub.py research_core.py evolution_core.py knowledge_core.py agent_core.py agent_store.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py
       - name: Run backend tests
         run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
