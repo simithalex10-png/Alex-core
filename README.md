@@ -45,6 +45,16 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 
 Os nomes de modelo podem ser definidos por variáveis como `GEMINI_MODEL` ou `OPENAI_MODEL`. O modo Automático tenta, em sequência, os provedores que possuem chave configurada, priorizando Gemini e depois OpenAI. A presença de uma chave significa apenas que ela foi detectada, não que esteja válida ou com cota; use o botão Testar na área administrativa para validar a conexão. Se todos falharem, o servidor tenta Ollama quando disponível.
 
+## Agentes e execução em segundo plano
+
+A Central de Agentes usa uma fila persistente no PostgreSQL. Depois da aprovação administrativa, o worker consome uma etapa por vez, executa somente ferramentas registradas, grava resultados e atividade e solicita ao Gemini uma revisão textual baseada nas evidências. Falhas transitórias recebem até três tentativas com espera progressiva. Claims abandonados são recuperados após cinco minutos.
+
+No deploy atual, o worker é iniciado como thread do processo web para reutilizar a conexão privada existente com PostgreSQL e evitar criar uma infraestrutura paga sem aprovação. O worker continua enquanto a instância Render está ativa; serviços gratuitos podem hibernar por inatividade, portanto isso **não equivale a disponibilidade contínua 24/7**. Para execução ininterrupta, crie um Background Worker Render separado em plano pago, com `DATABASE_URL` e a variável secreta Gemini configuradas no ambiente do worker.
+
+A arquitetura inicial registra Frieren, Pesquisador, Desenvolvedor, Analista e Auditor. As etapas são encaminhadas por especialidade e as revisões são registradas no histórico. Ainda não há agentes independentes com sessões/modelos separados, delegação recursiva, contabilização real de tokens ou orçamento financeiro automático. As tarefas permanecem vinculadas ao proprietário administrativo único `owner`.
+
+O modelo só pode propor ferramentas da allowlist. A aprovação administrativa é obrigatória antes de iniciar uma missão; deploys, credenciais e alterações de produção não fazem parte das ferramentas executáveis. Saídas de ferramentas são tratadas como dados não confiáveis nas revisões do modelo.
+
 ## Executar localmente e usar offline
 
 É necessário um computador para executar o servidor e o Ollama:
