@@ -5,7 +5,7 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 ## O que existe neste projeto
 
 - Interface responsiva para celular e computador.
-- Chat com seleção automática ou manual de provedor.
+- Chat com seleção automática ou manual de provedor.\n- ALEX VISION: estúdio de geração de imagens com Gemini e fallback opcional para OpenAI, protegido pela sessão administrativa.
 - Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
@@ -31,7 +31,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 
 | Variável | Uso |
 |---|---|
-| `GEMINI_API_KEY` | Chave do Google Gemini |
+| `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |\n| `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |\n| `OPENAI_IMAGE_MODEL` | Modelo OpenAI de geração de imagens; padrão `gpt-image-1` |
 | `OPENAI_API_KEY` | Chave OpenAI |
 | `ANTHROPIC_API_KEY` | Chave Anthropic |\n| `GROQ_API_KEY` | Chave Groq |
 | `DEEPSEEK_API_KEY` | Chave DeepSeek |
@@ -55,7 +55,7 @@ A arquitetura inicial registra Frieren, Pesquisador, Desenvolvedor, Analista e A
 
 O modelo só pode propor ferramentas da allowlist. A aprovação administrativa é obrigatória antes de iniciar uma missão; deploys, credenciais e alterações de produção não fazem parte das ferramentas executáveis. Saídas de ferramentas são tratadas como dados não confiáveis nas revisões do modelo.
 
-## Executar localmente e usar offline
+## ALEX VISION\n\nA aba Vision gera imagens originais a partir de descrições e direções artísticas. A rota `/api/images/generate` exige a senha administrativa e mantém as chaves exclusivamente no servidor. O mecanismo tenta Gemini e, quando configurado, usa OpenAI como alternativa. O ALEX CORE não impõe uma cota diária própria nessa rota; a disponibilidade, os limites técnicos, a cobrança e as regras de conteúdo continuam dependendo das contas e dos provedores configurados. Para usar, configure `GEMINI_API_KEY` (ou a variável compatível já existente `gemini.ia`) e publique o serviço.\n\n## Executar localmente e usar offline
 
 É necessário um computador para executar o servidor e o Ollama:
 
