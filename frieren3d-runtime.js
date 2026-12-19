@@ -1,40 +1,25 @@
 /**
  * ALEX CORE · Frieren 3D runtime
- *
  * Loads real VRM/GLB assets only when an explicit model URL is supplied.
- * Keeps the existing 2D avatar as the fallback. No placeholder geometry,
- * CSS animation, or fabricated animation clips are presented as 3D features.
+ * The existing 2D avatar remains the fallback; no fake rig or clips are created.
  */
-const DEFAULT_PRESETS = ["neutral", "happy", "relaxed", "sad", "angry", "surprised", "aa", "ih", "ou", "ee", "oh"];
+const PRESETS = new Set(["neutral", "happy", "relaxed", "sad", "angry", "surprised", "aa", "ih", "ou", "ee", "oh"]);
 const CDN = "https://cdn.jsdelivr.net/npm";
 
 export class Frieren3DRuntime {
-  constructor({ mount, modelUrl, outfitUrls = {}, onStatus = () => {}, pixelRatioCap = 1.75 } = {}) {
+  constructor({ mount, modelUrl, outfitUrls = {}, onStatus = () => {}, pixelRatioCap = 1.5 } = {}) {
     if (!mount) throw new Error("Frieren3D: elemento mount obrigatório.");
     if (!modelUrl) throw new Error("Frieren3D: informe modelUrl para carregar um modelo real.");
-    this.mount = mount;
-    this.modelUrl = modelUrl;
-    this.outfitUrls = outfitUrls;
-    this.onStatus = onStatus;
-    this.pixelRatioCap = pixelRatioCap;
-    this.renderer = null;
-    this.scene = null;
-    this.camera = null;
-    this.clock = null;
-    this.mixer = null;
-    this.vrm = null;
-    this.modelRoot = null;
+    Object.assign(this, { mount, modelUrl, outfitUrls, onStatus, pixelRatioCap });
+    this.renderer = this.scene = this.camera = this.clock = this.mixer = this.vrm = this.modelRoot = null;
+    this.clips = [];
     this.currentOutfit = "classic";
     this.disposed = false;
     this.raf = 0;
     this.resizeObserver = null;
-    this.THREE = null;
-    this.VRMUtils = null;
   }
 
-  status(state, detail = "") {
-    this.onStatus({ state, detail });
-  }
+  status(state, detail = "") { this.onStatus({ state, detail }); }
 
   async init() {
     this.status("loading", "Carregando dependências 3D…");
@@ -47,22 +32,22 @@ export class Frieren3DRuntime {
       if (this.disposed) return false;
       this.THREE = THREE;
       this.GLTFLoader = loaderModule.GLTFLoader;
-      this.VRMUtils = vrmModule;
+      this.VRMLoaderPlugin = vrmModule.VRMLoaderPlugin;
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
       this.camera.position.set(0, 1.35, 3.2);
       this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
       this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.pixelRatioCap));
-      this.renderer.setSize(Math.max(1, this.mount.clientWidth), Math.max(1, this.mount.clientHeight));
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.mount.replaceChildren(this.renderer.domElement);
-      this.scene.add(new THREE.HemisphereLight(0xe8dcff, 0x24152f, 2.0));
+      this.scene.add(new THREE.HemisphereLight(0xe8dcff, 0x24152f, 2));
       const key = new THREE.DirectionalLight(0xffffff, 2.1);
       key.position.set(1.5, 3, 2);
       this.scene.add(key);
       this.clock = new THREE.Clock();
       this.resizeObserver = new ResizeObserver(() => this.resize());
       this.resizeObserver.observe(this.mount);
+      this.resize();
       await this.loadModel(this.modelUrl);
       if (this.disposed) return false;
       this.animate();
@@ -77,22 +62,21 @@ export class Frieren3DRuntime {
 
   async loadModel(url) {
     const loader = new this.GLTFLoader();
-    loader.register(parser => new this.VRMUtils.VRMLoaderPlugin(parser));
+    loader.register(parser => new this.VRMLoaderPlugin(parser));
     const gltf = await loader.loadAsync(url);
     const vrm = gltf.userData.vrm || null;
-    if (url.toLowerCase().endsWith(".vrm") && !vrm) {
+    if (url.toLowerCase().split("?")[0].endsWith(".vrm") && !vrm)
       throw new Error("O arquivo tem extensão .vrm, mas não foi reconhecido como VRM válido.");
-    }
     if (this.modelRoot) this.scene.remove(this.modelRoot);
-    if (this.vrm) this.VRMUtils.VRMUtils.deepDispose(this.vrm.scene);
     this.vrm = vrm;
     this.modelRoot = vrm?.scene || gltf.scene;
     this.modelRoot.position.set(0, 0, 0);
     this.scene.add(this.modelRoot);
-    this.mixer = gltf.animations?.length ? new this.THREE.AnimationMixer(this.modelRoot) : null;
+    this.clips = gltf.animations || [];
+    this.mixer = this.clips.length ? new this.THREE.AnimationMixer(this.modelRoot) : null;
     this.camera.lookAt(0, 1.15, 0);
-    this.status("model-loaded", vrm ? "VRM reconhecido." : "GLB carregado; rig/expressões precisam de validação independente.");
-    return { vrm, animations: gltf.animations || [] };
+    this.status("model-loaded", vrm ? "VRM reconhecido." : "GLB carregado; rig e expressões ainda precisam de validação.");
+    return { vrm, animations: this.clips };
   }
 
   resize() {
@@ -108,23 +92,21 @@ export class Frieren3DRuntime {
     if (this.disposed) return;
     this.raf = requestAnimationFrame(() => this.animate());
     const delta = Math.min(this.clock.getDelta(), 0.05);
-    if (this.mixer) this.mixer.update(delta);
-    if (this.vrm) this.VRMUtils.VRMUtils.updateVRM(this.vrm, delta);
+    this.mixer?.update(delta);
+    this.vrm?.update(delta);
     this.renderer.render(this.scene, this.camera);
   }
 
   setExpression(name, weight = 1) {
     const manager = this.vrm?.expressionManager;
-    if (!manager) return false;
     const preset = String(name || "").toLowerCase();
-    if (!DEFAULT_PRESETS.includes(preset)) return false;
+    if (!manager || !PRESETS.has(preset)) return false;
     try { manager.setValue(preset, Math.max(0, Math.min(1, Number(weight)))); return true; }
     catch { return false; }
   }
 
   setViseme(name, weight = 0) {
-    // Caller must supply actual viseme/audio-analysis data. This method does not
-    // infer mouth movement from text or claim phoneme-level lip synchronization.
+    // Requires real externally computed audio/viseme data; this method does not infer phonemes.
     return this.setExpression(name, weight);
   }
 
@@ -136,35 +118,29 @@ export class Frieren3DRuntime {
   }
 
   playAnimation(name, fadeSeconds = 0.2) {
-    if (!this.mixer) return false;
-    const clip = this.mixer.getRoot()?.animations?.find(item => item.name === name);
-    if (!clip) return false;
-    const action = this.mixer.clipAction(clip);
-    action.reset().fadeIn(Math.max(0, fadeSeconds)).play();
+    const clip = this.clips.find(item => item.name === name);
+    if (!this.mixer || !clip) return false;
+    this.mixer.clipAction(clip).reset().fadeIn(Math.max(0, fadeSeconds)).play();
     return true;
   }
 
   async setOutfit(name) {
     const url = this.outfitUrls[name];
     if (!url) return false;
-    const previous = this.currentOutfit;
     try {
       await this.loadModel(url);
       this.currentOutfit = name;
       return true;
     } catch (error) {
       this.status("outfit-error", `Não foi possível carregar ${name}: ${error.message}`);
-      this.currentOutfit = previous;
       return false;
     }
   }
 
   disposeRenderer() {
-    if (this.renderer) {
-      this.renderer.setAnimationLoop(null);
-      this.renderer.dispose();
-      this.renderer.domElement?.remove();
-    }
+    if (!this.renderer) return;
+    this.renderer.dispose();
+    this.renderer.domElement?.remove();
     this.renderer = null;
   }
 
@@ -180,10 +156,5 @@ export class Frieren3DRuntime {
   }
 }
 
-export function createFrieren3D(options) {
-  return new Frieren3DRuntime(options);
-}
-
-if (typeof window !== "undefined") {
-  window.AlexFrieren3D = Object.freeze({ create: createFrieren3D, Runtime: Frieren3DRuntime });
-}
+export function createFrieren3D(options) { return new Frieren3DRuntime(options); }
+if (typeof window !== "undefined") window.AlexFrieren3D = Object.freeze({ create: createFrieren3D, Runtime: Frieren3DRuntime });
