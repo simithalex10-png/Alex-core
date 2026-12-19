@@ -13,4 +13,6 @@ services:
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: alex-core-memory
+          property: connectionString
