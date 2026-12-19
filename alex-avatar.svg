@@ -18,6 +18,9 @@
 @keyframes hairSway{0%,100%{transform:rotate(-.4deg)}50%{transform:rotate(.7deg)}}
 @keyframes headIdle{0%,100%{transform:rotate(0)}28%{transform:rotate(.5deg)}62%{transform:rotate(-.65deg)}}
 @keyframes breathing{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.012)}}
+.arm-wave{transform-box:fill-box;transform-origin:18% 16%}
+.waving .arm-wave{animation:waveHello 1.15s cubic-bezier(.35,.05,.25,1) 1}
+@keyframes waveHello{0%,100%{transform:rotate(0)}18%{transform:rotate(-42deg)}36%{transform:rotate(-22deg)}54%{transform:rotate(-46deg)}72%{transform:rotate(-24deg)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <ellipse cx="260" cy="710" rx="160" ry="25" fill="#9b70ff" opacity=".2" filter="url(#glow)"/>
@@ -55,5 +58,11 @@
 <path d="M235 426q25 18 50 0" fill="none" stroke="#d6a34c" stroke-width="7"/>
 <circle cx="260" cy="450" r="11" fill="#a8323d" stroke="url(#gold)" stroke-width="5"/>
 <path d="M203 646q57 20 114 0" fill="none" stroke="#aaa6ba" stroke-width="5"/></g>
+<g class="arm-wave">
+ <path d="M350 455q43 15 54 56l-19 76-43-11 14-72-28-27Z" fill="url(#cloth)" stroke="#aaa4bd" stroke-width="5"/>
+ <path d="M382 568q-8 25 8 43 10 11 17 1l-2-16q13 11 20 0 5-9-8-20l-13-17Z" fill="url(#skin)" stroke="#d6b4b5" stroke-width="4" stroke-linejoin="round"/>
+ <path d="M402 601q-5 16 3 24 7 5 12-5l1-14M416 598q-2 18 7 20 9 0 9-12l-3-13M428 590q4 14 12 10 7-4 1-16l-9-12" fill="none" stroke="#d6b4b5" stroke-width="4" stroke-linecap="round"/>
+ <path d="M379 565q15-10 30-4" fill="none" stroke="url(#gold)" stroke-width="7"/>
+</g>
 <g fill="none" stroke="#fff" opacity=".65" stroke-width="5"><path d="M166 115q65-75 133-57M350 96q43 29 52 72M91 395q-20 79-53 115M430 420q22 58 52 83"/></g>
 </svg>
