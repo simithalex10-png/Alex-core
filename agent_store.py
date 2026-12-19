@@ -120,6 +120,10 @@ def create_task(plan, priority="normal"):
     description = plan["description"]
     status = "pending_approval"
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT COUNT(*) AS active FROM alex_agent_tasks
+            WHERE owner_id=%s AND status IN ('pending_approval','approved','running','paused')""", (OWNER,))
+        if cur.fetchone()["active"] >= 5:
+            raise ValueError("Limite de 5 tarefas ativas atingido. Conclua ou cancele uma tarefa antes de criar outra.")
         cur.execute("""INSERT INTO alex_agent_tasks
             (id,owner_id,agent_id,title,description,priority,risk,status)
             VALUES(%s,%s,'frieren',%s,%s,%s,%s,%s)""",
