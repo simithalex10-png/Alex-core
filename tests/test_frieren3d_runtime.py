@@ -9,6 +9,7 @@ class Frieren3DRuntimeContractTests(unittest.TestCase):
     def setUpClass(cls):
         cls.source = (ROOT / "frieren3d-runtime.js").read_text(encoding="utf-8")
         cls.docs = (ROOT / "docs" / "FRIEREN_3D_INTEGRATION.md").read_text(encoding="utf-8")
+        cls.index = (ROOT / "index.html").read_text(encoding="utf-8")
 
     def test_runtime_requires_real_mount_and_model(self):
         self.assertIn("elemento mount obrigatório", self.source)
@@ -51,6 +52,28 @@ class Frieren3DRuntimeContractTests(unittest.TestCase):
     def test_expression_weight_rejects_non_finite_values(self):
         self.assertIn("Number.isFinite(numericWeight)", self.source)
 
+
+    def test_companion_page_offers_local_model_import_and_2d_fallback(self):
+        self.assertIn('id="frieren3dFile"', self.index)
+        self.assertIn('accept=".vrm,.glb,.gltf', self.index)
+        self.assertIn('id="frieren3dFallback"', self.index)
+        self.assertIn("URL.createObjectURL(file)", self.index)
+        self.assertIn("URL.revokeObjectURL", self.index)
+
+    def test_3d_viewer_has_mobile_camera_and_lighting_controls(self):
+        self.assertIn("enableCameraControls()", self.source)
+        self.assertIn("setLightIntensity(value)", self.source)
+        self.assertIn("setActive(active)", self.source)
+        self.assertIn('id="frieren3dLight"', self.index)
+
+    def test_existing_chat_and_speech_drive_coarse_3d_talking_state(self):
+        self.assertIn("frieren3dRuntime?.setTalking(true)", self.index)
+        self.assertIn("frieren3dRuntime?.setTalking(false)", self.index)
+        self.assertIn("não sincronização labial por fonemas", self.index.lower())
+
+    def test_3d_rendering_pauses_when_companion_is_not_active(self):
+        self.assertIn("frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden)", self.index)
+        self.assertIn("document.addEventListener('visibilitychange'", self.index)
 
 if __name__ == "__main__":
     unittest.main()
