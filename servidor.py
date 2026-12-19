@@ -28,6 +28,7 @@ import creator_core
 import research_core
 import evolution_core
 import knowledge_core
+import character_core
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
@@ -625,6 +626,21 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
+        if path == "/api/creative/characters":
+            if not self.require_access():
+                return
+            try:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                character_id = query.get("id", [""])[0].strip()
+                if character_id:
+                    item = character_core.get_character(character_id)
+                    self.send_json(200 if item else 404, {"character": item} if item else {"error": "Personagem visual não encontrado."})
+                else:
+                    self.send_json(200, {"characters": character_core.list_characters()})
+            except Exception as exc:
+                print("[ALEX CORE] Perfis visuais indisponíveis: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível consultar os perfis visuais."})
+            return
         if path == "/api/admin/private/conversation":
             if not self.require_access():
                 return
@@ -946,12 +962,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution")) and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
@@ -969,6 +985,16 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/creative/characters":
+                try:
+                    saved = character_core.save_character(data.get("profile", {}), data.get("id"))
+                    self.send_json(200, {"ok": True, "character": saved})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX CORE] Salvamento de identidade visual falhou: " + type(exc).__name__)
+                    self.send_json(503, {"error": "Não foi possível salvar o perfil visual no PostgreSQL."})
                 return
             if request_path == "/api/omnibrain/knowledge":
                 title = str(data.get("title", "")).strip()[:160]
@@ -1080,7 +1106,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": "Descreva a imagem que deseja criar."})
                     return
                 try:
-                    result = generate_image(prompt)
+                    character_profile = None
+                    character_id = str(data.get("character_id", "")).strip()
+                    if character_id:
+                        stored_character = character_core.get_character(character_id)
+                        if not stored_character:
+                            self.send_json(404, {"error": "Personagem visual não encontrado."})
+                            return
+                        character_profile = stored_character.get("profile")
+                    result = generate_image(prompt, character_profile=character_profile)
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:300]})
                     return
