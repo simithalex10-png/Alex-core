@@ -470,6 +470,29 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 self.send_json(503, {"running": False, "queue": "postgresql"})
             return
+        if path == "/api/agents/messages":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("task_id", [""])[0][:100] or None
+            try:
+                self.send_json(200, {"messages": agent_store.list_agent_messages(task_id, 50)})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar mensagens entre agentes: " + type(exc).__name__)
+                self.send_json(503, {"error": "Mensagens entre agentes indisponíveis."})
+            return
+        if path == "/api/agents/memory":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            agent_id = query.get("agent_id", ["frieren"])[0][:80]
+            search = query.get("q", [""])[0][:120]
+            try:
+                self.send_json(200, {"memories": agent_store.list_agent_memory(agent_id, search, 30)})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar memória do agente: " + type(exc).__name__)
+                self.send_json(503, {"error": "Memória do agente indisponível."})
+            return
         if path == "/api/agents/tools":
             if not self.require_access():
                 return
@@ -656,7 +679,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -679,6 +702,11 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/agents/memory":
+                agent_id = str(data.get("agent_id", "frieren"))[:80]
+                memory_id = agent_store.save_agent_memory(agent_id, data.get("content", ""), data.get("category", "operational"), data.get("importance", 3))
+                self.send_json(201, {"ok": True, "memory_id": memory_id})
                 return
             if request_path == "/api/agents/profile":
                 agent_id = str(data.get("agent_id", "frieren"))[:100]
