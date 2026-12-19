@@ -24,7 +24,7 @@ AGENTS = {
     },
     "auditor": {
         "name": "Auditor", "role": "security",
-        "tools": ["analyze_python", "generate_report", "analyze_text_file"],
+        "tools": ["analyze_python", "analyze_text_file"],
         "instruction": "Procure riscos, inconsistências, lacunas de evidência e violações de permissões. Você pode recomendar bloqueio."
     },
 }
@@ -36,7 +36,7 @@ TOOL_AGENT = {
     "compare_tasks": "analyst",
     "analyze_python": "developer",
     "analyze_text_file": "analyst",
-    "generate_report": "auditor",
+    "generate_report": "analyst",
     "plan_task": "frieren",
 }
 
