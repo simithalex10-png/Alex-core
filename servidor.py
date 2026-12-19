@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from agent_core import build_plan
+import agent_store
 
 ROOT = Path(__file__).resolve().parent
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -457,6 +458,23 @@ class Handler(BaseHTTPRequestHandler):
                 "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
             })
             return
+        if path in ("/api/agents", "/api/agents/tasks", "/api/agents/task"):
+            if not self.require_access():
+                return
+            try:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                if path == "/api/agents":
+                    self.send_json(200, {"agents": agent_store.list_agents()})
+                elif path == "/api/agents/tasks":
+                    self.send_json(200, {"tasks": agent_store.list_tasks(query.get("status", [""])[0])})
+                else:
+                    task_id = query.get("id", [""])[0][:100]
+                    task = agent_store.get_task(task_id) if task_id else None
+                    self.send_json(200 if task else 404, {"task": task} if task else {"error": "Tarefa não encontrada."})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar agentes: " + type(exc).__name__ + ": " + str(exc)[:200])
+                self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
+            return
         if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations"):
             if not self.require_access():
                 return
@@ -621,7 +639,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -645,6 +663,25 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/agents/plan":
                 plan = build_plan(data.get("title", ""), data.get("description", ""))
                 self.send_json(200, {"ok": True, "plan": plan})
+                return
+            if request_path == "/api/agents/tasks":
+                plan = build_plan(data.get("title", ""), data.get("description", ""))
+                task = agent_store.create_task(plan, data.get("priority", "normal"))
+                self.send_json(201, {"ok": True, "task": task})
+                return
+            if request_path == "/api/agents/action":
+                task_id = str(data.get("task_id", ""))[:100]
+                action = str(data.get("action", "")).lower()
+                if not task_id:
+                    self.send_json(400, {"error": "Informe task_id."})
+                    return
+                if action == "advance":
+                    task = agent_store.advance_task(task_id)
+                elif action == "result":
+                    task = agent_store.record_result(task_id, data.get("result", ""))
+                else:
+                    task = agent_store.task_action(task_id, action, actor="admin", note=data.get("note", ""))
+                self.send_json(200 if task else 404, {"ok": bool(task), "task": task} if task else {"error": "Tarefa não encontrada."})
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(
