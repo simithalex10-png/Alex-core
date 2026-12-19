@@ -55,7 +55,19 @@ A arquitetura inicial registra Frieren, Pesquisador, Desenvolvedor, Analista e A
 
 O modelo só pode propor ferramentas da allowlist. A aprovação administrativa é obrigatória antes de iniciar uma missão; deploys, credenciais e alterações de produção não fazem parte das ferramentas executáveis. Saídas de ferramentas são tratadas como dados não confiáveis nas revisões do modelo.
 
-## ALEX VISION\n\nA aba Vision gera imagens originais a partir de descrições e direções artísticas. A rota `/api/images/generate` exige a senha administrativa e mantém as chaves exclusivamente no servidor. O mecanismo tenta Gemini e, quando configurado, usa OpenAI como alternativa. O ALEX CORE não impõe uma cota diária própria nessa rota; a disponibilidade, os limites técnicos, a cobrança e as regras de conteúdo continuam dependendo das contas e dos provedores configurados. Para usar, configure `GEMINI_API_KEY` (ou a variável compatível já existente `gemini.ia`) e publique o serviço.\n\n## Executar localmente e usar offline
+## ALEX VISION\n\nA aba Vision gera imagens originais a partir de descrições e direções artísticas. A rota `/api/images/generate` exige a senha administrativa e mantém as chaves exclusivamente no servidor. O mecanismo tenta Gemini e, quando configurado, usa OpenAI como alternativa. O ALEX CORE não impõe uma cota diária própria nessa rota; a disponibilidade, os limites técnicos, a cobrança e as regras de conteúdo continuam dependendo das contas e dos provedores configurados. Para usar, configure `GEMINI_API_KEY` (ou a variável compatível já existente `gemini.ia`) e publique o serviço.\n\n## Creative Core: identidade visual persistente
+
+O módulo `character_core.py` mantém perfis visuais estruturados no PostgreSQL, separados da galeria de personagens legada. Cada perfil versionado registra nome, idade, estrutura facial, cor dos olhos, cabelo, acessórios, proporções, direção artística, paleta, figurino, restrições e metadados de referências.
+
+Rotas administrativas:
+- `GET /api/creative/characters`: lista perfis visuais.
+- `GET /api/creative/characters?id=<id>`: consulta um perfil.
+- `POST /api/creative/characters`: cria ou atualiza um perfil usando `{"id":"...","profile":{...}}`.
+- `POST /api/images/generate`: aceita opcionalmente `character_id`; quando informado, injeta a identidade persistida no prompt de geração.
+
+O perfil é salvo em `alex_visual_characters`, com versão e timestamps. As referências externas precisam usar HTTPS. Atualmente o banco guarda metadados de referência, não arquivos binários; upload seguro e armazenamento de imagens de referência ainda precisam de um serviço de assets. O mecanismo de identidade melhora a consistência do prompt, mas não garante identidade pixel a pixel: isso depende também de modelos que aceitem referências visuais reais, recurso ainda não conectado neste estágio.
+
+## Executar localmente e usar offline
 
 É necessário um computador para executar o servidor e o Ollama:
 
