@@ -689,6 +689,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/creative/visual-memory":
             if not self.require_access():
                 return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de consultas à memória visual atingido. Aguarde um minuto."})
+                return
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             character_id = query.get("character_id", [""])[0].strip()
             if not character_id:
@@ -721,6 +724,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/creative/video/tasks":
             if not self.require_access():
+                return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de consultas de vídeo atingido. Aguarde um minuto."})
                 return
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             task_id = query.get("id", [""])[0].strip()
