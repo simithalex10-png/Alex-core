@@ -10,6 +10,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -85,6 +86,152 @@ def remote_chat(provider, messages):
         raise RuntimeError("O provedor respondeu sem conteúdo de texto.")
     return answer.strip(), model
 
+
+DB_LOCK = threading.Lock()
+DB_SCHEMA_READY = False
+
+def db_connect():
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        raise RuntimeError("Banco de dados não configurado. Defina DATABASE_URL nas variáveis privadas do Render.")
+    try:
+        import psycopg
+        from psycopg.rows import dict_row
+    except ImportError as exc:
+        raise RuntimeError("Dependência PostgreSQL ausente. Instale psycopg[binary].") from exc
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return psycopg.connect(url, connect_timeout=8, row_factory=dict_row)
+
+def ensure_db_schema():
+    global DB_SCHEMA_READY
+    if DB_SCHEMA_READY:
+        return
+    with DB_LOCK:
+        if DB_SCHEMA_READY:
+            return
+        statements = [
+            """CREATE TABLE IF NOT EXISTS alex_memories (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'general', content TEXT NOT NULL,
+                importance INTEGER NOT NULL DEFAULT 3, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )""",
+            """CREATE UNIQUE INDEX IF NOT EXISTS alex_memories_dedup
+                ON alex_memories(owner_id, character_id, LOWER(content))""",
+            """CREATE TABLE IF NOT EXISTS alex_characters (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', personality TEXT NOT NULL,
+                greeting TEXT NOT NULL DEFAULT '', voice_settings JSONB NOT NULL DEFAULT '{}'::jsonb,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(owner_id, id)
+            )""",
+            """CREATE TABLE IF NOT EXISTS alex_conversations (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT 'Nova conversa', messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(owner_id, id)
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_conversations_recent ON alex_conversations(owner_id, character_id, updated_at DESC)"
+        ]
+        with db_connect() as conn:
+            with conn.cursor() as cur:
+                for statement in statements:
+                    cur.execute(statement)
+        DB_SCHEMA_READY = True
+
+def db_list_memories(character_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, character_id, category, content, importance, created_at, updated_at FROM alex_memories WHERE owner_id=%s AND character_id=%s ORDER BY importance DESC, updated_at DESC LIMIT 100", ("owner", character_id))
+        return cur.fetchall()
+
+def db_save_memory(character_id, content, category="general", importance=3):
+    ensure_db_schema()
+    content = str(content).strip()[:2000]
+    if not content:
+        raise ValueError("A memória não pode estar vazia.")
+    importance = max(1, min(5, int(importance)))
+    category = str(category).strip()[:40] or "general"
+    memory_id = str(uuid.uuid4())
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM alex_memories WHERE owner_id=%s AND character_id=%s AND LOWER(content)=LOWER(%s) LIMIT 1", ("owner", character_id, content))
+        existing = cur.fetchone()
+        if existing:
+            memory_id = existing["id"]
+            cur.execute("UPDATE alex_memories SET category=%s, importance=%s, updated_at=NOW() WHERE id=%s AND owner_id=%s", (category, importance, memory_id, "owner"))
+        else:
+            cur.execute("INSERT INTO alex_memories(id, owner_id, character_id, category, content, importance) VALUES(%s,%s,%s,%s,%s,%s)", (memory_id, "owner", character_id, category, content, importance))
+    return memory_id
+
+def db_delete_memory(memory_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_memories WHERE id=%s AND owner_id=%s", (memory_id, "owner"))
+        return cur.rowcount > 0
+
+def db_list_characters():
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, name, description, personality, greeting, voice_settings, updated_at FROM alex_characters WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 100", ("owner",))
+        return cur.fetchall()
+
+def db_save_character(item):
+    ensure_db_schema()
+    character_id = str(item.get("id") or uuid.uuid4())[:100]
+    name = str(item.get("name", "")).strip()[:80]
+    personality = str(item.get("personality", "")).strip()[:4000]
+    if not name or not personality:
+        raise ValueError("Nome e personalidade são obrigatórios.")
+    values = (character_id, "owner", name, str(item.get("description", ""))[:500], personality, str(item.get("greeting", ""))[:500], json.dumps(item.get("voice_settings", {}), ensure_ascii=False))
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_characters(id, owner_id, name, description, personality, greeting, voice_settings)
+            VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb)
+            ON CONFLICT(owner_id,id) DO UPDATE SET name=EXCLUDED.name, description=EXCLUDED.description,
+            personality=EXCLUDED.personality, greeting=EXCLUDED.greeting, voice_settings=EXCLUDED.voice_settings, updated_at=NOW()""", values)
+    return character_id
+
+def db_delete_character(character_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_characters WHERE owner_id=%s AND id=%s", ("owner", character_id))
+        return cur.rowcount > 0
+
+def db_list_conversations(character_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, character_id, title, updated_at FROM alex_conversations WHERE owner_id=%s AND character_id=%s ORDER BY updated_at DESC LIMIT 50", ("owner", character_id))
+        return cur.fetchall()
+
+def db_save_conversation(item):
+    ensure_db_schema()
+    conversation_id = str(item.get("id") or uuid.uuid4())[:100]
+    character_id = str(item.get("character_id") or "frieren-default")[:100]
+    messages = item.get("messages", [])
+    if not isinstance(messages, list):
+        raise ValueError("O histórico deve ser uma lista.")
+    clean = []
+    for message in messages[-80:]:
+        if isinstance(message, dict) and message.get("role") in ("user", "assistant") and isinstance(message.get("content"), str):
+            clean.append({"role": message["role"], "content": message["content"][:5000]})
+    title = str(item.get("title") or next((m["content"][:80] for m in clean if m["role"] == "user"), "Nova conversa"))[:100]
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_conversations(id, owner_id, character_id, title, messages)
+            VALUES(%s,%s,%s,%s,%s::jsonb)
+            ON CONFLICT(owner_id,id) DO UPDATE SET character_id=EXCLUDED.character_id, title=EXCLUDED.title,
+            messages=EXCLUDED.messages, updated_at=NOW()""", (conversation_id, "owner", character_id, title, json.dumps(clean, ensure_ascii=False)))
+    return conversation_id
+
+def db_get_conversation(conversation_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id, character_id, title, messages, updated_at FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
+        return cur.fetchone()
+
+def db_delete_conversation(conversation_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
+        return cur.rowcount > 0
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ALEX-CORE"
     sys_version = ""
@@ -132,7 +279,26 @@ class Handler(BaseHTTPRequestHandler):
                 local = True
             except Exception:
                 models, local = [], False
-            self.send_json(200, {"ollama": local, "models": models, "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()})
+            database_configured = bool(os.environ.get("DATABASE_URL", "").strip())
+            self.send_json(200, {"ollama": local, "models": models, "database": database_configured, "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()})
+            return
+        if path in ("/api/memory", "/api/characters", "/api/conversations"):
+            if not self.require_access():
+                return
+            try:
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                if path == "/api/memory":
+                    self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100])})
+                elif path == "/api/characters":
+                    self.send_json(200, {"characters": db_list_characters()})
+                elif query.get("id"):
+                    item = db_get_conversation(query["id"][0][:100])
+                    self.send_json(200 if item else 404, {"conversation": item} if item else {"error": "Conversa não encontrada."})
+                else:
+                    self.send_json(200, {"conversations": db_list_conversations(query.get("character_id", ["frieren-default"])[0][:100])})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao consultar armazenamento: " + type(exc).__name__ + ": " + str(exc)[:200])
+                self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
             return
         if path == "/api/search":
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:300]
@@ -211,12 +377,40 @@ class Handler(BaseHTTPRequestHandler):
                     CHAT_RATE_BUCKETS.pop(ip, None)
         return True
 
-    def do_POST(self):
-        request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test"):
+
+    def do_DELETE(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path not in ("/api/memory", "/api/characters", "/api/conversations"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if request_path == "/api/provider-test" and not self.require_access():
+        if not self.require_access():
+            return
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+        item_id = query.get("id", [""])[0][:100]
+        if not item_id:
+            self.send_json(400, {"error": "Informe o identificador do item."})
+            return
+        try:
+            if path == "/api/memory":
+                deleted = db_delete_memory(item_id)
+            elif path == "/api/characters":
+                if item_id == "frieren-default":
+                    self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
+                    return
+                deleted = db_delete_character(item_id)
+            else:
+                deleted = db_delete_conversation(item_id)
+            self.send_json(200 if deleted else 404, {"ok": deleted})
+        except Exception as exc:
+            print("[ALEX CORE] Falha ao excluir item: " + type(exc).__name__ + ": " + str(exc)[:200])
+            self.send_json(503, {"error": "O armazenamento persistente está indisponível."})
+
+    def do_POST(self):
+        request_path = urllib.parse.urlsplit(self.path).path
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations"):
+            self.send_json(404, {"error": "Rota não encontrada."})
+            return
+        if request_path != "/api/chat" and not self.require_access():
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
@@ -233,6 +427,18 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/memory":
+                memory_id = db_save_memory(str(data.get("character_id") or "frieren-default")[:100], data.get("content", ""), data.get("category", "general"), data.get("importance", 3))
+                self.send_json(200, {"ok": True, "id": memory_id})
+                return
+            if request_path == "/api/characters":
+                character_id = db_save_character(data)
+                self.send_json(200, {"ok": True, "id": character_id})
+                return
+            if request_path == "/api/conversations":
+                conversation_id = db_save_conversation(data)
+                self.send_json(200, {"ok": True, "id": conversation_id})
                 return
             if request_path == "/api/provider-test":
                 provider_name = str(data.get("provider", "")).lower()
