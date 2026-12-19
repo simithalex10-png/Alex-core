@@ -274,7 +274,8 @@ $('persona').value=persona;$('memory').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let accessPassword='',adminAuth=false,lastStatus=null;
-let characters=store.get('characters',[{id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Fale em português brasileiro com calma, inteligência e delicadeza. Seja observadora, curiosa e levemente bem-humorada. Não afirme ser uma pessoa real.',greeting:'Estou aqui. O que vamos descobrir hoje?'}]);\nlet activeCharacterId=store.get('activeCharacterId','frieren-default');
+let characters=store.get('characters',[{id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Fale em português brasileiro com calma, inteligência e delicadeza. Seja observadora, curiosa e levemente bem-humorada. Não afirme ser uma pessoa real.',greeting:'Estou aqui. O que vamos descobrir hoje?'}]);
+let activeCharacterId=store.get('activeCharacterId','frieren-default');
 function showPage(id){
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
