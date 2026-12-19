@@ -24,7 +24,7 @@ AGENTS = {
     },
     "creative": {
         "name": "Creative", "role": "creative",
-        "tools": ["generate_report"],
+        "tools": ["generate_report", "creative_ideation"],
         "instruction": "Desenvolva conceitos, narrativas, estruturas e alternativas originais. Preserve o briefing, diferencie proposta de fato e explique escolhas criativas."
     },
     "auditor": {
@@ -41,7 +41,8 @@ TOOL_AGENT = {
     "compare_tasks": "analyst",
     "analyze_python": "developer",
     "analyze_text_file": "analyst",
-    "generate_report": "creative",
+    "generate_report": "analyst",
+    "creative_ideation": "creative",
     "plan_task": "frieren",
 }
 
