@@ -13,6 +13,7 @@ ALLOWED_FIELDS = {
     "name", "age", "description", "personality", "face", "eye_color",
     "hairstyle", "accessories", "proportions", "art_direction",
     "palette", "wardrobe", "reference_images", "negative_constraints",
+    "immutable_traits", "variable_traits", "outfits",
 }
 TEXT_LIMITS = {
     "name": 80, "description": 1200, "personality": 1600, "face": 600,
@@ -61,6 +62,26 @@ def normalize_profile(profile):
             raise ValueError("A referência precisa de URL HTTPS ou asset_id.")
         safe_refs.append({"url": url[:1000], "asset_id": asset_id, "label": str(item.get("label", "")).strip()[:100]})
     normalized["reference_images"] = safe_refs
+    for key in ("immutable_traits", "variable_traits"):
+        values = profile.get(key, [])
+        if not isinstance(values, list) or len(values) > 20:
+            raise ValueError("Informe no máximo vinte características em " + key + ".")
+        normalized[key] = [re.sub(r"\s+", " ", str(value).strip())[:200]
+                           for value in values if str(value).strip()]
+    outfits = profile.get("outfits", [])
+    if not isinstance(outfits, list) or len(outfits) > 20:
+        raise ValueError("Informe no máximo vinte figurinos.")
+    normalized["outfits"] = []
+    for outfit in outfits:
+        if isinstance(outfit, str):
+            normalized["outfits"].append({"name": outfit.strip()[:100], "description": outfit.strip()[:500]})
+        elif isinstance(outfit, dict):
+            normalized["outfits"].append({
+                "name": str(outfit.get("name", "")).strip()[:100],
+                "description": str(outfit.get("description", "")).strip()[:500],
+            })
+        else:
+            raise ValueError("Cada figurino deve ser texto ou objeto.")
     return normalized
 
 
@@ -80,6 +101,10 @@ def build_identity_prompt(profile, scene_prompt=""):
     for label, key in labels:
         if item.get(key):
             fixed.append(label + ": " + item[key] + ".")
+    if item.get("immutable_traits"):
+        fixed.append("IMMUTABLE CHARACTER TRAITS: " + "; ".join(item["immutable_traits"]) + ".")
+    if item.get("variable_traits"):
+        fixed.append("VARIABLE TRAITS THAT MAY CHANGE ONLY WHEN REQUESTED: " + "; ".join(item["variable_traits"]) + ".")
     if item.get("negative_constraints"):
         fixed.append("Do not change: " + item["negative_constraints"] + ".")
     if item.get("wardrobe"):
@@ -113,6 +138,14 @@ def ensure_schema():
             PRIMARY KEY(owner_id, id)
         )""")
         cur.execute("CREATE INDEX IF NOT EXISTS alex_visual_characters_updated ON alex_visual_characters(owner_id, updated_at DESC)")
+        cur.execute("""CREATE TABLE IF NOT EXISTS alex_visual_character_versions (
+            id BIGSERIAL PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
+            version INTEGER NOT NULL, profile JSONB NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE(owner_id, character_id, version)
+        )""")
+        cur.execute("""CREATE INDEX IF NOT EXISTS alex_visual_character_versions_lookup
+            ON alex_visual_character_versions(owner_id, character_id, version DESC)""")
 
 
 def save_character(profile, character_id=None):
@@ -129,7 +162,13 @@ def save_character(profile, character_id=None):
               updated_at=NOW()
             RETURNING id, profile, version, created_at, updated_at""",
             (identifier, json.dumps(item, ensure_ascii=False)))
-        return cur.fetchone()
+        saved = cur.fetchone()
+        cur.execute("""INSERT INTO alex_visual_character_versions
+            (owner_id,character_id,version,profile)
+            VALUES('owner',%s,%s,%s::jsonb)
+            ON CONFLICT(owner_id,character_id,version) DO NOTHING""",
+            (identifier, saved["version"], json.dumps(item, ensure_ascii=False)))
+        return saved
 
 
 def get_character(character_id):
@@ -148,4 +187,14 @@ def list_characters(limit=100):
         cur.execute("""SELECT id, profile, version, created_at, updated_at
             FROM alex_visual_characters WHERE owner_id='owner'
             ORDER BY updated_at DESC LIMIT %s""", (limit,))
+        return cur.fetchall()
+
+
+def list_character_versions(character_id, limit=30):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT version,profile,created_at FROM alex_visual_character_versions
+            WHERE owner_id='owner' AND character_id=%s
+            ORDER BY version DESC LIMIT %s""",
+            (str(character_id)[:100], max(1, min(100, int(limit)))))
         return cur.fetchall()
