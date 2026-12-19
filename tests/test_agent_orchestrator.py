@@ -7,12 +7,12 @@ class OrchestratorDagTests(unittest.TestCase):
         return [
             {"id":"research","tool":"search_web","arguments":{"query":"fontes oficiais"},"agent_id":"researcher"},
             {"id":"analysis","tool":"analyze_text_file","arguments":{"filename":"evidence.txt","content":"dados coletados"},"agent_id":"analyst","depends_on":["research"]},
-            {"id":"audit","tool":"generate_report","arguments":{"title":"Auditoria","content":"resultado"},"agent_id":"auditor","depends_on":["analysis"]},
+            {"id":"audit","tool":"generate_report","arguments":{"title":"Auditoria","content":"resultado"},"agent_id":"analyst","depends_on":["analysis"]},
         ]
 
     def test_accepts_valid_specialist_dag(self):
         result = validate_plan_steps(self.plan())
-        self.assertEqual([x["agent_id"] for x in result], ["researcher","analyst","auditor"])
+        self.assertEqual([x["agent_id"] for x in result], ["researcher","analyst","analyst"])
         self.assertEqual(result[1]["depends_on"], ["research"])
 
     def test_rejects_dependency_cycle(self):
