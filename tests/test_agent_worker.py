@@ -21,7 +21,7 @@ class WorkerTests(unittest.TestCase):
     @patch("agent_worker.agent_store.record_activity")
     @patch("agent_worker.agent_store.advance_task")
     def test_completed_mission_requires_audit_after_specialist_review(
-        self,advance,activity,reviews,list_reviews,model_review,audit
+        self,advance,activity,list_reviews,reviews,model_review,audit
     ):
         advance.return_value=self.task("completed")
         result=agent_worker.process_task_once("task-1")
