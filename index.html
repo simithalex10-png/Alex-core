@@ -203,6 +203,19 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .vision-meta{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:10px}
 .vision-actions{display:flex;gap:8px;flex-wrap:wrap}
 @media(max-width:800px){.vision-layout{grid-template-columns:1fr}.vision-preview{min-height:260px}.vision-preview img{max-height:480px}}
+
+/* Frieren 3D viewer */
+#frieren3dMount{display:none;position:absolute;inset:0;width:100%;height:100%;min-height:420px;z-index:2}
+#frieren3dMount canvas{display:block;width:100%;height:100%;outline:none}
+.portrait.three-d-active #avatarMount{display:none}
+.portrait.three-d-active #frieren3dMount{display:block}
+.frieren-3d-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.frieren-3d-tools .btn{font-size:11px;padding:9px 11px}
+.frieren-3d-tools input[type=file]{display:none}
+.frieren-3d-status{font-size:11px;color:var(--muted);line-height:1.5}
+.frieren-3d-light{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);width:100%}
+.frieren-3d-light input{flex:1;min-width:100px;accent-color:#b99aff}
+@media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
 </style>
 </head>
 <body>
@@ -233,10 +246,17 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </section>
 <section class="page" id="companion">
  <div class="panel companion">
-  <div class="portrait" id="portrait"><div id="avatarMount" role="img" aria-label="Frieren, companheira virtual de cabelos prateados e olhos verdes"></div></div>
+  <div class="portrait" id="portrait"><div id="avatarMount" role="img" aria-label="Frieren, companheira virtual de cabelos prateados e olhos verdes"></div><div id="frieren3dMount" aria-label="Visualizador 3D da Frieren"></div></div>
   <div class="companion-copy"><div class="eyebrow">ALEX CORE · COMPANION</div><h2>Frieren</h2><p class="sub">Uma companheira virtual com expressões, gestos, olhar interativo e voz do aparelho, conectada à inteligência do ALEX CORE.</p>
    <div class="speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div><div class="mood" id="mood">● Tranquila</div>
    <div class="actions voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Iniciar conversa por voz</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz</button></div><div class="actions expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">Sorrir</button><button class="btn" data-expression="curious">Curiosa</button><button class="btn" data-expression="sleepy">Sonolenta</button><button class="btn" id="wave">Acenar</button></div>
+    <div class="frieren-3d-tools" aria-label="Controles do avatar 3D">
+     <button class="btn" id="frieren3dLoad" type="button">Carregar modelo 3D (.vrm/.glb)</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button>
+     <input id="frieren3dFile" type="file" accept=".vrm,.glb,.gltf,model/gltf-binary,model/gltf+json">
+     <label class="frieren-3d-light" for="frieren3dLight">Iluminação <input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
+     <label class="frieren-3d-light" for="frieren3dAnimation">Animação do modelo <select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></label>
+     <div class="frieren-3d-status" id="frieren3dStatus" role="status">O avatar 2D permanece ativo. Importe um arquivo VRM ou GLB para visualizar a personagem 3D neste aparelho. O arquivo fica local no navegador e não é enviado ao servidor. Prefira VRM ou GLB autocontido. A boca usa uma pose genérica durante a fala, não sincronização labial por fonemas.</div>
+    </div>
    <form class="composer" id="companionForm"><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para Frieren"><button class="btn primary" type="submit">Enviar</button></form>
    <div class="foot" id="voiceStatus">Modo de conversa por voz: fale, aguarde a resposta e continue naturalmente. Requer reconhecimento de fala compatível com o navegador e conexão com a IA.</div>
   </div>
@@ -405,6 +425,53 @@ const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=false,voices=[],selectedVoice=null,working=false;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
+let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
+function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
+async function loadFrieren3DFile(file){
+ if(!file)return;
+ const extension=(file.name.split('.').pop()||'').toLowerCase();
+ if(!['vrm','glb','gltf'].includes(extension)){setFrieren3DStatus('Formato não suportado. Escolha um arquivo .vrm, .glb ou .gltf.');return}
+ if(extension==='gltf'){setFrieren3DStatus('GLTF pode depender de arquivos externos. Prefira VRM ou GLB autocontido para importar pelo iPhone.');}
+ const nextUrl=URL.createObjectURL(file);
+ const button=$('frieren3dLoad');button.disabled=true;button.textContent='Carregando modelo…';
+ try{
+  if(!window.AlexFrieren3D?.create)throw Error('Runtime 3D ainda não foi carregado. Atualize a página e tente novamente.');
+  if(!frieren3dRuntime){
+   frieren3dRuntime=window.AlexFrieren3D.create({mount:$('frieren3dMount'),modelUrl:nextUrl,modelFormat:extension,onStatus:({state,detail})=>setFrieren3DStatus(detail||state)});
+   const ready=await frieren3dRuntime.init();if(!ready)throw Error('O visualizador não conseguiu iniciar.');
+  }else{
+   const loaded=await frieren3dRuntime.loadModel(nextUrl,{format:extension});
+   if(!loaded)throw Error('O arquivo não pôde ser carregado.');
+  }
+  refreshFrieren3DAssetControls();
+  const previousUrl=frieren3dObjectUrl;frieren3dObjectUrl=nextUrl;
+  if(previousUrl)URL.revokeObjectURL(previousUrl);
+  frieren3dActive=true;$('portrait').classList.add('three-d-active');$('frieren3dFallback').hidden=false;
+  setFrieren3DStatus(extension.toUpperCase()+' carregado neste aparelho. Arraste para girar e use a roda/gesto de zoom quando disponível. As animações e expressões dependem do conteúdo real do arquivo. A abertura de boca acompanha apenas o estado de fala, não há sincronização labial por fonemas.');
+  toast('Modelo 3D carregado localmente.');
+ }catch(error){
+  URL.revokeObjectURL(nextUrl);
+  setFrieren3DStatus('Falha ao carregar: '+(error.message||'erro desconhecido')+'. O avatar 2D continua disponível.');
+  if(frieren3dRuntime&&!frieren3dObjectUrl){frieren3dRuntime.dispose();frieren3dRuntime=null;}
+ }finally{button.disabled=false;button.textContent='Carregar/substituir modelo 3D';$('frieren3dFile').value='';}
+}
+$('frieren3dLoad').addEventListener('click',()=>$('frieren3dFile').click());
+$('frieren3dFile').addEventListener('change',event=>loadFrieren3DFile(event.target.files?.[0]));
+$('frieren3dFallback').addEventListener('click',()=>{$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece carregado, mas pausado.');});
+$('frieren3dLight').addEventListener('input',event=>frieren3dRuntime?.setLightIntensity(event.target.value));
+function refreshFrieren3DAssetControls(){
+ const select=$('frieren3dAnimation');if(!select)return;
+ const report=frieren3dRuntime?.getAssetReport();
+ select.replaceChildren(new Option('Selecionar clipe real do arquivo…',''));
+ (report?.animationNames||[]).forEach(name=>select.add(new Option(name,name)));
+ const expressions=(report?.expressionNames||[]).join(', ')||'nenhuma';
+ const rig=report?.humanoid?'VRM humanoide reconhecido':(report?.skinnedMeshCount?'malha com esqueleto, humanoide não confirmado':'esqueleto humanoide não detectado');
+ setFrieren3DStatus((report?.format||'Modelo')+' · '+rig+' · malhas: '+(report?.meshCount||0)+' · meshes rigadas: '+(report?.skinnedMeshCount||0)+' · morph targets: '+(report?.morphTargetCount||0)+' · expressões: '+expressions+' · clipes: '+((report?.animationNames||[]).join(', ')||'nenhum')+'.');
+}
+$('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimation').value;if(!name){setFrieren3DStatus('Este arquivo não contém clipes de animação para reproduzir.');return}if(!frieren3dRuntime?.playAnimation(name))setFrieren3DStatus('Não foi possível reproduzir o clipe '+name+'.');});
+$('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
+
+document.addEventListener('visibilitychange',()=>frieren3dRuntime?.setActive(!document.hidden&&frieren3dActive&&$('companion').classList.contains('active')));
 async function mountAvatar(){try{const r=await fetch('/alex-avatar.svg',{cache:'no-cache'});if(!r.ok)throw Error();$('avatarMount').innerHTML=await r.text();const svg=$('avatarMount').querySelector('svg');if(svg){svg.setAttribute('aria-hidden','true');$('portrait').classList.add('avatar-ready')}}catch{$('avatarMount').textContent='Frieren'}}
 function trackGaze(event){const svg=$('avatarMount').querySelector('svg');const eyes=svg&&svg.querySelector('.eyes');if(!eyes)return;const rect=$('portrait').getBoundingClientRect();const x=(event.clientX-rect.left)/rect.width-.5;const y=(event.clientY-rect.top)/rect.height-.36;eyes.style.translate=(Math.max(-1,Math.min(1,x))*5)+'px '+(Math.max(-1,Math.min(1,y))*3)+'px'}
 $('portrait').addEventListener('pointermove',trackGaze);$('portrait').addEventListener('pointerleave',()=>{const eyes=$('avatarMount').querySelector('.eyes');if(eyes)eyes.style.translate='0 0'});
@@ -712,6 +779,7 @@ function showPage(id){
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
+ frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden);
  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));
  document.querySelectorAll('.nav button').forEach(btn=>btn.classList.toggle('active',btn.dataset.page===id||(login&&btn.dataset.page==='admin')));
  $('eyebrow').textContent=admin?'FRIEREN · ADMINISTRADOR':login?'ALEX CORE · PRIVATE CONSOLE':companion?'FRIEREN · COMPANION':id==='vision'?'ALEX CORE · VISION':'ALEX CORE · INTELLIGENCE';
@@ -941,14 +1009,14 @@ function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'
 async function talk(message,target='chat'){if(working||!message.trim())return;const text=message.trim();$('prompt').value='';$('companionPrompt').value='';history.push({role:'user',content:text});history=history.slice(-80);persistLocalHistory();if(target==='chat')addMessage(text,'user');else $('speech').textContent='Estou pensando...';setBusy(true);const pending=target==='chat'?addMessage('Conectando ao núcleo…','ai'):null;if(target==='companion'){$('portrait').classList.add('talking');$('mood').textContent='● Pensando'}try{let research=[];if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url);}catch{research=[];}}const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\nDescrição: '+activeCharacter().description+'\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\n\n'),knowledge:[...(memory?[memory]:[]),...research]})});const data=await response.json();if(!response.ok)throw Error(data.error||'O servidor não conseguiu responder.');const answer=String(data.reply||'O provedor não retornou texto.');history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();if(accessPassword&&lastStatus?.database){adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message))}const meta=[data.model,data.provider].filter(Boolean).join(' · ');if(target==='chat'){pending.textContent=answer;if(meta){const small=document.createElement('small');small.textContent=meta;pending.appendChild(small)}}else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)} }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
 function loadVoices(){if(!('speechSynthesis'in window))return;voices=speechSynthesis.getVoices();const pt=voices.filter(v=>/^pt(-|_)?br/i.test(v.lang));selectedVoice=pt.find(v=>/female|feminina|luciana|maria/i.test(v.name))||pt[0]||voices.find(v=>/^pt/i.test(v.lang))||null;if(selectedVoice)$('voiceStatus').textContent='Voz disponível: '+selectedVoice.name+' ('+selectedVoice.lang+').'}
-function speak(text){if(!('speechSynthesis'in window)){toast('Síntese de voz indisponível neste navegador.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text).slice(0,1800));utterance.lang='pt-BR';utterance.rate=.92;utterance.pitch=1.08;utterance.volume=1;if(selectedVoice)utterance.voice=selectedVoice;utterance.onstart=()=>{$('portrait').classList.add('talking');$('mood').textContent='● Falando'};utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};speechSynthesis.speak(utterance)}
+function speak(text){if(!('speechSynthesis'in window)){toast('Síntese de voz indisponível neste navegador.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text).slice(0,1800));utterance.lang='pt-BR';utterance.rate=.92;utterance.pitch=1.08;utterance.volume=1;if(selectedVoice)utterance.voice=selectedVoice;utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Falando'};utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};speechSynthesis.speak(utterance)}
 function startVoiceListening(){if(!voiceModeActive||working||('speechSynthesis'in window&&speechSynthesis.speaking)||!voiceRecognition)return;try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}catch(error){if(error.name!=='InvalidStateError'){$('voiceStatus').textContent='Não consegui iniciar o microfone. Verifique a permissão do navegador.'}}}
-function stopVoiceMode(){voiceModeActive=false;clearTimeout(voiceRestartTimer);if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop()}catch{}}if('speechSynthesis'in window)speechSynthesis.cancel();$('portrait').classList.remove('talking');$('voiceModeButton').textContent='🎙 Iniciar conversa por voz';$('mood').textContent='● Tranquila';$('voiceStatus').textContent='Conversa por voz pausada.'}
+function stopVoiceMode(){voiceModeActive=false;clearTimeout(voiceRestartTimer);if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop()}catch{}}if('speechSynthesis'in window)speechSynthesis.cancel();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('voiceModeButton').textContent='🎙 Iniciar conversa por voz';$('mood').textContent='● Tranquila';$('voiceStatus').textContent='Conversa por voz pausada.'}
 function toggleVoiceMode(){if(voiceModeActive){stopVoiceMode();return}const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){$('voiceStatus').textContent='Este navegador não oferece reconhecimento de fala nesta página. Tente abrir o ALEX CORE no Safari atualizado e permitir o microfone.';toast('Reconhecimento de voz não disponível neste navegador.');return}voiceRecognition=new SpeechRecognition();voiceRecognition.lang='pt-BR';voiceRecognition.continuous=false;voiceRecognition.interimResults=false;voiceRecognition.maxAlternatives=1;voiceRecognition.onresult=event=>{const spoken=event.results?.[0]?.[0]?.transcript?.trim();if(spoken){$('speech').textContent='Você: '+spoken;voiceRecognition.stop();talk(spoken,'companion')}};voiceRecognition.onerror=event=>{if(event.error==='not-allowed'||event.error==='service-not-allowed'){$('voiceStatus').textContent='Permissão do microfone negada. Autorize o microfone nas configurações do navegador.';stopVoiceMode()}else if(event.error!=='no-speech'&&event.error!=='aborted'){$('voiceStatus').textContent='Falha no reconhecimento de voz: '+event.error}};voiceRecognition.onend=()=>{if(voiceModeActive&&!working&&!(('speechSynthesis'in window)&&speechSynthesis.speaking))voiceRestartTimer=setTimeout(startVoiceListening,450)};voiceModeActive=true;$('voiceModeButton').textContent='■ Encerrar conversa por voz';$('voiceStatus').textContent='Preparando microfone…';loadVoices();startVoiceListening();if(!voiceOn){voiceOn=true;$('voiceToggle').textContent='Desativar leitura em voz alta'}}
 if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
 $('voiceToggle').addEventListener('click',()=>{voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar leitura em voz alta':'Ativar leitura em voz alta';if(voiceOn){loadVoices();speak('Olá. Estou aqui com você.');}else if('speechSynthesis'in window)speechSynthesis.cancel()});$('voiceModeButton').addEventListener('click',toggleVoiceMode);
 $('voiceTest').addEventListener('click',()=>{loadVoices();speak('Olá. Que bom conversar com você. Vamos continuar de onde paramos.')});
-function setExpression(name,label){const svg=$('avatarMount').querySelector('svg');if(!svg)return;svg.classList.remove('expression-happy','expression-curious','expression-sleepy');if(name!=='calm')svg.classList.add('expression-'+name);$('mood').textContent='● '+label;}document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.expression;setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');$('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Conte-me mais. Estou ouvindo.':'Até uma maga precisa descansar um pouco.';}));$('wave').addEventListener('click',()=>{const lines=['Oi! Estou aqui.','Que bom ver você de novo.','Vamos explorar alguma ideia?'];$('speech').textContent=lines[Math.floor(Math.random()*lines.length)];setExpression('calm','Acenando');const avatarSvg=$('avatarMount').querySelector('svg');if(avatarSvg){avatarSvg.classList.remove('waving');void avatarSvg.getBoundingClientRect().width;avatarSvg.classList.add('waving');}$('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-7px)'},{transform:'translateY(0)'}],{duration:700});});$('avatarMount').addEventListener('click',()=>{const svg=$('avatarMount').querySelector('svg');if(!svg)return;const next=svg.classList.contains('expression-happy')?'curious':'happy';setExpression(next,next==='happy'?'Feliz':'Curiosa');$('speech').textContent=next==='happy'?'Você tocou no meu cabelo?':'Está tentando chamar minha atenção?';});
+function setExpression(name,label){const svg=$('avatarMount').querySelector('svg');if(svg){svg.classList.remove('expression-happy','expression-curious','expression-sleepy');if(name!=='calm')svg.classList.add('expression-'+name);}const preset={calm:'relaxed',happy:'happy',curious:'surprised',sleepy:'blink'}[name]||name;const applied=frieren3dRuntime?.setExpression(preset,1);if(frieren3dRuntime&&!applied&&frieren3dActive)setFrieren3DStatus('O modelo carregado não oferece a expressão "'+preset+'".');$('mood').textContent='● '+label;}document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.expression;setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');$('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Conte-me mais. Estou ouvindo.':'Até uma maga precisa descansar um pouco.';}));$('wave').addEventListener('click',()=>{const lines=['Oi! Estou aqui.','Que bom ver você de novo.','Vamos explorar alguma ideia?'];$('speech').textContent=lines[Math.floor(Math.random()*lines.length)];setExpression('calm','Acenando');const avatarSvg=$('avatarMount').querySelector('svg');if(avatarSvg){avatarSvg.classList.remove('waving');void avatarSvg.getBoundingClientRect().width;avatarSvg.classList.add('waving');}if(frieren3dRuntime&&!frieren3dRuntime.playAnimation('waving'))setFrieren3DStatus('Este modelo não contém um clipe de animação chamado waving.');$('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-7px)'},{transform:'translateY(0)'}],{duration:700});});$('avatarMount').addEventListener('click',()=>{const svg=$('avatarMount').querySelector('svg');if(!svg)return;const next=svg.classList.contains('expression-happy')?'curious':'happy';setExpression(next,next==='happy'?'Feliz':'Curiosa');$('speech').textContent=next==='happy'?'Você tocou no meu cabelo?':'Está tentando chamar minha atenção?';});
 async function refreshAgentTasks(){
  const box=$('agentTaskList');if(!box||!accessPassword)return;
  box.replaceChildren();
@@ -1019,5 +1087,8 @@ $('agentPlanForm').addEventListener('submit',async event=>{
 setInterval(()=>{if(accessPassword&&document.visibilityState==='visible')refreshAgentTasks()},15000);
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
-</script><script type="module" src="/frieren3d-runtime.js"></script>
+</script><script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
+</script>
+<script type="module" src="/frieren3d-runtime.js"></script>
 </body></html>
