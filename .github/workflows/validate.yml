@@ -10,29 +10,22 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Validate Python syntax
+      - name: Validate Python
         run: python -m py_compile servidor.py
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: "22"
-
-      - name: Validate inline JavaScript
+      - name: Validate JavaScript
         run: |
           node <<'NODE'
           const fs = require("fs");
           const html = fs.readFileSync("index.html", "utf8");
-          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
-          if (!scripts.length) throw new Error("No inline scripts found in index.html");
-          scripts.forEach((match) => new Function(match[1]));
-          console.log("Validated " + scripts.length + " inline script(s).");
+          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+          if (!scripts.length) throw new Error("No scripts found");
+          for (const script of scripts) new Function(script[1]);
+          console.log("Validated " + scripts.length + " script(s).");
           NODE
