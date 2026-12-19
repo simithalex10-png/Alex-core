@@ -10,6 +10,7 @@ import agent_store
 
 LOG = logging.getLogger("alex.agent_worker")
 STOP = threading.Event()
+PAUSED = threading.Event()
 RUNNING = threading.Event()
 TOOL_AGENT = {
     "search_web": ("researcher", "Pesquisador"),
@@ -112,11 +113,16 @@ def run_worker(poll_seconds=None):
     RUNNING.set()
     LOG.info("ALEX CORE worker iniciado; intervalo %.1fs", poll)
     while not STOP.is_set():
+        if PAUSED.is_set():
+            STOP.wait(0.5)
+            continue
         try:
             agent_store.recover_stale_steps()
             task_ids = agent_store.list_runnable_tasks(limit=1)
             if not task_ids:
                 STOP.wait(poll)
+                continue
+            if PAUSED.is_set() or STOP.is_set():
                 continue
             task_id = task_ids[0]
             try:
