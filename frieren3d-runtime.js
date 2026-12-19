@@ -87,6 +87,7 @@ export class Frieren3DRuntime {
     const nextRoot = vrm?.scene || gltf.scene;
     const previousRoot = this.modelRoot;
     this.mixer?.stopAllAction();
+    this.activeAction = null;
     this.scene.add(nextRoot);
     this.modelRoot = nextRoot;
     this.vrm = vrm;
@@ -230,7 +231,18 @@ export class Frieren3DRuntime {
   playAnimation(name, fadeSeconds = 0.2) {
     const clip = this.clips.find(item => item.name.toLowerCase() === String(name).toLowerCase()) || this.clips.find(item => item.name.toLowerCase().includes(String(name).toLowerCase()));
     if (!this.mixer || !clip) return false;
-    this.mixer.clipAction(clip).reset().fadeIn(Math.max(0, fadeSeconds)).play();
+    const fade = Math.max(0, Math.min(2, Number(fadeSeconds) || 0));
+    if (this.activeAction && this.activeAction !== this.mixer.clipAction(clip)) this.activeAction.fadeOut(fade);
+    const action = this.mixer.clipAction(clip);
+    action.reset().fadeIn(fade).play();
+    this.activeAction = action;
+    return true;
+  }
+
+  stopAnimation(fadeSeconds = 0.2) {
+    if (!this.activeAction) return false;
+    this.activeAction.fadeOut(Math.max(0, Math.min(2, Number(fadeSeconds) || 0)));
+    this.activeAction = null;
     return true;
   }
 
