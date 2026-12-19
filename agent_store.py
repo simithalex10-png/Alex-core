@@ -284,6 +284,8 @@ def fail_task(task_id, message, actor="system"):
             WHERE owner_id=%s AND id=%s AND status IN ('approved','running')""", (str(message)[:1000],OWNER,task_id))
         if not cur.rowcount:
             return False
+        cur.execute("""UPDATE alex_agent_steps SET status='failed',last_error=%s,updated_at=NOW()
+            WHERE owner_id=%s AND task_id=%s AND status='running'""", (str(message)[:1000],OWNER,task_id))
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
             VALUES(%s,%s,%s,'failed',%s)""", (task_id,OWNER,actor,str(message)[:500]))
         cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
