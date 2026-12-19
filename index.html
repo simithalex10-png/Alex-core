@@ -277,6 +277,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <p class="foot" id="visionIdentityStatus">Salve o perfil para reutilizar a identidade em novas gerações.</p>
    </div>
    <div class="field-wrap"><label for="visionReferences">Imagens de referência (PNG, JPEG ou WebP, até 8 MB cada)</label><input class="field" id="visionReferences" type="file" accept="image/png,image/jpeg,image/webp" multiple></div>
+   <div class="field-wrap"><label for="visionReferenceLabel">Descrição da referência</label><input class="field" id="visionReferenceLabel" maxlength="100" placeholder="Ex.: rosto frontal, vestido azul, pose de perfil"></div>
    <div class="field-wrap"><label for="visionReferenceType">Tipo da referência</label><select id="visionReferenceType" class="select"><option value="primary">Imagem principal</option><option value="face">Referência facial</option><option value="full_body">Corpo inteiro</option><option value="outfit">Figurino</option><option value="style">Estilo artístico</option></select></div>
    <label class="foot"><input id="visionProviderConsent" type="checkbox"> Autorizo o envio destas referências privadas ao provedor de IA para gerar imagens.</label>
    <div class="settings-actions"><button class="btn" id="visionUploadReferences" type="button">Enviar referências</button><button class="btn" id="visionReloadReferences" type="button">Atualizar referências</button></div>
@@ -457,7 +458,7 @@ $('visionUploadReferences').addEventListener('click',async()=>{
   for(const file of files){
    const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Falha ao ler imagem'));reader.readAsDataURL(file)});
    const encoded=String(dataUrl).split(',')[1];
-   await adminRequest('/api/creative/assets',{method:'POST',body:JSON.stringify({character_id:id,file_name:file.name,mime_type:file.type,asset_type:$('visionReferenceType').value,data_base64:encoded,provider_allowed:$('visionProviderConsent').checked})});
+   await adminRequest('/api/creative/assets',{method:'POST',body:JSON.stringify({character_id:id,file_name:file.name,label:$('visionReferenceLabel').value||file.name,mime_type:file.type,asset_type:$('visionReferenceType').value,data_base64:encoded,provider_allowed:$('visionProviderConsent').checked})});
   }
   $('visionReferences').value='';await loadVisualReferences();toast('Referências armazenadas com acesso privado.');
  }catch(error){toast('Falha no upload: '+error.message)}
