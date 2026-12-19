@@ -37,6 +37,13 @@ def ensure_schema():
             ON alex_visual_memory(owner_id, character_id, review_status, updated_at DESC)""")
         cur.execute("""CREATE INDEX IF NOT EXISTS alex_visual_memory_type
             ON alex_visual_memory(owner_id, character_id, memory_type)""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS alex_visual_memory_history (
+            id BIGSERIAL PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
+            asset_id TEXT NOT NULL, snapshot JSONB NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )""")
+        cur.execute("""CREATE INDEX IF NOT EXISTS alex_visual_memory_history_lookup
+            ON alex_visual_memory_history(owner_id,character_id,asset_id,created_at DESC)""")
 
 
 def perceptual_hash(image_bytes):
@@ -97,6 +104,7 @@ def index_asset(character_id, asset_id, image_bytes, metadata=None, review_statu
     digest = hashlib.sha256(bytes(image_bytes)).hexdigest()
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
+        attributes = meta.get("attributes", {}) if isinstance(meta.get("attributes", {}), dict) else {}
         cur.execute("""INSERT INTO alex_visual_memory
             (id,owner_id,character_id,asset_id,memory_type,description,tags,attributes,
              perceptual_hash,content_sha256,review_status)
@@ -109,14 +117,31 @@ def index_asset(character_id, asset_id, image_bytes, metadata=None, review_statu
             RETURNING id""",
             (str(uuid.uuid4()), OWNER, str(character_id)[:100], str(asset_id)[:100],
              memory_type, description, json.dumps(tags, ensure_ascii=False),
-             json.dumps(meta.get("attributes", {}) if isinstance(meta.get("attributes", {}), dict) else {}, ensure_ascii=False),
-             p_hash, digest, str(review_status)[:30]))
-        return cur.fetchone()["id"]
+             json.dumps(attributes, ensure_ascii=False), p_hash, digest, str(review_status)[:30]))
+        row_id = cur.fetchone()["id"]
+        snapshot = {"memory_type": memory_type, "description": description, "tags": tags,
+                    "attributes": attributes, "perceptual_hash": p_hash,
+                    "content_sha256": digest, "review_status": str(review_status)[:30]}
+        cur.execute("""INSERT INTO alex_visual_memory_history(owner_id,character_id,asset_id,snapshot)
+            VALUES(%s,%s,%s,%s::jsonb)""",
+            (OWNER, str(character_id)[:100], str(asset_id)[:100], json.dumps(snapshot, ensure_ascii=False)))
+        return row_id
 
 
 def remove_asset(asset_id):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT character_id,memory_type,description,tags,attributes,
+            perceptual_hash,content_sha256,review_status FROM alex_visual_memory
+            WHERE owner_id=%s AND asset_id=%s""", (OWNER, str(asset_id)[:100]))
+        row = cur.fetchone()
+        if not row:
+            return False
+        snapshot = dict(row)
+        snapshot["review_status"] = "deleted"
+        cur.execute("""INSERT INTO alex_visual_memory_history(owner_id,character_id,asset_id,snapshot)
+            VALUES(%s,%s,%s,%s::jsonb)""",
+            (OWNER, row["character_id"], str(asset_id)[:100], json.dumps(snapshot, ensure_ascii=False, default=str)))
         cur.execute("DELETE FROM alex_visual_memory WHERE owner_id=%s AND asset_id=%s", (OWNER, str(asset_id)[:100]))
         return cur.rowcount > 0
 
@@ -127,8 +152,16 @@ def set_review_status(asset_id, status):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""UPDATE alex_visual_memory SET review_status=%s,updated_at=NOW()
-            WHERE owner_id=%s AND asset_id=%s RETURNING id""", (status, OWNER, str(asset_id)[:100]))
-        return cur.fetchone() is not None
+            WHERE owner_id=%s AND asset_id=%s
+            RETURNING id,character_id,memory_type,description,tags,attributes,perceptual_hash,content_sha256,review_status""",
+            (status, OWNER, str(asset_id)[:100]))
+        row = cur.fetchone()
+        if not row:
+            return False
+        cur.execute("""INSERT INTO alex_visual_memory_history(owner_id,character_id,asset_id,snapshot)
+            VALUES(%s,%s,%s,%s::jsonb)""",
+            (OWNER, row["character_id"], str(asset_id)[:100], json.dumps(dict(row), ensure_ascii=False, default=str)))
+        return True
 
 
 def search_text(character_id, query, limit=20, include_rejected=False):
@@ -201,4 +234,15 @@ def list_entries(character_id, limit=100, include_rejected=True):
             ORDER BY CASE review_status WHEN 'approved' THEN 0 WHEN 'reference' THEN 1
                 WHEN 'pending' THEN 2 ELSE 3 END, updated_at DESC LIMIT %s""",
             (OWNER, str(character_id)[:100], bool(include_rejected), max(1, min(200, int(limit)))))
+        return cur.fetchall()
+
+
+def list_history(character_id, asset_id, limit=50):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,asset_id,snapshot,created_at FROM alex_visual_memory_history
+            WHERE owner_id=%s AND character_id=%s AND (%s IS NULL OR asset_id=%s)
+            ORDER BY created_at DESC LIMIT %s""",
+            (OWNER, str(character_id)[:100], str(asset_id)[:100] if asset_id else None,
+             str(asset_id)[:100] if asset_id else None, max(1, min(100, int(limit)))))
         return cur.fetchall()
