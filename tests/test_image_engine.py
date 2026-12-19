@@ -1,0 +1,41 @@
+import os
+import unittest
+from unittest.mock import patch
+
+import image_engine
+
+
+class ImageEngineTests(unittest.TestCase):
+    def test_empty_prompt_is_rejected(self):
+        with self.assertRaises(ValueError):
+            image_engine.generate_image(" ")
+
+    def test_oversized_prompt_is_rejected(self):
+        with self.assertRaises(ValueError):
+            image_engine.generate_image("x" * 5001)
+
+    def test_missing_providers_is_reported(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "Configure GEMINI_API_KEY"):
+                image_engine.generate_image("A city at sunset")
+
+    def test_gemini_is_used_when_configured(self):
+        expected = {"image": "data:image/png;base64,abc", "provider": "gemini", "model": "test-model"}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            with patch.object(image_engine, "_gemini_image", return_value=expected) as generate:
+                result = image_engine.generate_image("A city at sunset")
+        self.assertEqual(result, expected)
+        generate.assert_called_once()
+
+    def test_openai_is_fallback_when_gemini_fails(self):
+        expected = {"image": "data:image/png;base64,xyz", "provider": "openai", "model": "test-model"}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "OPENAI_API_KEY": "test-openai"}, clear=True):
+            with patch.object(image_engine, "_gemini_image", side_effect=RuntimeError("temporary failure")):
+                with patch.object(image_engine, "_openai_image", return_value=expected) as fallback:
+                    result = image_engine.generate_image("A city at sunset")
+        self.assertEqual(result, expected)
+        fallback.assert_called_once()
+
+
+if __name__ == "__main__":
+    unittest.main()
