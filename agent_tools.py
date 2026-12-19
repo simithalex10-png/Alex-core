@@ -18,9 +18,39 @@ def registry():
     return [dict(item) for item in TOOL_SPECS]
 
 
-def run_tool(name, args):
+TOOL_ARGUMENTS = {
+    "plan_task": ({"title","description"},{"title","description"}),
+    "analyze_python": ({"source"},{"source"}),
+    "generate_report": ({"title","content"},{"title","content"}),
+    "search_memory": ({"query"},{"query","character_id"}),
+    "search_web": ({"query"},{"query"}),
+    "analyze_text_file": ({"content"},{"filename","content"}),
+    "task_history": (set(),{"limit"}),
+    "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
+}
+
+
+def validate_tool_arguments(name, args):
+    if name not in TOOL_ARGUMENTS:
+        raise ValueError("Ferramenta não permitida.")
     if not isinstance(args, dict):
         raise ValueError("Parâmetros da ferramenta devem ser um objeto.")
+    required, allowed = TOOL_ARGUMENTS[name]
+    if set(args)-allowed or required-set(args):
+        raise ValueError("Parâmetros ausentes ou não autorizados para "+name+".")
+    for key,value in args.items():
+        if key == "limit":
+            if isinstance(value,bool) or not isinstance(value,int):
+                raise ValueError("O limite deve ser um número inteiro.")
+        elif not isinstance(value,str):
+            raise ValueError("O parâmetro "+key+" deve ser texto.")
+        elif len(value)>20000:
+            raise ValueError("O parâmetro "+key+" excede o limite de tamanho.")
+    return args
+
+
+def run_tool(name, args):
+    validate_tool_arguments(name,args)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
