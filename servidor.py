@@ -68,7 +68,7 @@ def remote_chat(provider, messages):
         payload = json.dumps({"model": model, "max_tokens": 2048, "system": system, "messages": conversation}, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"})
     else:
-        payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False).encode("utf-8")
+        payload = json.dumps({"model": model, "messages": messages, "stream": False, "max_tokens": 2048}, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(req, timeout=90) as response:
@@ -640,8 +640,6 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)[:200]})
-        except ValueError as exc:
-            self.send_json(400, {"error": str(exc)[:160]})
         except Exception as exc:
             print("[ALEX CORE] Falha ao editar memória: " + type(exc).__name__ + ": " + str(exc)[:200])
             self.send_json(503, {"error": "Não foi possível atualizar a memória persistente."})
@@ -652,6 +650,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
+            return
+        if request_path.startswith("/api/agents/") and not self.allow_chat_request():
+            self.send_json(429, {"error": "Limite de solicitações de agente atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
