@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ALEX CORE: servidor web leve com provedores online e Ollama local."""
 import hmac
+import hashlib
 import ipaddress
 import json
 import os
@@ -559,13 +560,37 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+def create_admin_session_token(password, issued_at=None):
+    issued = str(int(time.time()) if issued_at is None else int(issued_at))
+    signature = hmac.new(str(password).encode("utf-8"), issued.encode("ascii"), hashlib.sha256).hexdigest()
+    return issued + "." + signature
+
+
+def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
+    try:
+        issued_text, signature = str(token or "").split(".", 1)
+        issued = int(issued_text)
+    except (ValueError, TypeError):
+        return False
+    current = int(time.time() if now is None else now)
+    if issued > current + 60 or current - issued > max(60, int(ttl_seconds)):
+        return False
+    expected = hmac.new(str(password).encode("utf-8"), issued_text.encode("ascii"), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(signature, expected)
+
+
     def authorized(self):
         expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
-        # Fail closed: never leave private API routes open without a password.
         if not expected:
             return False
-        supplied = self.headers.get("X-Alex-Password", "")
-        return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+        session_token = self.headers.get("X-Alex-Session", "")
+        if session_token and validate_admin_session_token(session_token, expected):
+            return True
+        # Senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
+        if urllib.parse.urlsplit(self.path).path == "/api/status":
+            supplied = self.headers.get("X-Alex-Password", "")
+            return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+        return False
 
     def require_access(self):
         if self.authorized():
@@ -648,10 +673,12 @@ class Handler(BaseHTTPRequestHandler):
                         database_connected = cur.fetchone() is not None
                 except Exception as db_error:
                     print("[ALEX CORE] Verificação PostgreSQL falhou: " + type(db_error).__name__)
+            session_token = create_admin_session_token(os.environ.get("ALEX_ACCESS_PASSWORD", ""))
             self.send_json(200, {
                 "ollama": local, "models": models,
                 "database": database_connected, "database_configured": database_configured,
-                "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
+                "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers(),
+                "session_token": session_token, "session_expires_in": 28800
             })
             return
         if path == "/api/agents/worker":
