@@ -145,6 +145,10 @@ def create_generation(character_id, data_url, prompt, provider, model, parameter
     asset_id = str(uuid.uuid4())
     safe_params = parameters if isinstance(parameters, dict) else {}
     with _connect() as conn, conn.cursor() as cur:
+        if character_id:
+            cur.execute("SELECT COUNT(*) AS count FROM alex_visual_generations WHERE owner_id='owner' AND character_id=%s", (character_id,))
+            if int(cur.fetchone()["count"]) >= MAX_GENERATION_COUNT:
+                raise ValueError("Este personagem atingiu o limite de 100 gerações armazenadas.")
         cur.execute("""INSERT INTO alex_visual_assets
             (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
              sha256,content,provider_allowed,review_status,metadata)
@@ -181,7 +185,10 @@ def get_asset(asset_id):
             sha256,content,provider_allowed,review_status,metadata
             FROM alex_visual_assets WHERE owner_id='owner' AND id=%s AND deleted_at IS NULL""",
             (str(asset_id)[:100],))
-        return cur.fetchone()
+        row = cur.fetchone()
+        if row and hashlib.sha256(bytes(row["content"])).hexdigest() != row["sha256"]:
+            raise RuntimeError("A integridade da referência armazenada não confere.")
+        return row
 
 
 def provider_references(character_id, limit=5):
