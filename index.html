@@ -493,7 +493,7 @@ async function generateVisionImage(){
  $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
  $('visionProvider').textContent='PROCESSANDO';
  try{
-  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1})});
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
   if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
   visionImageData=data.image;visionGenerationId=data.generation_id||'';
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
