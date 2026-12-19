@@ -4,7 +4,7 @@ import hashlib
 
 
 def normalize_document(text, limit=20000):
-    value = re.sub(r"\\s+", " ", str(text or "")).strip()
+    value = re.sub(r"\s+, " ", str(text or "")).strip()
     if not value:
         raise ValueError("Documento vazio.")
     value = value[:max(100, min(100000, int(limit)))]
