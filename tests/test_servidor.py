@@ -179,6 +179,17 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(candidate["category"], "project")
         self.assertGreaterEqual(candidate["confidence"], 0.8)
 
+    def test_extracts_explicit_work_change(self):
+        candidate = servidor.extract_memory_candidate("Agora estou trabalhando na qualidade da Shopee.")
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate["category"], "work")
+        self.assertIn("qualidade", candidate["content"].lower())
+
+    def test_extracts_explicit_transfer_to_new_sector(self):
+        candidate = servidor.extract_memory_candidate("Entrei para a qualidade na operação.")
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate["category"], "work")
+
     def test_does_not_extract_sensitive_information(self):
         candidate = servidor.extract_memory_candidate("Minha senha é segredo123 e não quero esquecer")
         self.assertIsNone(candidate)
