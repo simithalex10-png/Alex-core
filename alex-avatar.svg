@@ -10,9 +10,9 @@
 .hair-back{transform-box:fill-box;transform-origin:50% 15%;animation:hairSway 7.5s ease-in-out infinite}
 .face{transform-box:fill-box;transform-origin:50% 55%;animation:headIdle 8s ease-in-out infinite}
 .torso{transform-box:fill-box;transform-origin:50% 0%;animation:breathing 4.2s ease-in-out infinite}
-.eyelid{transform-box:fill-box;transform-origin:center;transform:scaleY(0);animation:blink 5.2s infinite}
+.eyes{transform-box:fill-box;transform-origin:center;animation:eyeGlance 8.5s ease-in-out infinite}\n.eyelid{transform-box:fill-box;transform-origin:center;transform:scaleY(0);animation:blink 5.2s infinite}
 .eyelid.right{animation-delay:.08s}
-@keyframes blink{0%,91%,94%,100%{transform:scaleY(0)}92.5%,93%{transform:scaleY(1)}}
+@keyframes eyeGlance{0%,18%,100%{transform:translate(0,0)}30%,39%{transform:translate(2px,-1px)}66%,74%{transform:translate(-1px,1px)}}\n@keyframes blink{0%,91%,94%,100%{transform:scaleY(0)}92.5%,93%{transform:scaleY(1)}}
 @keyframes hairSway{0%,100%{transform:rotate(-.4deg)}50%{transform:rotate(.7deg)}}
 @keyframes headIdle{0%,100%{transform:rotate(0)}28%{transform:rotate(.5deg)}62%{transform:rotate(-.65deg)}}
 @keyframes breathing{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.012)}}
