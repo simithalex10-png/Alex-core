@@ -105,37 +105,57 @@ def process_task_once(task_id):
 
 
 def run_worker(poll_seconds=None):
+    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     poll = float(poll_seconds if poll_seconds is not None else os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))
     poll = max(1.0, min(30.0, poll))
+    # Render Free permanece conservador por padrão; no máximo duas tarefas em paralelo.
+    concurrency = max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1"))))
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    in_flight = {}
     RUNNING.set()
-    LOG.info("ALEX CORE worker iniciado; intervalo %.1fs", poll)
-    while not STOP.is_set():
-        if PAUSED.is_set():
-            STOP.wait(0.5)
-            continue
-        try:
-            agent_store.recover_stale_steps()
-            task_ids = agent_store.list_runnable_tasks(limit=5)
-            if not task_ids:
-                STOP.wait(poll)
-                continue
-            if PAUSED.is_set() or STOP.is_set():
-                continue
-            task_id = task_ids[0]
-            try:
-                result = process_task_once(task_id)
-                LOG.info("Missão %s: %s", task_id, result)
-            except Exception as exc:
-                LOG.exception("Falha ao processar missão %s (%s)", task_id, type(exc).__name__)
-        except Exception as exc:
-            LOG.exception("Falha ao consultar fila (%s)", type(exc).__name__)
-            STOP.wait(min(15.0, poll * 2))
-    RUNNING.clear()
-    LOG.info("ALEX CORE worker encerrado de forma controlada.")
+    LOG.info("ALEX CORE worker iniciado; intervalo %.1fs; concorrência %d", poll, concurrency)
+    try:
+        with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="alex-agent") as pool:
+            while not STOP.is_set():
+                try:
+                    finished = [future for future in in_flight if future.done()]
+                    for future in finished:
+                        task_id = in_flight.pop(future)
+                        try:
+                            LOG.info("Missão %s: %s", task_id, future.result())
+                        except Exception as exc:
+                            LOG.exception("Falha ao processar missão %s (%s)", task_id, type(exc).__name__)
+                    if PAUSED.is_set():
+                        STOP.wait(0.5)
+                        continue
+                    agent_store.recover_stale_steps()
+                    slots = concurrency - len(in_flight)
+                    if slots > 0 and not STOP.is_set():
+                        candidates = agent_store.list_runnable_tasks(limit=5)
+                        active_ids = set(in_flight.values())
+                        for task_id in candidates:
+                            if slots <= 0:
+                                break
+                            if task_id in active_ids:
+                                continue
+                            in_flight[pool.submit(process_task_once, task_id)] = task_id
+                            active_ids.add(task_id)
+                            slots -= 1
+                    if not in_flight:
+                        STOP.wait(poll)
+                    else:
+                        wait(tuple(in_flight), timeout=min(poll, 0.5), return_when=FIRST_COMPLETED)
+                except Exception as exc:
+                    LOG.exception("Falha ao consultar fila (%s)", type(exc).__name__)
+                    STOP.wait(min(15.0, poll * 2))
+            if in_flight:
+                wait(tuple(in_flight), timeout=25)
+    finally:
+        RUNNING.clear()
+        LOG.info("ALEX CORE worker encerrado de forma controlada.")
 
 
 def _handle_signal(signum, _frame):
