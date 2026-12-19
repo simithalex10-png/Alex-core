@@ -190,10 +190,19 @@ def provider_references(character_id, limit=5):
         cur.execute("""SELECT id,asset_type,mime_type,content,label FROM alex_visual_assets
             WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
             AND asset_type <> 'generated' AND provider_allowed=TRUE
-            ORDER BY CASE asset_type WHEN 'primary' THEN 0 WHEN 'face' THEN 1
+            ORDER BY is_primary DESC, CASE asset_type WHEN 'primary' THEN 0 WHEN 'face' THEN 1
             WHEN 'full_body' THEN 2 ELSE 3 END, created_at DESC LIMIT %s""",
             (str(character_id)[:100], max(1, min(5, int(limit)))))
-        return cur.fetchall()
+        rows = cur.fetchall()
+        selected = []
+        total = 0
+        for row in rows:
+            size = len(row["content"])
+            if total + size > 16 * 1024 * 1024:
+                continue
+            selected.append(row)
+            total += size
+        return selected
 
 
 def delete_asset(asset_id):
