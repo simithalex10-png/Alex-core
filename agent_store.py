@@ -266,6 +266,10 @@ def advance_task(task_id, actor="admin"):
         spec = json.loads(step["detail"])
         tool_name = spec.get("tool")
         arguments = spec.get("arguments", {})
+        from agent_collaboration import agent_for_tool, allowed_tool
+        specialist_id = agent_for_tool(tool_name)
+        if not allowed_tool(specialist_id, tool_name):
+            raise PermissionError("A ferramenta não está autorizada para o agente especialista.")
         result = run_tool(tool_name, arguments)
         result_text = json.dumps(result,ensure_ascii=False,default=str)[:12000]
     except Exception as exc:
