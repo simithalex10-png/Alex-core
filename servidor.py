@@ -53,7 +53,14 @@ class H(SimpleHTTPRequestHandler):
             system=IDENTITY+"\n\nInstruções do criador:\n"+str(d.get("persona",""))[:8000]
             system+="\n\nMemória e notas:\n"+"\n".join(str(x)[:2000] for x in d.get("knowledge",[])[:40])
             system+="\n\nDados fornecidos pelo usuário:\n"+json.dumps(d.get("context",{}),ensure_ascii=False)[:12000]
-            history=d.get("history",[])\n            messages=[{"role":"system","content":system}]\n            if isinstance(history,list):\n                for item in history[-16:]:\n                    if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):\n                        messages.append({"role":item["role"],"content":item["content"][:5000]})\n            messages.append({"role":"user","content":msg})\n            out=ask("/api/chat",{"model":models[0]["name"],"stream":False,"messages":messages})
+            history=d.get("history",[])
+            messages=[{"role":"system","content":system}]
+            if isinstance(history,list):
+                for item in history[-16:]:
+                    if isinstance(item,dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
+                        messages.append({"role":item["role"],"content":item["content"][:5000]})
+            messages.append({"role":"user","content":msg})
+            out=ask("/api/chat",{"model":models[0]["name"],"stream":False,"messages":messages})
             self.json(200,{"reply":out.get("message",{}).get("content",""),"model":models[0]["name"]})
         except urllib.error.URLError:self.json(503,{"error":"Ollama não está aberto.","help":"Inicie o Ollama e tente novamente."})
         except Exception as e:self.json(500,{"error":"Erro local: "+str(e)[:200]})
