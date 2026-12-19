@@ -81,6 +81,44 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(results[:12], [200] * 12)
         self.assertEqual(results[12], 429)
 
+    def test_automatic_fallback_tries_next_configured_provider(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "test-openai-key"}):
+            with patch(
+                "servidor.remote_chat",
+                side_effect=[TimeoutError("provider timeout"), ("Fallback respondeu", "gpt-test-model")],
+            ) as mocked:
+                status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["reply"], "Fallback respondeu")
+        self.assertEqual(body["provider"], "openai")
+        self.assertEqual([call.args[0] for call in mocked.call_args_list], ["gemini", "openai"])
+
+    def test_public_error_does_not_expose_provider_details(self):
+        with patch("servidor.remote_chat", side_effect=RuntimeError("private provider response detail")):
+            status, body = self.request("/api/chat", {"message": "Olá", "provider": "gemini"})
+        self.assertEqual(status, 502)
+        self.assertNotIn("private provider response detail", body["error"])
+
+    def test_status_requires_admin_password(self):
+        status, _ = self.request("/api/status")
+        self.assertEqual(status, 401)
+        status, body = self.request("/api/status", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertIn("providers", body)
+
+    def test_empty_provider_response_is_rejected(self):
+        class FakeResponse:
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self):
+                return b'{"choices": []}'
+        messages = [{"role": "user", "content": "Olá"}]
+        with patch("servidor.urllib.request.urlopen", return_value=FakeResponse()):
+            with self.assertRaisesRegex(RuntimeError, "sem conteúdo"):
+                servidor.remote_chat("gemini", messages)
+
     def test_non_object_json_returns_400(self):
         data = b"[]"
         req = urllib.request.Request(
