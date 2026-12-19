@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 from agent_tools import registry, run_tool
 
 
