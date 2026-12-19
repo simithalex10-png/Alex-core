@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ALEX CORE: servidor web leve com provedores online e Ollama local."""
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -147,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
                 snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>', page, re.I | re.S)
                 results = []
                 for index, (href, title) in enumerate(links[:6]):
-                    clean = lambda value: re.sub(r"\\s+", " ", re.sub(r"<[^>]+>", "", unescape(value))).strip()
+                    clean = lambda value: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", unescape(value))).strip()
                     raw_url = unescape(href)
                     parsed = urllib.parse.urlsplit(raw_url)
                     if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
@@ -188,8 +189,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def allow_chat_request(self):
         # Limite básico por IP para reduzir abuso da API pública e consumo inesperado de cotas.
-        forwarded = self.headers.get("X-Forwarded-For", "").split(",")
-        client_ip = forwarded[0].strip() if forwarded and forwarded[0].strip() else self.client_address[0]
+        # Reverse proxies append the connecting client address to the right of X-Forwarded-For.
+        # Use the rightmost value so a client-supplied leftmost value cannot trivially evade the limit.
+        forwarded = [value.strip() for value in self.headers.get("X-Forwarded-For", "").split(",") if value.strip()]
+        candidate = forwarded[-1] if forwarded else self.client_address[0]
+        try:
+            client_ip = str(ipaddress.ip_address(candidate))
+        except ValueError:
+            client_ip = self.client_address[0]
         now = time.monotonic()
         with CHAT_RATE_LOCK:
             started, count = CHAT_RATE_BUCKETS.get(client_ip, (now, 0))
@@ -224,6 +231,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(data, dict):
+                self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
             if request_path == "/api/provider-test":
                 provider_name = str(data.get("provider", "")).lower()
                 if provider_name not in PROVIDERS:
