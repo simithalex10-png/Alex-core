@@ -107,7 +107,7 @@ def extract_memory_candidate(message):
         return None
     patterns = [
         (r"^(?:meu nome é|meu nome e)\s+(.+)$", "user_fact", 4),
-        (r"^(?:eu trabalho (?:na|no|em|como)|trabalho (?:na|no|em|como))\s+(.+)$", "work", 4),
+        (r"^(?:eu trabalho (?:na|no|em|como)|trabalho (?:na|no|em|como)|agora trabalho (?:na|no|em|como)|agora estou trabalhando (?:na|no|em|como)|estou trabalhando (?:na|no|em|como)|entrei (?:na|no|em|para a|para o)|passei (?:para a|para o|a trabalhar em)|mudei (?:para a|para o))\s+(.+)$", "work", 4),
         (r"^(?:estou desenvolvendo|estou criando|estou construindo|meu projeto é|meu projeto e)\s+(.+)$", "project", 4),
         (r"^(?:eu prefiro|prefiro|gosto de|eu gosto de)\s+(.+)$", "preference", 3),
         (r"^(?:meu objetivo é|meu objetivo e|quero me tornar|quero aprender)\s+(.+)$", "goal", 3),
@@ -239,6 +239,40 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
                 CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END)""",
                 (memory_id, "owner", character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days))
     return memory_id
+
+def db_evolve_memory(character_id, candidate, source_conversation_id=None):
+    """Atualiza automaticamente apenas um fato de trabalho inequívoco; nunca escolhe entre vários."""
+    ensure_db_schema()
+    category = str(candidate.get("category") or "general")
+    content = str(candidate.get("content") or "").strip()[:2000]
+    if not content:
+        return None
+    if category == "work":
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT id, content FROM alex_memories
+                WHERE owner_id=%s AND character_id=%s AND category=%s
+                AND is_permanent=TRUE AND (expires_at IS NULL OR expires_at>NOW())
+                ORDER BY updated_at DESC LIMIT 2""", ("owner", character_id, category))
+            rows = cur.fetchall()
+            if len(rows) == 1 and str(rows[0]["content"]).casefold() != content.casefold():
+                memory_id = rows[0]["id"]
+                old_content = rows[0]["content"]
+                cur.execute("""UPDATE alex_memories SET content=%s, importance=%s,
+                    confidence=%s, source='conversation', source_conversation_id=%s,
+                    updated_at=NOW() WHERE id=%s AND owner_id=%s AND character_id=%s""",
+                    (content, candidate.get("importance", 4), candidate.get("confidence", 0.88),
+                     source_conversation_id, memory_id, "owner", character_id))
+                if cur.rowcount:
+                    cur.execute("""INSERT INTO alex_memory_history
+                        (memory_id, owner_id, character_id, action, old_content, new_content, source)
+                        VALUES(%s,%s,%s,'evolved',%s,%s,'conversation')""",
+                        (memory_id, "owner", character_id, old_content, content))
+                    return memory_id
+    return db_save_memory(
+        character_id, content, category, candidate.get("importance", 3),
+        "permanent", 30, candidate.get("confidence", 0.88),
+        "conversation", source_conversation_id
+    )
 
 def db_update_memory(memory_id, character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
     ensure_db_schema()
@@ -672,11 +706,7 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         candidate = extract_memory_candidate(message)
                         if candidate:
-                            db_save_memory(
-                                character_id, candidate["content"], candidate["category"],
-                                candidate["importance"], "permanent", 30,
-                                candidate["confidence"], "conversation"
-                            )
+                            db_evolve_memory(character_id, candidate)
                     saved_memories = db_list_memories(character_id)
                     if saved_memories:
                         ranked = sorted(saved_memories, key=lambda row: memory_relevance(message, row), reverse=True)[:12]
