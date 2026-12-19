@@ -6,6 +6,7 @@ TOOL_SPECS = [
     {"name":"plan_task","description":"Decompõe um objetivo em plano revisável.","parameters":{"title":"string","description":"string"},"permissions":["agent:plan"],"risk":"low","max_input_chars":1120},
     {"name":"analyze_python","description":"Analisa sintaxe Python sem executar o código.","parameters":{"source":"string"},"permissions":["agent:code_review"],"risk":"medium","max_input_chars":12000},
     {"name":"generate_report","description":"Gera relatório textual a partir de dados fornecidos.","parameters":{"title":"string","content":"string"},"permissions":["agent:report"],"risk":"low","max_input_chars":12000},
+    {"name":"creative_ideation","description":"Cria conceitos originais com Gemini a partir de um briefing.","parameters":{"brief":"string"},"permissions":["agent:creative"],"risk":"low","max_input_chars":4000},
     {"name":"search_memory","description":"Pesquisa memórias do proprietário autenticado no PostgreSQL.","parameters":{"query":"string","character_id":"string"},"permissions":["agent:memory_read"],"risk":"medium","max_input_chars":220},
     {"name":"search_web","description":"Pesquisa a web e retorna títulos, trechos e URLs.","parameters":{"query":"string"},"permissions":["agent:web_read"],"risk":"low","max_input_chars":300},
     {"name":"analyze_text_file","description":"Analisa texto de arquivo fornecido explicitamente pelo administrador.","parameters":{"filename":"string","content":"string"},"permissions":["agent:file_read"],"risk":"medium","max_input_chars":20000},
@@ -22,6 +23,7 @@ TOOL_ARGUMENTS = {
     "plan_task": ({"title","description"},{"title","description"}),
     "analyze_python": ({"source"},{"source"}),
     "generate_report": ({"title","content"},{"title","content"}),
+    "creative_ideation": ({"brief"},{"brief"}),
     "search_memory": ({"query"},{"query","character_id"}),
     "search_web": ({"query"},{"query"}),
     "analyze_text_file": ({"content"},{"filename","content"}),
@@ -81,6 +83,16 @@ def run_tool(name, args, timeout_seconds=60):
         return {"format":"markdown","report":"# "+title+"\n\n"+content+"\n\n---\nRelatório gerado pelo ALEX CORE."}
 
 
+    if name == "creative_ideation":
+        brief = str(args.get("brief","")).strip()[:4000]
+        if not brief:
+            raise ValueError("Informe o briefing criativo.")
+        from servidor import remote_chat
+        answer, model = remote_chat("gemini", [
+            {"role":"system","content":"Você é o agente Creative do ALEX CORE. Crie alternativas originais, úteis e estruturadas. Diferencie propostas de fatos e não alegue execução."},
+            {"role":"user","content":"Crie três conceitos distintos a partir deste briefing.\\n\\n"+brief}
+        ])
+        return {"model":model,"concepts":answer}
     if name == "search_web":
         query = re.sub(r"\s+"," ",str(args.get("query",""))).strip()[:300]
         if not query:
