@@ -303,6 +303,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <div class="panel-head"><h3>Cinematic Studio · pipeline criativo</h3><span class="tag">8 ESPECIALISTAS</span></div>
     <p class="foot">O planejamento é executado por especialistas com contratos distintos. A geração de imagens e vídeo continua separada e exige aprovação.</p>
     <textarea id="visionPipelineRequest" maxlength="5000" placeholder="Ex.: A personagem caminha por uma cidade medieval sob chuva, encontra uma antiga torre e observa as luzes ao longe."></textarea>
+    <label class="foot"><input id="visionPipelineUseGemini" type="checkbox"> Autorizo enviar o roteiro e os atributos textuais da identidade ao Gemini para planejar as cenas. Nenhuma imagem de referência será enviada nesta etapa.</label>
     <div class="settings-actions"><button class="btn primary" id="visionPipelinePlan" type="button">Planejar sequência com agentes</button></div>
     <div id="visionPipelineOutput" class="provider-list" aria-live="polite">Nenhum planejamento criado.</div>
     <div id="visionSceneEditor" class="provider-list"></div>
@@ -545,13 +546,13 @@ $('visionPipelinePlan').addEventListener('click',async()=>{
  if(!request){toast('Descreva a sequência que deseja planejar.');return}
  const button=$('visionPipelinePlan');button.disabled=true;button.textContent='Planejando…';
  try{
-  const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,project_name:$('visionFilmName').value||'Projeto criativo'})});
+  const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,use_model:$('visionPipelineUseGemini').checked,project_name:$('visionFilmName').value||'Projeto criativo'})});
   const pipeline=data.pipeline,project=pipeline.project.project||pipeline.project;
   project.id=pipeline.project.id||project.id;
   window.visionCurrentProject=project;
   const summary=document.createElement('div');summary.className='provider-row';
   const heading=document.createElement('strong');heading.textContent='Plano criado · '+(project.scenes||[]).length+' cenas · '+(project.total_duration_seconds||0)+' segundos';
-  const details=document.createElement('p');details.className='foot';details.textContent='Agentes executados: '+pipeline.agents.map(x=>x.agent).join(' → ')+'. Aprovação humana necessária antes de gerar ativos.';
+  const details=document.createElement('p');details.className='foot';details.textContent='Planejamento: '+pipeline.planner_provider+(pipeline.planner_model?' · '+pipeline.planner_model:'')+'. Especialistas: '+pipeline.agents.map(x=>x.agent).join(' → ')+'. Aprovação humana necessária antes de gerar ativos.';
   summary.append(heading,details);
   const sceneList=document.createElement('ol');
   (project.scenes||[]).forEach(scene=>{const li=document.createElement('li');li.textContent=scene.title+': '+scene.description+' · '+scene.duration_seconds+'s';sceneList.appendChild(li)});
