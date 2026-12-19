@@ -236,6 +236,21 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(create.call_args.args[1], raw)
         self.assertTrue(create.call_args.args[6])
 
+    def test_visual_asset_delete_requires_admin_authentication(self):
+        req = urllib.request.Request(self.base + "/api/creative/assets?id=asset-1", method="DELETE")
+        with self.assertRaises(urllib.error.HTTPError) as caught:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(caught.exception.code, 401)
+
+    def test_visual_asset_delete_removes_private_asset(self):
+        req = urllib.request.Request(self.base + "/api/creative/assets?id=asset-1", method="DELETE",
+            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")})
+        with patch("servidor.creative_assets.delete_asset", return_value=True) as delete:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+        self.assertTrue(payload["ok"])
+        delete.assert_called_once_with("asset-1")
+
     def test_visual_asset_download_requires_admin_authentication(self):
         status, body = self.request("/api/creative/assets?id=private-asset")
         self.assertEqual(status, 401)
