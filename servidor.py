@@ -269,6 +269,19 @@ def db_update_memory(memory_id, character_id, content, category="general", impor
                 (memory_id, "owner", character_id, old_content, content))
         return cur.rowcount > 0
 
+def db_list_memory_history(character_id, memory_id=None):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        if memory_id:
+            cur.execute("""SELECT id, memory_id, action, old_content, new_content, source, created_at
+                FROM alex_memory_history WHERE owner_id=%s AND character_id=%s AND memory_id=%s
+                ORDER BY created_at DESC LIMIT 30""", ("owner", character_id, memory_id))
+        else:
+            cur.execute("""SELECT id, memory_id, action, old_content, new_content, source, created_at
+                FROM alex_memory_history WHERE owner_id=%s AND character_id=%s
+                ORDER BY created_at DESC LIMIT 50""", ("owner", character_id))
+        return cur.fetchall()
+
 def db_delete_memories_matching(character_id, phrase):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
@@ -408,13 +421,15 @@ class Handler(BaseHTTPRequestHandler):
                 "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
             })
             return
-        if path in ("/api/memory", "/api/characters", "/api/conversations"):
+        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations"):
             if not self.require_access():
                 return
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 if path == "/api/memory":
                     self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
+                elif path == "/api/memory/history":
+                    self.send_json(200, {"history": db_list_memory_history(query.get("character_id", ["frieren-default"])[0][:100], query.get("memory_id", [None])[0])})
                 elif path == "/api/characters":
                     self.send_json(200, {"characters": db_list_characters()})
                 elif query.get("id"):
