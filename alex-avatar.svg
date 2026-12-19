@@ -6,6 +6,18 @@
  <linearGradient id="gold"><stop stop-color="#fff0a8"/><stop offset=".5" stop-color="#c99b42"/><stop offset="1" stop-color="#fff0bd"/></linearGradient>
  <filter id="glow"><feGaussianBlur stdDeviation="7"/></filter>
 </defs>
+<style>
+.hair-back{transform-box:fill-box;transform-origin:50% 15%;animation:hairSway 7.5s ease-in-out infinite}
+.face{transform-box:fill-box;transform-origin:50% 55%;animation:headIdle 8s ease-in-out infinite}
+.torso{transform-box:fill-box;transform-origin:50% 0%;animation:breathing 4.2s ease-in-out infinite}
+.eyelid{transform-box:fill-box;transform-origin:center;transform:scaleY(0);animation:blink 5.2s infinite}
+.eyelid.right{animation-delay:.08s}
+@keyframes blink{0%,91%,94%,100%{transform:scaleY(0)}92.5%,93%{transform:scaleY(1)}}
+@keyframes hairSway{0%,100%{transform:rotate(-.4deg)}50%{transform:rotate(.7deg)}}
+@keyframes headIdle{0%,100%{transform:rotate(0)}28%{transform:rotate(.5deg)}62%{transform:rotate(-.65deg)}}
+@keyframes breathing{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.012)}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
 <ellipse cx="260" cy="710" rx="160" ry="25" fill="#9b70ff" opacity=".2" filter="url(#glow)"/>
 <g class="hair-back">
  <path d="M155 205C45 255 45 505 12 640c80-35 139-160 158-310M360 180c115 42 128 270 151 420-82-46-131-165-149-294" fill="url(#hair)" stroke="#a9a3bc" stroke-width="5"/>
@@ -16,7 +28,7 @@
 <path d="M185 170Q117 245 157 337q-5 85-70 160 112-31 139-157l26-163M338 154q92 65 51 190 6 88 83 150-111-25-140-155l-29-155" fill="url(#hair)" stroke="#aaa4bd" stroke-width="4"/>
 <path d="M168 200q-26 78 0 148l-40 62q-15-104 40-210M353 195q52 74 28 160l44 55q13-109-72-215" fill="none" stroke="#fff" stroke-width="8" opacity=".55"/>
 <path d="M168 230q-36-15-52 18 0 35 50 46M352 230q37-15 52 18 0 35-50 46" fill="url(#skin)" stroke="#d6b4b5" stroke-width="4"/>
-<path d="M183 153q77-63 154 0l30 135q-3 104-107 119-105-15-109-119Z" fill="url(#skin)" stroke="#d9b9b5" stroke-width="3"/>
+<g class="face"><path d="M183 153q77-63 154 0l30 135q-3 104-107 119-105-15-109-119Z" fill="url(#skin)" stroke="#d9b9b5" stroke-width="3"/>
 <path d="M174 230q24-60 85-71-42 51-37 107-42-32-48-36M348 221q-14-46-48-65 66 9 90 78-25-15-42-13" fill="url(#hair)" stroke="#aaa4bd" stroke-width="3"/>
 <g class="eyes">
  <path d="M204 269q30-30 61 0-27 40-61 0M281 269q30-30 61 0-27 40-61 0" fill="#fff" stroke="#51465d" stroke-width="5"/>
@@ -25,10 +37,12 @@
  <circle cx="242" cy="262" r="5" fill="white"/><circle cx="319" cy="262" r="5" fill="white"/>
  <path d="M202 250q28-19 60 0M280 250q28-19 62 0" fill="none" stroke="#66546a" stroke-width="6" stroke-linecap="round"/>
 </g>
+<ellipse class="eyelid" cx="234" cy="269" rx="31" ry="19" fill="#f5d9d2"/>
+<ellipse class="eyelid right" cx="314" cy="269" rx="31" ry="19" fill="#f5d9d2"/>
 <path d="M258 298q-8 18 2 20" fill="none" stroke="#c58f8d" stroke-width="3" stroke-linecap="round"/>
 <path d="M241 335q22 15 43 0" fill="none" stroke="#b76f7a" stroke-width="4" stroke-linecap="round"/>
-<ellipse cx="195" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/><ellipse cx="333" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/>
-<path d="M218 382v53h84v-54" fill="url(#skin)"/>
+<ellipse cx="195" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/><ellipse cx="333" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/></g>
+<g class="torso"><path d="M218 382v53h84v-54" fill="url(#skin)"/>
 <path d="M125 760q-6-178 54-287l81-30 81 30q65 116 54 287Z" fill="url(#cloth)" stroke="#b5b5c9" stroke-width="5"/>
 <path d="m180 462 80 58 80-58-20 145H201Z" fill="#fff" stroke="url(#gold)" stroke-width="13"/>
 <path d="M242 470h36v130h-36z" fill="#242333"/>
@@ -38,6 +52,6 @@
 <path d="M127 565q26 17 55 10l-10 33q-33 12-57-7Z M338 575q28 7 55-10l12 36q-24 19-57 7Z" fill="url(#gold)"/>
 <path d="M235 426q25 18 50 0" fill="none" stroke="#d6a34c" stroke-width="7"/>
 <circle cx="260" cy="450" r="11" fill="#a8323d" stroke="url(#gold)" stroke-width="5"/>
-<path d="M203 646q57 20 114 0" fill="none" stroke="#aaa6ba" stroke-width="5"/>
+<path d="M203 646q57 20 114 0" fill="none" stroke="#aaa6ba" stroke-width="5"/></g>
 <g fill="none" stroke="#fff" opacity=".65" stroke-width="5"><path d="M166 115q65-75 133-57M350 96q43 29 52 72M91 395q-20 79-53 115M430 420q22 58 52 83"/></g>
 </svg>
