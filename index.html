@@ -528,6 +528,7 @@ $('visionPipelinePlan').addEventListener('click',async()=>{
  try{
   const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,project_name:$('visionFilmName').value||'Projeto criativo'})});
   const pipeline=data.pipeline,project=pipeline.project.project||pipeline.project;
+  project.id=pipeline.project.id||project.id;
   window.visionCurrentProject=project;
   const summary=document.createElement('div');summary.className='provider-row';
   const heading=document.createElement('strong');heading.textContent='Plano criado · '+(project.scenes||[]).length+' cenas · '+(project.total_duration_seconds||0)+' segundos';
