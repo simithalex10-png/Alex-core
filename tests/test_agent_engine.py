@@ -8,7 +8,7 @@ class IntelligentPlanTests(unittest.TestCase):
     @patch("servidor.remote_chat")
     def test_validates_and_returns_gemini_tool_plan(self, remote):
         remote.return_value = (json.dumps({"steps":[
-            {"title":"Pesquisar contexto","tool":"search_web","arguments":{"query":"ALEX CORE"}}
+            {"id":"research","title":"Pesquisar contexto","tool":"search_web","agent_id":"researcher","arguments":{"query":"ALEX CORE"}}
         ]}), "gemini-2.5-flash")
         plan = build_intelligent_plan("Pesquisar projeto", "Pesquise o projeto ALEX CORE.")
         self.assertEqual(plan["model"], "gemini-2.5-flash")
@@ -16,6 +16,8 @@ class IntelligentPlanTests(unittest.TestCase):
         self.assertFalse(plan["execution_enabled"])
         detail = json.loads(plan["steps"][0]["detail"])
         self.assertEqual(detail["tool"], "search_web")
+        self.assertEqual(plan["steps"][0]["agent_id"], "researcher")
+        self.assertEqual(plan["steps"][0]["depends_on"], [])
 
     @patch("servidor.remote_chat")
     def test_rejects_model_invented_tool(self, remote):
