@@ -162,6 +162,32 @@ class CoreApiTests(unittest.TestCase):
         status, body = self.request("/api/admin/private/conversation?environment=public_chat", headers={"X-Alex-Password": "test-admin-password"})
         self.assertEqual(status, 400)
 
+    def test_omnibrain_model_catalog_requires_admin_authentication(self):
+        status, _ = self.request("/api/omnibrain/models")
+        self.assertEqual(status, 401)
+        with patch("servidor.model_hub.list_models", return_value=[{"id": "gemini", "configured": True}]):
+            status, body = self.request("/api/omnibrain/models", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["models"][0]["id"], "gemini")
+
+    def test_omnibrain_knowledge_search_is_admin_only(self):
+        status, _ = self.request("/api/omnibrain/knowledge?q=projeto")
+        self.assertEqual(status, 401)
+        with patch("servidor.search_knowledge_documents", return_value=[{"id": "doc-1", "title": "Projeto"}]):
+            status, body = self.request("/api/omnibrain/knowledge?q=projeto", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["documents"][0]["id"], "doc-1")
+
+    def test_omnibrain_research_and_evolution_endpoints_require_admin(self):
+        status, _ = self.request("/api/omnibrain/research", {"question": "IA"})
+        self.assertEqual(status, 401)
+        status, body = self.request("/api/omnibrain/research", {"question": "IA"}, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["brief"]["question"], "IA")
+        status, body = self.request("/api/omnibrain/evolution", {"goal": "Criar módulo"}, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 202)
+        self.assertTrue(body["requires_approval"])
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
