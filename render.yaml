@@ -5,7 +5,7 @@ services:
     plan: free
     buildCommand: python -m py_compile servidor.py
     startCommand: python servidor.py
-    healthCheckPath: /api/status
+    healthCheckPath: /health
     envVars:
       - key: GEMINI_API_KEY
         sync: false
