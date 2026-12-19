@@ -316,3 +316,38 @@ def record_result(task_id, content, actor="admin"):
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
             VALUES(%s,%s,%s,'result_recorded',%s)""", (task_id,OWNER,actor,content[:500]))
         return _task(cur,task_id)
+
+
+def update_agent_profile(agent_id, changes):
+    ensure_schema()
+    allowed = {"personality","communication_style","simulated_state","active_objectives","model"}
+    if not isinstance(changes, dict) or set(changes)-allowed:
+        raise ValueError("Configuração de agente contém campos não permitidos.")
+    personality = str(changes.get("personality","")).strip()[:2000]
+    if "personality" in changes and not personality:
+        raise ValueError("A personalidade não pode ficar vazia.")
+    safe = {}
+    for key in ("communication_style","simulated_state","model"):
+        if key in changes:
+            value = str(changes[key]).strip()[:160]
+            if key == "simulated_state" and value not in ("calm","curious","focused","reflective","playful"):
+                raise ValueError("Estado comportamental inválido.")
+            safe[key] = value
+    if "active_objectives" in changes:
+        objectives = changes["active_objectives"]
+        if not isinstance(objectives,list) or len(objectives)>10:
+            raise ValueError("Informe até 10 objetivos.")
+        safe["active_objectives"] = [str(value).strip()[:180] for value in objectives if str(value).strip()]
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT config,personality FROM alex_agents WHERE owner_id=%s AND id=%s FOR UPDATE",(OWNER,agent_id))
+        row=cur.fetchone()
+        if not row:
+            return None
+        config=row["config"] or {}
+        if personality:
+            row["personality"]=personality
+        config.update(safe)
+        cur.execute("""UPDATE alex_agents SET personality=%s,config=%s::jsonb,updated_at=NOW()
+            WHERE owner_id=%s AND id=%s""",(row["personality"],json.dumps(config,ensure_ascii=False),OWNER,agent_id))
+        cur.execute("SELECT id,name,role,personality,status,config,created_at,updated_at FROM alex_agents WHERE owner_id=%s AND id=%s",(OWNER,agent_id))
+        return cur.fetchone()
