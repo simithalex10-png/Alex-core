@@ -488,7 +488,9 @@ async function loadVisualStorageStatus(){
  try{
   const data=await adminRequest('/api/creative/storage');
   const storage=data.storage||{};
-  $('visionStorageStatus').textContent=storage.backend==='s3'&&storage.s3_configured
+  $('visionStorageStatus').textContent=storage.backend==='s3'&&!storage.s3_configured
+   ?'S3 foi selecionado, mas faltam credenciais. Uploads ficam bloqueados até configurar bucket, access key e secret key.'
+   :storage.backend==='s3'&&storage.s3_configured
    ?'Armazenamento privado S3 ativo. Os objetos não possuem URLs públicas.'
    :'Armazenamento persistente no PostgreSQL · limite local de segurança: 128 MB. Configure S3 compatível para bibliotecas maiores.';
  }catch(error){$('visionStorageStatus').textContent='Estado do armazenamento indisponível: '+error.message}
