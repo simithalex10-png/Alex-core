@@ -5,6 +5,7 @@ import ipaddress
 import json
 import os
 import re
+import signal
 import time
 import threading
 import urllib.error
@@ -460,6 +461,15 @@ class Handler(BaseHTTPRequestHandler):
                 "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
             })
             return
+        if path == "/api/agents/worker":
+            if not self.require_access():
+                return
+            try:
+                import agent_worker
+                self.send_json(200, {"running": agent_worker.RUNNING.is_set(), "queue": "postgresql", "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))))})
+            except Exception:
+                self.send_json(503, {"running": False, "queue": "postgresql"})
+            return
         if path == "/api/agents/tools":
             if not self.require_access():
                 return
@@ -834,8 +844,35 @@ class Handler(BaseHTTPRequestHandler):
             print("[ALEX CORE] Falha no processamento: " + type(exc).__name__ + ": " + str(exc)[:300])
             self.send_json(502, {"error": "O núcleo não conseguiu obter uma resposta. Verifique o provedor, a chave, o modelo e a cota configurados."})
 
-if __name__ == "__main__":
+def main():
     host = os.environ.get("HOST", "0.0.0.0")
     port = int(os.environ.get("PORT", "8765"))
+    server = ThreadingHTTPServer((host, port), Handler)
+    worker_thread = None
+    if os.environ.get("AGENT_WORKER_ENABLED", "true").strip().lower() in ("1","true","yes","on"):
+        import agent_worker
+        worker_thread = threading.Thread(target=agent_worker.run_worker, name="alex-agent-worker", daemon=True)
+        worker_thread.start()
+
+    def shutdown(signum, _frame):
+        print("[ALEX CORE] Sinal " + str(signum) + " recebido; encerrando worker e servidor.")
+        if worker_thread:
+            import agent_worker
+            agent_worker.STOP.set()
+        threading.Thread(target=server.shutdown, name="alex-http-shutdown", daemon=True).start()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
     print("ALEX CORE iniciado em " + host + ":" + str(port))
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    try:
+        server.serve_forever()
+    finally:
+        if worker_thread:
+            import agent_worker
+            agent_worker.STOP.set()
+            worker_thread.join(timeout=25)
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
