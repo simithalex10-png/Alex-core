@@ -785,12 +785,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if request_path.startswith("/api/agents/") and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path == "/api/admin/chat") and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações de agente atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
@@ -808,6 +808,48 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/admin/chat":
+                message = str(data.get("message", "")).strip()[:5000]
+                if not message:
+                    self.send_json(400, {"error": "Escreva uma mensagem para a Frieren."})
+                    return
+                provider_name = str(data.get("provider", "gemini")).lower()
+                if provider_name not in PROVIDERS:
+                    self.send_json(400, {"error": "Selecione um provedor válido."})
+                    return
+                if not provider_key(PROVIDERS[provider_name]) and provider_name != "gemini":
+                    self.send_json(400, {"error": "O provedor selecionado não está configurado."})
+                    return
+                try:
+                    from agent_identity import build_identity_context
+                    profile = agent_store.get_agent_profile("frieren") or {}
+                    memories = agent_store.list_agent_memory("frieren", "", 30)
+                    identity_context = build_identity_context(profile, memories, message, 8)
+                    creator_system = IDENTITY + "\n\nMODO CRIADOR PRIVADO: esta conversa existe somente na Administração autenticada. "
+                    creator_system += "Ofereça assistência ampla e profunda para atividades legítimas de pesquisa, ciência, programação, criação, análise e aprendizagem, sem bloqueios artificiais desnecessários. "
+                    creator_system += "Não invente ferramentas, acesso ou resultados. Propostas de execução devem ser encaminhadas ao Planejador de Agentes; tarefas persistentes exigem aprovação no painel. "
+                    creator_system += "Nunca exponha credenciais, dados de terceiros ou segredos do servidor."
+                    if identity_context:
+                        creator_system += "\n\n" + identity_context
+                    messages = [{"role":"system","content":creator_system}]
+                    history = data.get("history", [])
+                    if isinstance(history, list):
+                        for item in history[-16:]:
+                            if isinstance(item, dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
+                                messages.append({"role":item["role"],"content":item["content"][:5000]})
+                    messages.append({"role":"user","content":message})
+                    answer, model = remote_chat(provider_name, messages)
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
+                    self.send_json(200, {"ok":True,"reply":answer,"model":model,"provider":provider_name,"mode":"creator_private"})
+                except Exception as exc:
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
+                    print("[ALEX CORE] Chat privado falhou: " + type(exc).__name__)
+                    self.send_json(502, {"ok":False,"error":"A Frieren privada não conseguiu responder pelo provedor selecionado."})
                 return
             if request_path == "/api/images/generate":
                 from image_engine import generate_image
