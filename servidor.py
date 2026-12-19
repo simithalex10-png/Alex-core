@@ -20,6 +20,9 @@ from agent_core import build_plan
 from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
+import gemini_provider
+
+PROVIDER_DIAGNOSTICS = threading.local()
 
 ROOT = Path(__file__).resolve().parent
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
@@ -60,9 +63,23 @@ def ollama_request(path, payload=None, timeout=30):
 def remote_chat(provider, messages):
     cfg = PROVIDERS[provider]
     key = provider_key(cfg)
+    PROVIDER_DIAGNOSTICS.value = None
     if not key:
         raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Adicione GEMINI_API_KEY (ou mantenha temporariamente a variável antiga Key.grmini) no painel do Render.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
+    if provider == "gemini":
+        try:
+            answer, used_model, diagnostics = gemini_provider.chat(messages, model)
+            PROVIDER_DIAGNOSTICS.value = diagnostics
+            return answer, used_model
+        except gemini_provider.GeminiProviderError as exc:
+            PROVIDER_DIAGNOSTICS.value = {
+                "provider": "gemini", "model": model,
+                "result": "error", "http_status": exc.http_status,
+                "duration_ms": None, "input_tokens": None, "output_tokens": None,
+                "error_category": exc.category, "authenticated": exc.authenticated,
+            }
+            raise
     if provider == "anthropic":
         system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
         conversation = [m for m in messages if m.get("role") in ("user", "assistant")]
@@ -134,6 +151,29 @@ def memory_relevance(query, row):
     importance = max(1, min(5, int(row.get("importance", 3)))) * 0.025
     confidence = float(row.get("confidence", 0.75) or 0.75)
     return overlap + phrase_bonus + permanence + importance + confidence * 0.08
+
+def record_provider_telemetry(item):
+    """Persiste somente metadados operacionais; nunca registra chave ou conteúdo do prompt."""
+    try:
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""CREATE TABLE IF NOT EXISTS alex_provider_telemetry (
+                id BIGSERIAL PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL,
+                occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), duration_ms INTEGER NULL,
+                result TEXT NOT NULL, http_status INTEGER NULL,
+                input_tokens INTEGER NULL, output_tokens INTEGER NULL,
+                error_category TEXT NULL
+            )""")
+            cur.execute("""INSERT INTO alex_provider_telemetry
+                (provider, model, duration_ms, result, http_status, input_tokens, output_tokens, error_category)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s)""", (
+                    str(item.get("provider") or "unknown")[:40],
+                    str(item.get("model") or "unknown")[:120],
+                    item.get("duration_ms"), str(item.get("result") or "unknown")[:20],
+                    item.get("http_status"), item.get("input_tokens"), item.get("output_tokens"),
+                    str(item.get("error_category") or "")[:60] or None))
+    except Exception as exc:
+        print("[ALEX CORE] Telemetria do provedor indisponível: " + type(exc).__name__)
+
 
 def db_connect():
     url = os.environ.get("DATABASE_URL", "").strip()
@@ -834,8 +874,31 @@ class Handler(BaseHTTPRequestHandler):
                     {"role": "system", "content": IDENTITY + " Responda de forma curta."},
                     {"role": "user", "content": "Responda exatamente: ALEX CORE conectado."}
                 ]
-                answer, model = remote_chat(provider_name, test_messages)
-                self.send_json(200, {"ok": True, "provider": provider_name, "model": model, "reply": answer[:240]})
+                started = time.monotonic()
+                try:
+                    answer, model = remote_chat(provider_name, test_messages)
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None) or {
+                        "provider": provider_name, "model": model, "result": "success",
+                        "http_status": 200, "duration_ms": round((time.monotonic() - started) * 1000),
+                        "input_tokens": None, "output_tokens": None,
+                        "error_category": None, "authenticated": True,
+                    }
+                    diagnostics["duration_ms"] = diagnostics.get("duration_ms") or round((time.monotonic() - started) * 1000)
+                    record_provider_telemetry(diagnostics)
+                    self.send_json(200, {"ok": True, **diagnostics, "reply": answer[:240],
+                        "communication": "ok", "message": "Gemini respondeu corretamente."})
+                except gemini_provider.GeminiProviderError as exc:
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None) or {
+                        "provider": provider_name, "model": os.environ.get("GEMINI_MODEL", "gemini-2.5-flash"),
+                        "result": "error", "http_status": exc.http_status,
+                        "duration_ms": round((time.monotonic() - started) * 1000),
+                        "input_tokens": None, "output_tokens": None,
+                        "error_category": exc.category, "authenticated": exc.authenticated,
+                    }
+                    diagnostics["duration_ms"] = round((time.monotonic() - started) * 1000)
+                    record_provider_telemetry(diagnostics)
+                    self.send_json(502, {"ok": False, **diagnostics,
+                        "communication": "failed", "message": str(exc)})
                 return
             message = str(data.get("message", "")).strip()[:5000]
             if not message:
@@ -902,6 +965,9 @@ class Handler(BaseHTTPRequestHandler):
             for provider_name in candidates:
                 try:
                     answer, model = remote_chat(provider_name, messages)
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
                     self.send_json(200, {"reply": answer, "model": model, "provider": provider_name})
                     return
                 except Exception as provider_error:
@@ -926,6 +992,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + " Verifique as chaves, cotas e modelos configurados.") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
+        except gemini_provider.GeminiProviderError as exc:
+            diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None) or {}
+            if diagnostics:
+                record_provider_telemetry(diagnostics)
+            print("[ALEX CORE] Gemini falhou: " + exc.category + " (HTTP " + str(exc.http_status or "-") + ")")
+            self.send_json(502, {"error": str(exc), "provider": "gemini",
+                "category": exc.category, "http_status": exc.http_status})
         except urllib.error.URLError as exc:
             print("[ALEX CORE] Falha de rede: " + type(exc).__name__ + ": " + str(exc)[:240])
             self.send_json(503, {"error": "Não foi possível alcançar o provedor de IA. Verifique a conexão e tente novamente."})
