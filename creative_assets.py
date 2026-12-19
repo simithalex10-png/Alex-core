@@ -206,16 +206,24 @@ def get_asset(asset_id):
         return row
 
 
-def provider_references(character_id, limit=5):
+def provider_references(character_id, limit=5, query=""):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,asset_type,mime_type,content,label FROM alex_visual_assets
             WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
             AND asset_type <> 'generated' AND provider_allowed=TRUE
             ORDER BY is_primary DESC, CASE asset_type WHEN 'primary' THEN 0 WHEN 'face' THEN 1
-            WHEN 'full_body' THEN 2 ELSE 3 END, created_at DESC LIMIT %s""",
-            (str(character_id)[:100], max(1, min(5, int(limit)))))
+            WHEN 'full_body' THEN 2 ELSE 3 END, created_at DESC LIMIT 20""",
+            (str(character_id)[:100],))
         rows = cur.fetchall()
+        if query:
+            try:
+                import visual_memory
+                ranked = visual_memory.search_text(character_id, query, limit=50)
+                rank = {item["asset_id"]: index for index, item in enumerate(ranked)}
+                rows.sort(key=lambda item: (rank.get(item["id"], 999), not bool(item.get("label") == "principal")))
+            except Exception as exc:
+                print("[ALEX VISION] Recuperação lexical de referências indisponível: " + type(exc).__name__, flush=True)
         selected = []
         total = 0
         for row in rows:
@@ -224,6 +232,8 @@ def provider_references(character_id, limit=5):
                 continue
             selected.append(row)
             total += size
+            if len(selected) >= max(1, min(5, int(limit))):
+                break
         return selected
 
 
