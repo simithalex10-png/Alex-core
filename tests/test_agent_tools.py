@@ -37,6 +37,21 @@ class AgentToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_tool("search_web", {"query":123})
 
+    @patch("urllib.request.urlopen")
+    def test_web_search_uses_bounded_step_timeout(self, open_url):
+        response=open_url.return_value.__enter__.return_value
+        response.read.return_value=b""
+        result=run_tool("search_web", {"query":"timeout test"}, timeout_seconds=10)
+        self.assertEqual(open_url.call_args.kwargs["timeout"],10)
+        self.assertEqual(result["count"],0)
+
+    def test_database_timeouts_are_bounded(self):
+        from agent_tools import _bounded_db_connection
+        with patch("psycopg.connect") as connect:
+            _bounded_db_connection("postgresql://example", 10)
+        self.assertEqual(connect.call_args.kwargs["connect_timeout"],2)
+        self.assertIn("statement_timeout=8000",connect.call_args.kwargs["options"])
+
     def test_unknown_tool_is_rejected(self):
         with self.assertRaises(ValueError):
             run_tool("shell", {"command": "echo unsafe"})
