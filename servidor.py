@@ -68,6 +68,9 @@ class H(SimpleHTTPRequestHandler):
         super().do_GET()
     def do_POST(self):
         if self.path!="/api/chat":self.json(404,{"error":"Rota não encontrada"});return
+        access=os.environ.get("ALEX_ACCESS_PASSWORD","")
+        if access and self.headers.get("X-Alex-Password","")!=access:
+            self.json(401,{"error":"Acesso protegido. Informe a senha privada do ALEX CORE."});return
         try:
             n=int(self.headers.get("Content-Length","0"))
             if n>200000:self.json(413,{"error":"Mensagem muito grande"});return
