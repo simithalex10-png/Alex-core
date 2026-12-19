@@ -51,6 +51,20 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(result["status"],"running")
         review.assert_not_called()
 
+    @patch("agent_worker.agent_store.hold_task_for_audit",return_value=True)
+    @patch("agent_worker.agent_store.list_agent_reviews",return_value=[
+        {"cycle":0,"review_type":"audit","decision":"awaiting_evidence",
+         "content":{"decision":"awaiting_evidence","reason":"Falta autorização humana."}}
+    ])
+    @patch("agent_worker.agent_store.get_task")
+    def test_audit_reuses_persisted_verdict_after_worker_restart(self,get_task,reviews,hold):
+        get_task.return_value=self.task("completed")
+        with patch("servidor.remote_chat",side_effect=AssertionError("não deve chamar Gemini novamente")):
+            result=agent_worker.process_audit_once("task-1")
+        self.assertEqual(result["reason"],"awaiting_evidence")
+        hold.assert_called_once_with("task-1","Falta autorização humana.")
+
+
     def test_tool_routes_to_specialist(self):
         self.assertEqual(agent_worker.TOOL_AGENT["search_web"][0],"researcher")
         self.assertEqual(agent_worker.TOOL_AGENT["analyze_python"][0],"developer")
