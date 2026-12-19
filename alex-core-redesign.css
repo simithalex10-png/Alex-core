@@ -265,3 +265,80 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   .frieren-dashboard .frieren-console{padding:16px;gap:12px}
   .frieren-dashboard .frieren-heading h2{font-size:36px}
 }
+
+
+/* ALEX CORE · Reference-faithful violet interface */
+:root{--bg:#07050d;--panel:#100b1b;--panel2:#171025;--line:rgba(174,94,255,.24);--text:#f7f0ff;--muted:#b8a9c9;--violet:#bd5cff;--mint:#8ce8c0;--glow:rgba(166,65,255,.28)}
+html,body{background:#07050d;color:#f7f0ff}
+body{background:radial-gradient(ellipse 60rem 42rem at 68% 12%,rgba(92,35,145,.25),transparent 70%),radial-gradient(ellipse 40rem 35rem at 4% 82%,rgba(65,24,112,.17),transparent 70%),linear-gradient(145deg,#07050d,#0b0713 55%,#08050e)}
+body:before{opacity:.12;background-image:linear-gradient(rgba(185,125,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(185,125,255,.035) 1px,transparent 1px);background-size:44px 44px}
+.shell{max-width:1900px;grid-template-columns:250px minmax(0,1fr)}
+aside{background:rgba(8,5,15,.94);border-right:1px solid rgba(166,72,255,.2);box-shadow:12px 0 55px #0007;backdrop-filter:blur(28px);padding:28px 18px}
+.brand-mark{background:linear-gradient(145deg,#f5dcff,#c56cff 48%,#7425c9);box-shadow:0 0 0 1px #d7a4ff55,0 0 32px #a43aff55;color:#160a22}
+.nav button.active{background:linear-gradient(100deg,#5b238c66,#24133399);border-color:#b65aff55;box-shadow:inset 3px 0 #c66aff,0 8px 26px #0005}
+.nav button span{color:#c16aff}
+main{max-width:1600px;padding:34px clamp(18px,3.2vw,54px) 48px}
+.top{border-color:#a94cff35}.top:after{background:linear-gradient(90deg,#d18aff,transparent);box-shadow:0 0 16px #b34dff}
+.eyebrow{color:#d69aff}
+.top h1{font-weight:650}
+.panel{background:linear-gradient(145deg,rgba(24,14,36,.97),rgba(11,7,18,.98));border-color:#a94cff38;box-shadow:0 22px 75px #0007,inset 0 1px #fff08;border-radius:22px}
+.tag{color:#e7c9ff;background:#51227655;border-color:#c16aff55}
+.btn{background:linear-gradient(145deg,#1b1028,#100a18);border-color:#a94cff55;color:#f1e5ff}
+.btn:hover{background:#2a1640;border-color:#d18aff;box-shadow:0 0 20px #a43aff22}
+.btn.primary{background:linear-gradient(120deg,#e2aaff,#b85cff 55%,#7f37d1);color:#180921;box-shadow:0 8px 28px #9e3eff44}
+.select,.field,input,textarea{background:#0a0711;border-color:#8e42c044;color:#f7efff}
+.chat{background:#090610;border-color:#a94cff35}
+.message.ai{background:linear-gradient(145deg,#1c102a,#120b1c);border-color:#a94cff30}
+.message.user{background:linear-gradient(135deg,#7132a0,#47216e);border-color:#d18aff55}
+.quick{background:#160d22;border-color:#a94cff44;color:#e6d7f5}
+.status-pill,.admin-entry{background:#130c1d;border-color:#a94cff44;color:#dfc8f6}
+.dot{background:#79edb6;box-shadow:0 0 13px #79edb688}
+.frieren-dashboard{grid-template-columns:minmax(0,1.16fr) minmax(350px,.84fr);min-height:calc(100dvh - 180px);background:linear-gradient(145deg,#10091a,#170d25 58%,#0b0712);border-color:#a94cff55;box-shadow:0 25px 90px #0009,0 0 42px #8e35d522}
+.frieren-dashboard .frieren-stage{min-height:calc(100dvh - 180px);background:radial-gradient(ellipse at 50% 40%,#7542a2 0%,#35204f 36%,#10091a 76%);border-right:1px solid #b15bff33}
+.frieren-dashboard .frieren-stage:before{inset:7% 7% 12%;border:1px solid #d5a1ff42;border-radius:48% 48% 42% 42%;background:radial-gradient(circle at 14% 20%,#fff 0 1px,transparent 2px),radial-gradient(circle at 82% 24%,#f4dcff 0 1px,transparent 2px),radial-gradient(circle at 22% 69%,#fff 0 1px,transparent 2px),radial-gradient(circle at 86% 72%,#d7baff 0 1px,transparent 2px),radial-gradient(ellipse at 50% 50%,#b86cff24,transparent 68%);box-shadow:inset 0 0 120px #c78aff2b,0 0 85px #a44aff25}
+.frieren-dashboard .frieren-stage #avatarMount{filter:drop-shadow(0 14px 50px #d1a0ff77)}
+.frieren-dashboard .frieren-stage #frieren3dMount{background:radial-gradient(ellipse at 50% 55%,#c17aff22,transparent 65%)}
+.frieren-dashboard .stage-topline{color:#f0d9ff}
+.frieren-dashboard .stage-live,.frieren-dashboard .frieren-presence{background:#110a1dc9;border-color:#c16aff66;color:#eddbff}
+.frieren-dashboard .stage-caption strong{color:#fff0ff;text-shadow:0 0 24px #bd68ff88}
+.frieren-dashboard .stage-caption span{color:#d6b8ec}
+.frieren-dashboard .frieren-console{background:linear-gradient(160deg,#150d20,#0c0812);padding:clamp(20px,2.4vw,34px);gap:14px}
+.frieren-dashboard .frieren-heading h2{color:#fff0ff}
+.frieren-dashboard .frieren-status-grid>div{background:#0c0712;border-color:#a94cff38}
+.frieren-dashboard .frieren-status-grid small{color:#b99bcf}
+.frieren-dashboard .frieren-status-grid strong{color:#f0e1ff}
+.frieren-dashboard .frieren-section-label{color:#f0dfff}
+.frieren-dashboard .frieren-section-label>span{color:#d08aff}
+.frieren-dashboard .frieren-speech{background:#090610;border-color:#a94cff45;color:#f0e4fb}
+.frieren-dashboard .mood{color:#8ee8bd}
+.frieren-dashboard .frieren-control-block{border-color:#a94cff32}
+.frieren-dashboard .outfit-chip{background:#0d0715;border-color:#a94cff38;color:#ddc8ed}
+.frieren-dashboard .outfit-chip.active{background:linear-gradient(120deg,#3a1b55,#160c22);border-color:#c16affaa;color:#fff}
+.frieren-dashboard .frieren-3d-status{background:#090610;border-color:#a94cff35;color:#c7b3d9}
+.frieren-dashboard .frieren-composer{border-color:#a94cff3a}
+.characters-intro,.character-card,.character-empty,.admin-tile{border-color:#a94cff38}
+@media(max-width:980px){.frieren-dashboard{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr)}.frieren-dashboard .frieren-stage{min-height:650px}}
+@media(max-width:760px){
+ .shell{display:flex;flex-direction:column}
+ .shell>aside{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:60;background:rgba(8,5,15,.97);border-top:1px solid #a94cff55;border-bottom:0;box-shadow:0 -12px 40px #0009;backdrop-filter:blur(24px)}
+ .brand,.side-note{display:none}
+ .nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ .nav button{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:5px 3px;font-size:10px;border-radius:12px}
+ .nav button span{width:auto;font-size:17px}
+ main{padding:15px 11px calc(82px + env(safe-area-inset-bottom))}
+ .top{align-items:flex-start;padding-bottom:13px;margin-bottom:13px}
+ .top h1{font-size:25px}
+ .top .sub{font-size:10px}
+ .header-actions{gap:5px}
+ .admin-entry,.status-pill{font-size:9px;padding:7px 8px}
+ .frieren-dashboard{grid-template-columns:1fr;min-height:0}
+ .frieren-dashboard .frieren-stage{min-height:54dvh;max-height:560px;border-right:0;border-bottom:1px solid #a94cff44}
+ .frieren-dashboard .frieren-console{padding:16px;gap:12px}
+ .frieren-dashboard .frieren-heading h2{font-size:36px}
+ .frieren-dashboard .frieren-status-grid{grid-template-columns:1fr 1fr}
+ .frieren-dashboard .frieren-voice-actions{display:grid;grid-template-columns:1fr 1fr}
+ .frieren-dashboard .frieren-voice-actions #voiceModeButton{grid-column:1/-1}
+ .frieren-dashboard .frieren-expression-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .frieren-dashboard .frieren-model-block .frieren-3d-tools{grid-template-columns:1fr auto}
+ .chat-panel{height:calc(100dvh - 185px);min-height:420px}
+}
