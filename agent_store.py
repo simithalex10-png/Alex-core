@@ -88,7 +88,8 @@ def ensure_schema():
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
                  AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""", (OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
-                WHERE status='running' AND owner_id=%s AND started_at < NOW() - INTERVAL '5 minutes'""", (OWNER,))
+                WHERE status='running' AND owner_id=%s AND task_id IN
+                (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""", (OWNER,OWNER))
             cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
                 VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
                 ON CONFLICT(owner_id,id) DO NOTHING""",
@@ -422,7 +423,8 @@ def recover_stale_steps():
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
                  AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""",(OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
-                WHERE owner_id=%s AND status='running'""",(OWNER,))
+                WHERE owner_id=%s AND status='running' AND task_id IN
+                (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""",(OWNER,OWNER))
         return recovered
 
 
