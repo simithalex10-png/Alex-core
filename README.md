@@ -33,3 +33,19 @@ O modelo 3B é apenas um ponto de partida. O desempenho e a memória necessária
 - `iniciar.sh`: iniciador macOS/Linux.
 
 Software gratuito, sem API paga. Hardware, energia e espaço em disco continuam necessários.
+
+## Modo multi-IA
+
+O servidor aceita modelos locais via Ollama e provedores online compatíveis com Chat Completions: OpenAI, Google Gemini, OpenRouter, Groq, DeepSeek, Mistral e Together AI. O seletor fica no chat. A opção Automático usa um provedor online configurado; caso nenhum esteja configurado, tenta o Ollama local.
+
+**Segurança:** nunca coloque chaves de API em index.html, no GitHub ou no navegador. Configure-as como variáveis de ambiente privadas no servidor. Variáveis aceitas: `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`, `TOGETHER_API_KEY`. Cada provedor também aceita uma variável opcional de modelo, por exemplo `GEMINI_MODEL`.
+
+## Publicar para acessar pelo celular
+
+O GitHub Pages hospeda apenas os arquivos estáticos e não executa o servidor Python. Para o chat funcionar no Safari sem instalar nada no iPhone, publique o repositório como Web Service no Render usando o arquivo `render.yaml` (Blueprint). Depois, adicione `GEMINI_API_KEY` nas variáveis privadas do serviço. A chave do Gemini pode ter cota gratuita conforme região e limites atuais; não há garantia de uso ilimitado. O plano gratuito do host pode entrar em suspensão após inatividade.
+
+Após o deploy, use o endereço HTTPS fornecido pelo Render, não o endereço github.io, para conversar com o modelo online. O histórico continua salvo no navegador do aparelho, não sincronizado entre dispositivos.
+
+## Executar localmente
+
+Defina a variável de ambiente do provedor antes de iniciar o servidor. Exemplo no Windows PowerShell: `$env:GEMINI_API_KEY='SUA_CHAVE'` e depois `python servidor.py`. No macOS/Linux: `export GEMINI_API_KEY='SUA_CHAVE'` e depois `python3 servidor.py`. Não compartilhe a chave nem faça commit dela.
