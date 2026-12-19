@@ -13,6 +13,7 @@ export class Frieren3DRuntime {
     Object.assign(this, { mount, modelUrl, modelFormat, outfitUrls, onStatus, pixelRatioCap });
     this.renderer = this.scene = this.camera = this.clock = this.mixer = this.vrm = this.modelRoot = null;
     this.clips = [];
+    this.assetReport = null;
     this.currentOutfit = "classic";
     this.disposed = false;
     this.raf = 0;
@@ -92,6 +93,7 @@ export class Frieren3DRuntime {
     this.modelRoot.position.set(0, 0, 0);
     this.clips = gltf.animations || [];
     this.mixer = this.clips.length ? new this.THREE.AnimationMixer(this.modelRoot) : null;
+    this.assetReport = this.inspectAsset(gltf, vrm);
     this.camera.lookAt(0, 1.15, 0);
     if (previousRoot && previousRoot !== nextRoot) {
       this.scene.remove(previousRoot);
@@ -182,6 +184,25 @@ export class Frieren3DRuntime {
     this.renderer.render(this.scene, this.camera);
   }
 
+  inspectAsset(gltf, vrm) {
+    let meshCount = 0;
+    let skinnedMeshCount = 0;
+    let morphTargetCount = 0;
+    (vrm?.scene || gltf.scene)?.traverse?.(node => {
+      if (node.isMesh) {
+        meshCount += 1;
+        morphTargetCount += Object.keys(node.morphTargetDictionary || {}).length;
+      }
+      if (node.isSkinnedMesh && node.skeleton?.bones?.length) skinnedMeshCount += 1;
+    });
+    const expressionNames = vrm?.expressionManager?.expressionMap ? Object.keys(vrm.expressionManager.expressionMap) : [];
+    const animationNames = (gltf.animations || []).map(clip => clip.name);
+    return { format: vrm ? "VRM" : "GLB/GLTF", humanoid: Boolean(vrm?.humanoid), meshCount, skinnedMeshCount, morphTargetCount, expressionNames, animationNames };
+  }
+
+  getAssetReport() {
+    return this.assetReport ? { ...this.assetReport } : null;
+  }
   setExpression(name, weight = 1) {
     const manager = this.vrm?.expressionManager;
     const requested = String(name || "").toLowerCase();
