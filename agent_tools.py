@@ -7,6 +7,10 @@ TOOL_SPECS = [
     {"name":"analyze_python","description":"Analisa sintaxe Python sem executar o código.","parameters":{"source":"string"},"permissions":["agent:code_review"],"risk":"medium","max_input_chars":12000},
     {"name":"generate_report","description":"Gera relatório textual a partir de dados fornecidos.","parameters":{"title":"string","content":"string"},"permissions":["agent:report"],"risk":"low","max_input_chars":12000},
     {"name":"search_memory","description":"Pesquisa memórias do proprietário autenticado no PostgreSQL.","parameters":{"query":"string","character_id":"string"},"permissions":["agent:memory_read"],"risk":"medium","max_input_chars":220},
+    {"name":"search_web","description":"Pesquisa a web e retorna títulos, trechos e URLs.","parameters":{"query":"string"},"permissions":["agent:web_read"],"risk":"low","max_input_chars":300},
+    {"name":"analyze_text_file","description":"Analisa texto de arquivo fornecido explicitamente pelo administrador.","parameters":{"filename":"string","content":"string"},"permissions":["agent:file_read"],"risk":"medium","max_input_chars":20000},
+    {"name":"task_history","description":"Lista tarefas anteriores do agente.","parameters":{"limit":"integer"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":20},
+    {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
 ]
 
 
@@ -34,6 +38,61 @@ def run_tool(name, args):
         if not title or not content:
             raise ValueError("Título e conteúdo são obrigatórios.")
         return {"format":"markdown","report":"# "+title+"\n\n"+content+"\n\n---\nRelatório gerado pelo ALEX CORE."}
+
+
+    if name == "search_web":
+        query = re.sub(r"\s+"," ",str(args.get("query",""))).strip()[:300]
+        if not query:
+            raise ValueError("Informe o que pesquisar.")
+        import urllib.parse, urllib.request, html
+        url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q":query})
+        req = urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
+        with urllib.request.urlopen(req,timeout=12) as response:
+            page = response.read(1_000_000).decode("utf-8","replace")
+        links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',page,re.I|re.S)
+        snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>',page,re.I|re.S)
+        results=[]
+        for i,(href,title) in enumerate(links[:5]):
+            clean=lambda value: re.sub(r"\s+"," ",re.sub(r"<[^>]+>","",html.unescape(value))).strip()
+            parsed=urllib.parse.urlsplit(html.unescape(href))
+            if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
+                href=urllib.parse.parse_qs(parsed.query).get("uddg",[href])[0]
+                parsed=urllib.parse.urlsplit(href)
+            if parsed.scheme in ("http","https") and parsed.netloc:
+                results.append({"title":clean(title),"url":href,"snippet":clean(snippets[i]) if i<len(snippets) else ""})
+        return {"query":query,"results":results,"count":len(results)}
+    if name == "analyze_text_file":
+        filename = re.sub(r"[^a-zA-Z0-9._ -]","_",str(args.get("filename","arquivo.txt")))[:120]
+        content = str(args.get("content",""))
+        if not content or len(content)>20000:
+            raise ValueError("O texto do arquivo deve ter entre 1 e 20000 caracteres.")
+        lines=content.splitlines()
+        return {"filename":filename,"characters":len(content),"lines":len(lines),
+                "words":len(content.split()),"preview":content[:1200],
+                "note":"Análise limitada ao texto explicitamente enviado; nenhum arquivo do servidor foi acessado."}
+    if name == "task_history":
+        import os, psycopg
+        from psycopg.rows import dict_row
+        url=os.environ.get("DATABASE_URL","").strip()
+        if not url: raise RuntimeError("Banco de dados não configurado.")
+        if url.startswith("postgres://"): url="postgresql://"+url[len("postgres://"):]
+        limit=max(1,min(30,int(args.get("limit",10))))
+        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row) as conn,conn.cursor() as cur:
+            cur.execute("SELECT id,title,status,progress,result,updated_at FROM alex_agent_tasks WHERE owner_id=%s ORDER BY updated_at DESC LIMIT %s",("owner",limit))
+            return {"tasks":cur.fetchall()}
+    if name == "compare_tasks":
+        import os, psycopg
+        from psycopg.rows import dict_row
+        url=os.environ.get("DATABASE_URL","").strip()
+        if not url: raise RuntimeError("Banco de dados não configurado.")
+        if url.startswith("postgres://"): url="postgresql://"+url[len("postgres://"):]
+        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row) as conn,conn.cursor() as cur:
+            ids=[str(args.get("task_id_a",""))[:100],str(args.get("task_id_b",""))[:100]]
+            cur.execute("SELECT id,title,status,progress,result,error,updated_at FROM alex_agent_tasks WHERE owner_id=%s AND id=ANY(%s)",("owner",ids))
+            found=cur.fetchall()
+            if len(found)!=2: raise ValueError("As duas tarefas precisam existir e pertencer ao proprietário.")
+            return {"tasks":found}
+
     if name == "search_memory":
         query = re.sub(r"\s+"," ",str(args.get("query",""))).strip()[:120]
         character = str(args.get("character_id") or "frieren-default")[:100]
