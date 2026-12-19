@@ -191,7 +191,7 @@ def task_action(task_id, action, actor="admin", note=""):
 
 
 def advance_task(task_id, actor="admin"):
-    """Avança um checkpoint auditável. Não executa código nem ferramentas externas."""
+    """Executa uma ferramenta autorizada em uma única etapa, com claim atômico."""
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
@@ -201,39 +201,54 @@ def advance_task(task_id, actor="admin"):
         if task["status"] not in ("approved","running"):
             raise ValueError("A tarefa precisa estar aprovada e não pausada.")
         cur.execute("""SELECT id,step_key,title,detail FROM alex_agent_steps
-            WHERE owner_id=%s AND task_id=%s AND status='pending' ORDER BY position LIMIT 1 FOR UPDATE""",
-            (OWNER,task_id))
+            WHERE owner_id=%s AND task_id=%s AND status='pending'
+            ORDER BY position LIMIT 1 FOR UPDATE""", (OWNER,task_id))
         step = cur.fetchone()
         if not step:
             raise ValueError("Não há etapas pendentes para executar.")
-        checkpoint = "Checkpoint registrado. Nenhuma ferramenta externa ou alteração de produção foi executada."
+        cur.execute("UPDATE alex_agent_steps SET status='running',updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='pending'", (step["id"],OWNER))
+        if cur.rowcount != 1:
+            raise ValueError("Esta etapa já foi reivindicada por outra execução.")
+        cur.execute("UPDATE alex_agent_tasks SET status='running',updated_at=NOW() WHERE owner_id=%s AND id=%s", (OWNER,task_id))
+        cur.execute("""UPDATE alex_agent_runs SET status='running'
+            WHERE task_id=%s AND owner_id=%s AND status='queued'""", (task_id,OWNER))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,%s,'step_started',%s)""", (task_id,OWNER,actor,step["title"]))
+    try:
+        import json
+        from agent_tools import run_tool
+        spec = json.loads(step["detail"])
+        tool_name = spec.get("tool")
+        arguments = spec.get("arguments", {})
+        result = run_tool(tool_name, arguments)
+        result_text = json.dumps(result,ensure_ascii=False,default=str)[:12000]
+    except Exception as exc:
+        fail_task(task_id, type(exc).__name__+": "+str(exc)[:800], actor="executor")
+        raise RuntimeError("A ferramenta da etapa falhou: "+type(exc).__name__+": "+str(exc)[:180]) from None
+    with _connect() as conn, conn.cursor() as cur:
         cur.execute("""UPDATE alex_agent_steps SET status='completed',result=%s,updated_at=NOW()
-            WHERE id=%s AND owner_id=%s""", (checkpoint,step["id"],OWNER))
-        cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='completed') AS done FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s", (OWNER,task_id))
-        counts = cur.fetchone()
-        progress = int(counts["done"] * 100 / max(1,counts["total"]))
-        finished = progress >= 100
+            WHERE id=%s AND owner_id=%s AND status='running'""", (result_text,step["id"],OWNER))
+        if cur.rowcount != 1:
+            raise RuntimeError("A etapa perdeu sua reserva de execução; resultado não foi aplicado.")
+        cur.execute("""SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='completed') AS done
+            FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s""", (OWNER,task_id))
+        counts=cur.fetchone()
+        progress=int(counts["done"]*100/max(1,counts["total"]))
+        finished=progress>=100
+        summary=("Execução concluída. "+step["title"]+": "+result_text[:3500]) if finished else None
         cur.execute("""UPDATE alex_agent_tasks SET status=%s,progress=%s,
             result=CASE WHEN %s THEN %s ELSE result END,updated_at=NOW()
             WHERE owner_id=%s AND id=%s""",
-            ("completed" if finished else "running",progress,finished,
-             "Fluxo de checkpoints concluído. Ferramentas externas não foram executadas nesta versão.",
-             OWNER,task_id))
+            ("completed" if finished else "running",progress,finished,summary,OWNER,task_id))
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-            VALUES(%s,%s,%s,'checkpoint_completed',%s)""",
-            (task_id,OWNER,actor,step["title"]+": "+checkpoint))
+            VALUES(%s,%s,%s,'step_completed',%s)""",
+            (task_id,OWNER,actor,step["title"]+": "+result_text[:1000]))
         if finished:
             cur.execute("""UPDATE alex_agent_runs SET status='completed',finished_at=NOW(),result=%s
-                WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""",
-                ("Checkpoints concluídos; sem execução externa.",task_id,OWNER))
+                WHERE task_id=%s AND owner_id=%s AND status='running'""", (summary,task_id,OWNER))
             cur.execute("""INSERT INTO alex_agent_results(id,task_id,owner_id,result_type,content)
-                VALUES(%s,%s,%s,'workflow_summary',%s)""",
-                (str(uuid.uuid4()),task_id,OWNER,"Fluxo de checkpoints concluído. Nenhuma ferramenta externa foi executada."))
-        else:
-            cur.execute("""UPDATE alex_agent_runs SET status='running'
-                WHERE task_id=%s AND owner_id=%s AND status='queued'""", (task_id,OWNER))
+                VALUES(%s,%s,%s,'tool_execution',%s)""", (str(uuid.uuid4()),task_id,OWNER,summary or "Concluído"))
         return _task(cur,task_id)
-
 
 def fail_task(task_id, message, actor="system"):
     ensure_schema()
