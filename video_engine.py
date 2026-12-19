@@ -31,7 +31,7 @@ def _settings():
             valid_service_account = parsed.get("type") == "service_account" and bool(parsed.get("client_email")) and bool(parsed.get("private_key"))
         except Exception:
             valid_service_account = False
-    configured = bool(project and location and bucket.startswith("gs://") and valid_service_account and model in ALLOWED_MODELS)
+    configured = bool(project and location == "us-central1" and bucket.startswith("gs://") and valid_service_account and model in ALLOWED_MODELS)
     return {"project": project, "location": location, "bucket": bucket,
             "service_account_configured": bool(raw), "model": model, "configured": configured}
 
@@ -41,7 +41,7 @@ def provider_capabilities():
     return {"vertex_veo": {"provider": "Google Vertex AI Veo 3.1",
         "configured": settings["configured"],
         "tasks": ["text_to_video", "image_to_video"],
-        "video_to_video": False, "scene_extension": True, "reference_images": True,
+        "video_to_video": False, "scene_extension": False, "reference_images": False, "first_frame_image_input": True,
         "durations_seconds": [4, 6, 8], "aspect_ratios": ["16:9", "9:16"],
         "output_mime": "video/mp4", "models": sorted(ALLOWED_MODELS),
         "location": settings["location"] if settings["configured"] else None,
