@@ -543,23 +543,6 @@ def db_delete_conversation(conversation_id):
         cur.execute("DELETE FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
         return cur.rowcount > 0
 
-class Handler(BaseHTTPRequestHandler):
-    server_version = "ALEX-CORE"
-    sys_version = ""
-
-    def log_message(self, fmt, *args):
-        print("[ALEX CORE] " + (fmt % args))
-
-    def send_json(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(body)
-
 def create_admin_session_token(password, issued_at=None):
     issued = str(int(time.time()) if issued_at is None else int(issued_at))
     signature = hmac.new(str(password).encode("utf-8"), issued.encode("ascii"), hashlib.sha256).hexdigest()
@@ -578,6 +561,22 @@ def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
     expected = hmac.new(str(password).encode("utf-8"), issued_text.encode("ascii"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected)
 
+class Handler(BaseHTTPRequestHandler):
+    server_version = "ALEX-CORE"
+    sys_version = ""
+
+    def log_message(self, fmt, *args):
+        print("[ALEX CORE] " + (fmt % args))
+
+    def send_json(self, status, payload):
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
 
     def authorized(self):
         expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
