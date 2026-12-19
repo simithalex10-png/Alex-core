@@ -7,6 +7,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import character_core
+
 
 def _read_error(exc):
     try:
@@ -70,12 +72,14 @@ def _openai_image(prompt):
     return {"image": "data:image/png;base64," + encoded, "provider": "openai", "model": model}
 
 
-def generate_image(prompt):
+def generate_image(prompt, character_profile=None):
     prompt = str(prompt or "").strip()
     if not prompt:
         raise ValueError("Descreva a imagem que deseja criar.")
     if len(prompt) > 5000:
         raise ValueError("A descrição deve ter no máximo 5.000 caracteres.")
+    if character_profile is not None:
+        prompt = character_core.build_identity_prompt(character_profile, prompt)
     creative_prompt = (
         "Create an original, high-quality visual image from the user's creative direction. "
         "Use thoughtful composition, coherent lighting, strong visual storytelling, refined details, "
