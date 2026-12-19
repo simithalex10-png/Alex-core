@@ -254,6 +254,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
      <button class="btn" id="frieren3dLoad" type="button">Carregar modelo 3D (.vrm/.glb)</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button>
      <input id="frieren3dFile" type="file" accept=".vrm,.glb,.gltf,model/gltf-binary,model/gltf+json">
      <label class="frieren-3d-light" for="frieren3dLight">Iluminação <input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
+     <label class="frieren-3d-light" for="frieren3dAnimation">Animação do modelo <select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></label>
      <div class="frieren-3d-status" id="frieren3dStatus" role="status">O avatar 2D permanece ativo. Importe um arquivo VRM ou GLB para visualizar a personagem 3D neste aparelho. O arquivo fica local no navegador e não é enviado ao servidor. Prefira VRM ou GLB autocontido. A boca usa uma pose genérica durante a fala, não sincronização labial por fonemas.</div>
     </div>
    <form class="composer" id="companionForm"><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para Frieren"><button class="btn primary" type="submit">Enviar</button></form>
@@ -442,6 +443,7 @@ async function loadFrieren3DFile(file){
    const loaded=await frieren3dRuntime.loadModel(nextUrl,{format:extension});
    if(!loaded)throw Error('O arquivo não pôde ser carregado.');
   }
+  refreshFrieren3DAssetControls();
   const previousUrl=frieren3dObjectUrl;frieren3dObjectUrl=nextUrl;
   if(previousUrl)URL.revokeObjectURL(previousUrl);
   frieren3dActive=true;$('portrait').classList.add('three-d-active');$('frieren3dFallback').hidden=false;
@@ -457,6 +459,18 @@ $('frieren3dLoad').addEventListener('click',()=>$('frieren3dFile').click());
 $('frieren3dFile').addEventListener('change',event=>loadFrieren3DFile(event.target.files?.[0]));
 $('frieren3dFallback').addEventListener('click',()=>{$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece carregado, mas pausado.');});
 $('frieren3dLight').addEventListener('input',event=>frieren3dRuntime?.setLightIntensity(event.target.value));
+function refreshFrieren3DAssetControls(){
+ const select=$('frieren3dAnimation');if(!select)return;
+ const report=frieren3dRuntime?.getAssetReport();
+ select.replaceChildren(new Option('Selecionar clipe real do arquivo…',''));
+ (report?.animationNames||[]).forEach(name=>select.add(new Option(name,name)));
+ const expressions=(report?.expressionNames||[]).join(', ')||'nenhuma';
+ const rig=report?.humanoid?'VRM humanoide reconhecido':(report?.skinnedMeshCount?'malha com esqueleto, humanoide não confirmado':'esqueleto humanoide não detectado');
+ setFrieren3DStatus((report?.format||'Modelo')+' · '+rig+' · malhas: '+(report?.meshCount||0)+' · meshes rigadas: '+(report?.skinnedMeshCount||0)+' · morph targets: '+(report?.morphTargetCount||0)+' · expressões: '+expressions+' · clipes: '+((report?.animationNames||[]).join(', ')||'nenhum')+'.');
+}
+$('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimation').value;if(!name){setFrieren3DStatus('Este arquivo não contém clipes de animação para reproduzir.');return}if(!frieren3dRuntime?.playAnimation(name))setFrieren3DStatus('Não foi possível reproduzir o clipe '+name+'.');});
+$('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
+
 document.addEventListener('visibilitychange',()=>frieren3dRuntime?.setActive(!document.hidden&&frieren3dActive&&$('companion').classList.contains('active')));
 async function mountAvatar(){try{const r=await fetch('/alex-avatar.svg',{cache:'no-cache'});if(!r.ok)throw Error();$('avatarMount').innerHTML=await r.text();const svg=$('avatarMount').querySelector('svg');if(svg){svg.setAttribute('aria-hidden','true');$('portrait').classList.add('avatar-ready')}}catch{$('avatarMount').textContent='Frieren'}}
 function trackGaze(event){const svg=$('avatarMount').querySelector('svg');const eyes=svg&&svg.querySelector('.eyes');if(!eyes)return;const rect=$('portrait').getBoundingClientRect();const x=(event.clientX-rect.left)/rect.width-.5;const y=(event.clientY-rect.top)/rect.height-.36;eyes.style.translate=(Math.max(-1,Math.min(1,x))*5)+'px '+(Math.max(-1,Math.min(1,y))*3)+'px'}
