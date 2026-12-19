@@ -1,5 +1,6 @@
 import io
 import unittest
+from unittest.mock import patch
 from PIL import Image
 import visual_memory
 
@@ -44,7 +45,7 @@ class VisualMemoryTests(unittest.TestCase):
             def __enter__(self): return self
             def __exit__(self, *args): return False
             def cursor(self): return Cursor()
-        with unittest.mock.patch("visual_memory.ensure_schema"), unittest.mock.patch("visual_memory._connect", return_value=Conn()):
+        with patch("visual_memory.ensure_schema"), patch("visual_memory._connect", return_value=Conn()):
             rows = visual_memory.search_text("character-A", "olhos verdes")
         self.assertEqual(rows[0]["asset_id"], "a1")
         self.assertEqual(rows[0]["search_method"], "lexical_token_overlap")
