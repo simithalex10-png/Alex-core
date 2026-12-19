@@ -182,7 +182,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def do_POST(self):
-        if urllib.parse.urlsplit(self.path).path != "/api/chat":
+        request_path = urllib.parse.urlsplit(self.path).path
+        if request_path not in ("/api/chat", "/api/provider-test"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -197,6 +198,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if request_path == "/api/provider-test":
+                provider_name = str(data.get("provider", "")).lower()
+                if provider_name not in PROVIDERS:
+                    self.send_json(400, {"error": "Selecione um provedor válido."})
+                    return
+                if not provider_key(PROVIDERS[provider_name]):
+                    self.send_json(400, {"error": "Este provedor ainda não tem chave configurada."})
+                    return
+                test_messages = [
+                    {"role": "system", "content": IDENTITY + " Responda de forma curta."},
+                    {"role": "user", "content": "Responda exatamente: ALEX CORE conectado."}
+                ]
+                answer, model = remote_chat(provider_name, test_messages)
+                self.send_json(200, {"ok": True, "provider": provider_name, "model": model, "reply": answer[:240]})
+                return
             message = str(data.get("message", "")).strip()[:5000]
             if not message:
                 self.send_json(400, {"error": "Escreva uma mensagem antes de enviar."})
