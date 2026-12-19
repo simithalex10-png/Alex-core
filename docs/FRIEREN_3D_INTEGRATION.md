@@ -77,3 +77,23 @@ The runtime now:
 - Makes `dispose()` idempotent and rejects non-finite expression weights.
 
 These safeguards reduce GPU/resource leaks and race conditions during repeated outfit changes or page teardown. They do not replace browser testing with a real VRM asset.
+
+## Companion page integration
+
+The companion page now contains an opt-in local model importer:
+- The user can select a `.vrm`, `.glb`, or `.gltf` file from the device. The selected file is loaded through a browser object URL and is not uploaded to the ALEX CORE server.
+- VRM and self-contained GLB are recommended. A standalone GLTF may fail if its external buffers or textures are not selected alongside it.
+- The existing SVG remains the fallback and can be restored without deleting the imported model.
+- The viewer supports pointer drag camera orbit, wheel/pinch-style zoom where the browser exposes wheel input, a lighting intensity slider, and automatic resize.
+- Rendering pauses when the companion page is inactive or the document is hidden.
+- Existing browser speech synthesis triggers the runtime's coarse `aa` mouth-open preset while speech is active. This is not phoneme-level lip sync.
+- Existing expression buttons map to VRM standard presets when present. Unsupported expressions are reported rather than simulated.
+- The waving action requests an actual clip named `waving`; if the asset has no such clip, the UI reports that limitation.
+
+## iPhone-first handoff
+
+The local file picker allows a VRM/GLB delivered to the iPhone Files app to be tested without desktop software or server upload. It does not create a humanoid model. The 3D asset still must be authored/exported by a compatible creation pipeline, then imported from Files. For a GLTF with external resources, package it as GLB first.
+
+## Not yet delivered by the current asset package
+
+The supplied six GLB prototypes were audited as having no humanoid skeleton, no animation clips, and no facial morph targets. They are not suitable as the final Frieren avatar or as interchangeable outfits. A production-ready character still requires a properly authored humanoid VRM/GLB, six coordinated fully clothed outfits, expression morphs, and actual animation clips. The viewer is now wired to accept those assets, but those assets are not fabricated by the web runtime.
