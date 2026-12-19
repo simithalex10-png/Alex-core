@@ -21,13 +21,50 @@ main{min-width:0;padding:30px clamp(16px,4vw,54px);max-width:1200px;width:100%;m
 .companion-copy{padding:clamp(22px,4vw,48px);display:flex;flex-direction:column;justify-content:center;gap:16px}.companion-copy h2{font-size:clamp(32px,5vw,48px);margin:0}.speech{background:#100e18;border:1px solid #423451;border-radius:15px;padding:16px;line-height:1.7;font-size:13px;min-height:90px;white-space:pre-wrap;overflow-wrap:anywhere}.mood{font-size:11px;color:var(--mint)}.actions{display:flex;gap:8px;flex-wrap:wrap}.expression-actions .btn{padding:9px 11px;font-size:11px}.foot{font-size:10px;color:#817891;line-height:1.6}.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);padding:12px 16px;border-radius:12px;background:#282039;border:1px solid #71569b;box-shadow:0 10px 40px #0008;font-size:12px;display:none;z-index:20}.toast.show{display:block}
 @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}@keyframes magicPulse{0%,100%{opacity:.45;transform:scale(.98)}50%{opacity:.9;transform:scale(1.02)}}@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important}}
 @media(max-width:760px){.shell{display:block}aside{position:sticky;top:0;z-index:10;height:auto;padding:10px 12px 9px;border-right:0;border-bottom:1px solid var(--line);backdrop-filter:blur(16px)}.brand{padding:0 5px 9px}.brand-mark{width:34px;height:34px;border-radius:12px;font-size:17px}.brand strong{font-size:14px}.nav{display:grid;grid-template-columns:1fr 1fr;gap:7px}.nav button{text-align:center;padding:10px 8px;font-size:12px}.nav button span{width:auto;margin-right:5px}.side-note{display:none}main{padding:17px 12px 28px}.top{margin-bottom:14px}.status-pill{font-size:10px;padding:8px}.chat-panel{height:calc(100dvh - 195px);min-height:430px;padding:12px}.chat{padding:11px}.message{max-width:94%;font-size:12px}.composer{gap:7px}.composer input{font-size:13px}.composer .btn{padding:10px 12px}.settings{grid-template-columns:1fr}.settings .wide{grid-column:auto}.companion{grid-template-columns:1fr;min-height:unset}.portrait{min-height:48dvh;max-height:510px}.portrait #avatarMount{height:100%;max-height:500px}.companion-copy{padding:19px;gap:12px}.companion-copy h2{font-size:32px}.speech{min-height:65px;padding:12px}}
+
+/* Frieren visual refresh v1 */
+:root{--bg:#090812;--panel:#151222;--panel2:#211a32;--line:#352b48;--violet:#b99aff;--mint:#a3ead0}
+body{background:radial-gradient(ellipse at 78% 0%,#48336b 0,transparent 34%),radial-gradient(ellipse at 12% 75%,#1d2940 0,transparent 32%),var(--bg)}
+.shell{max-width:1600px;grid-template-columns:248px minmax(0,1fr)}
+aside{background:rgba(11,9,19,.86);backdrop-filter:blur(22px);border-color:#ffffff12;padding:28px 18px}
+.brand-mark{border-radius:16px;background:linear-gradient(145deg,#e4d5ff,#8761cf 65%,#4d3979);box-shadow:0 0 36px #a987f755}
+.brand strong{letter-spacing:2px}.brand small{letter-spacing:2.5px}
+.nav button{padding:14px 15px;border-radius:14px;transition:.2s}
+.nav button.active{background:linear-gradient(110deg,#35254e,#201a31);border-color:#8d70bd55;box-shadow:inset 3px 0 #c3a4ff}
+main{max-width:1450px;padding:34px clamp(18px,4vw,64px)}
+.top{margin-bottom:26px}.top h1{font-size:clamp(28px,4vw,40px);letter-spacing:-1px}
+.status-pill{background:#151220aa;border-color:#ffffff18}
+.panel{background:linear-gradient(145deg,rgba(31,25,46,.96),rgba(16,14,25,.98));border-color:#ffffff16;border-radius:24px;box-shadow:0 24px 70px #0004}
+.chat-panel{height:min(76dvh,860px);min-height:540px;padding:22px}
+.chat{background:rgba(9,8,17,.72);border-color:#ffffff12}
+.message{font-size:14px;border-radius:17px}.message.ai{background:#211b30;border-color:#ffffff12}.message.user{background:linear-gradient(135deg,#7959ae,#513779);border-color:#a98bd355}
+.select,.field,input,textarea{background:#0b0913;border-color:#ffffff1c;border-radius:13px}
+.btn{border-color:#705b91;background:#211a30;border-radius:13px;transition:transform .18s,border-color .18s,filter .18s}
+.btn:hover{transform:translateY(-1px);border-color:#c4a7ff;filter:brightness(1.12)}
+.btn.primary{background:linear-gradient(120deg,#c1a2ff,#7955c5);box-shadow:0 8px 25px #956edc33}
+.quick{background:#171321;border-color:#ffffff19}
+.companion{border-radius:26px;grid-template-columns:minmax(300px,1.08fr) minmax(300px,.92fr);min-height:690px}
+.portrait{min-height:680px;background:radial-gradient(ellipse at 50% 40%,#66518b 0,#2b203e 42%,#12101c 78%)}
+.portrait:before{border-color:#e2d0ff30;box-shadow:inset 0 0 100px #c5a0ff22,0 0 70px #a77bea12}
+.portrait #avatarMount{max-height:690px;filter:drop-shadow(0 12px 36px #c3a0ff55)}
+.companion-copy{padding:clamp(24px,4vw,58px);gap:18px}
+.companion-copy h2{font-size:clamp(42px,5vw,62px);letter-spacing:-2px}
+.companion-copy .eyebrow{letter-spacing:3px}
+.speech{background:#0c0a14;border-color:#ffffff19;border-radius:18px}
+.settings{border-radius:22px}
+.admin-lock{display:inline-flex;align-items:center;gap:7px;border:1px solid #9d83c455;background:#2b203e;color:#e4d7ff;padding:7px 11px;border-radius:99px;font-size:10px}
+.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:18px}
+.admin-tile{padding:20px;border:1px solid #ffffff16;background:#0e0c17;border-radius:18px}
+.admin-tile h3{margin:0 0 8px;font-size:14px}.admin-tile p{margin:0;color:var(--muted);font-size:12px;line-height:1.65}
+@media(max-width:760px){.shell{display:block}aside{padding:10px 12px 9px}.nav{grid-template-columns:repeat(3,minmax(0,1fr))}.nav button{padding:10px 5px;font-size:11px}main{padding:17px 12px 28px}.chat-panel{height:calc(100dvh - 205px);min-height:430px;padding:13px}.companion{grid-template-columns:1fr;min-height:unset}.portrait{min-height:54dvh;max-height:560px}.portrait #avatarMount{max-height:550px}.admin-grid{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><button class="active" data-page="chat"><span>✧</span>Chat</button><button data-page="companion"><span>✦</span>Frieren</button></nav>
+ <nav class="nav" aria-label="Navegação principal"><button class="active" data-page="chat"><span>✧</span>Chat</button><button data-page="companion"><span>✦</span>Frieren</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Frieren Administrador</button></nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main>
@@ -58,6 +95,19 @@ main{min-width:0;padding:30px clamp(16px,4vw,54px);max-width:1200px;width:100%;m
   </div>
  </div>
 </section>
+<section class="page" id="admin">
+ <div class="panel">
+  <div class="panel-head"><h2>⌘ Frieren Administrador</h2><span class="admin-lock">🔒 ÁREA PRIVADA</span></div>
+  <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
+  <div class="admin-grid">
+   <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A próxima etapa ligará estes controles ao núcleo do servidor.</p></div>
+   <div class="admin-tile"><h3>♡ Personagens</h3><p>Espaço para criar, configurar e organizar personagens, aparências, vozes e personalidades.</p></div>
+   <div class="admin-tile"><h3>◈ Memória e conhecimento</h3><p>Planejado para organizar memórias, documentos, preferências e conhecimentos da Frieren.</p></div>
+   <div class="admin-tile"><h3>⚙ Segurança e permissões</h3><p>Controles de acesso, ferramentas autorizadas e histórico de ações administrativas.</p></div>
+  </div>
+  <p class="foot" style="margin-top:18px">Este painel visual é a primeira estrutura. Nenhuma ação administrativa é simulada como se já estivesse conectada.</p>
+ </div>
+</section>
 </main></div><div class="toast" id="toast" role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
@@ -69,11 +119,11 @@ $('portrait').addEventListener('pointermove',trackGaze);$('portrait').addEventLi
 $('persona').value=persona;$('memory').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function showPage(id){const companion=id==='companion';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('eyebrow').textContent=companion?'ALEX CORE · COMPANION':'ALEX CORE · INTELLIGENCE';$('pageTitle').textContent=companion?'Frieren':'Converse com o CORE';$('pageSub').textContent=companion?'Sua companhia virtual, conectada ao núcleo.':'Uma interface simples para sua IA pessoal.'}
+function showPage(id){if(id==='admin'&&$('adminNav').hidden){toast('Área administrativa bloqueada.');return}const companion=id==='companion',admin=id==='admin';document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===id));$('eyebrow').textContent=admin?'FRIEREN · ADMINISTRADOR':companion?'FRIEREN · COMPANION':'FRIEREN · INTELLIGENCE';$('pageTitle').textContent=admin?'Frieren Administrador':companion?'Frieren':'Converse com a Frieren';$('pageSub').textContent=admin?'Painel privado de configuração do núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':'Sua inteligência pessoal, com a Frieren em primeiro plano.'}
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(content));if(meta){const small=document.createElement('small');small.textContent=meta;node.appendChild(small)}if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
 function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
-async function requestStatus(){try{const r=await fetch('/api/status',{headers:{'X-Alex-Password':$('accessPassword').value},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Falha ao consultar o servidor');const online=(d.providers||[]).filter(p=>p.id!=='local'&&p.configured);const local=!!d.ollama&&(d.models||[]).length>0;$('connection').textContent=online.length?'IA online pronta':local?'IA local pronta':'IA não configurada';$('modeTag').textContent=online.length?'IA ONLINE':local?'IA LOCAL':'CONFIGURAR IA';$('chatHint').textContent=(online.length?'Provedores disponíveis: '+online.map(x=>x.label).join(', ')+'. ':'')+(local?'Modelos locais: '+d.models.join(', ')+'. ':'')+'No iPhone hospedado, use um provedor online. Offline exige o servidor local e Ollama.';return d}catch(e){$('connection').textContent=e.message.includes('Acesso protegido')?'Senha necessária':'Servidor indisponível';$('modeTag').textContent='DESCONECTADO';$('chatHint').textContent=e.message;return null}}
+async function requestStatus(){try{const r=await fetch('/api/status',{headers:{'X-Alex-Password':$('accessPassword').value},cache:'no-store'});const d=await r.json();if(!r.ok)throw Error(d.error||'Falha ao consultar o servidor');$('adminNav').hidden=false;const online=(d.providers||[]).filter(p=>p.id!=='local'&&p.configured);const local=!!d.ollama&&(d.models||[]).length>0;$('connection').textContent=online.length?'IA online pronta':local?'IA local pronta':'IA não configurada';$('modeTag').textContent=online.length?'IA ONLINE':local?'IA LOCAL':'CONFIGURAR IA';$('chatHint').textContent=(online.length?'Provedores disponíveis: '+online.map(x=>x.label).join(', ')+'. ':'')+(local?'Modelos locais: '+d.models.join(', ')+'. ':'')+'No iPhone hospedado, use um provedor online. Offline exige o servidor local e Ollama.';return d}catch(e){$('adminNav').hidden=true;if(document.getElementById('admin').classList.contains('active'))showPage('chat');$('connection').textContent=e.message.includes('Acesso protegido')?'Senha necessária':'Servidor indisponível';$('modeTag').textContent='DESCONECTADO';$('chatHint').textContent=e.message;return null}}
 $('refreshStatus').addEventListener('click',requestStatus);$('accessPassword').addEventListener('change',requestStatus);document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('prompt').value=b.dataset.prompt;$('prompt').focus()}));$('exportChat').addEventListener('click',()=>{const transcript=history.map(m=>(m.role==='user'?'Você':'ALEX CORE')+':\n'+m.content).join('\n\n');if(!transcript){toast('Ainda não há conversa para exportar.');return}const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='alex-core-conversa.txt';a.click();URL.revokeObjectURL(url);toast('Conversa exportada.')});
 $('saveSettings').addEventListener('click',()=>{persona=$('persona').value;memory=$('memory').value;store.set('persona',persona);store.set('memory',memory);toast('Instruções e notas salvas neste aparelho.')});
 function resetConversation(){history=[];store.set('history',history);renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if('speechSynthesis'in window)speechSynthesis.cancel();toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
