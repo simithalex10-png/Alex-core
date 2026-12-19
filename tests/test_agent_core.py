@@ -1,6 +1,5 @@
 import unittest
-
-from agent_core import build_plan
+from agent_core import build_plan, next_task_state, available_task_actions
 
 
 class AgentPlanTests(unittest.TestCase):
@@ -24,6 +23,25 @@ class AgentPlanTests(unittest.TestCase):
     def test_rejects_long_description(self):
         with self.assertRaises(ValueError):
             build_plan("Tarefa", "x" * 1001)
+
+    def test_state_machine_requires_approval_before_run(self):
+        self.assertEqual(next_task_state("pending_approval", "approve"), "approved")
+        with self.assertRaises(ValueError):
+            next_task_state("pending_approval", "execute")
+
+    def test_pause_resume_and_cancel(self):
+        self.assertEqual(next_task_state("running", "pause"), "paused")
+        self.assertEqual(next_task_state("paused", "resume"), "approved")
+        self.assertEqual(next_task_state("approved", "cancel"), "cancelled")
+
+    def test_terminal_tasks_cannot_be_reopened(self):
+        with self.assertRaises(ValueError):
+            next_task_state("completed", "resume")
+
+    def test_action_registry_is_limited(self):
+        self.assertEqual(set(available_task_actions()), {"approve", "reject", "pause", "resume", "cancel", "advance"})
+        self.assertNotIn("shell", available_task_actions())
+        self.assertNotIn("deploy", available_task_actions())
 
 
 if __name__ == "__main__":
