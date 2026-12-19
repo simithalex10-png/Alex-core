@@ -42,7 +42,7 @@ O servidor aceita modelos locais via Ollama e provedores online compatíveis com
 
 ## Publicar para acessar pelo celular
 
-O GitHub Pages hospeda apenas os arquivos estáticos e não executa o servidor Python. Para o chat funcionar no Safari sem instalar nada no iPhone, publique o repositório como Web Service no Render usando o arquivo `render.yaml` (Blueprint). Depois, adicione `GEMINI_API_KEY` nas variáveis privadas do serviço. A chave do Gemini pode ter cota gratuita conforme região e limites atuais; não há garantia de uso ilimitado. O plano gratuito do host pode entrar em suspensão após inatividade.
+O GitHub Pages hospeda apenas os arquivos estáticos e não executa o servidor Python. Para o chat funcionar no Safari sem instalar nada no iPhone, publique o repositório como Web Service no Render usando o arquivo `render.yaml` (Blueprint). Depois, adicione `GEMINI_API_KEY` e `ALEX_ACCESS_PASSWORD` nas variáveis privadas do serviço. Crie uma senha longa e exclusiva para proteger o endpoint. A chave do Gemini pode ter cota gratuita conforme região e limites atuais; não há garantia de uso ilimitado. O plano gratuito do host pode entrar em suspensão após inatividade.
 
 Após o deploy, use o endereço HTTPS fornecido pelo Render, não o endereço github.io, para conversar com o modelo online. O histórico continua salvo no navegador do aparelho, não sincronizado entre dispositivos.
 
