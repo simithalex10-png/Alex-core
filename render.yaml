@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: alex-core
+    runtime: python
+    plan: free
+    buildCommand: python -m py_compile servidor.py
+    startCommand: python servidor.py
+    healthCheckPath: /api/status
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-2.0-flash
