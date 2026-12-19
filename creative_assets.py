@@ -215,8 +215,8 @@ def provider_references(character_id, limit=5):
 def delete_asset(asset_id):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
-        cur.execute("""UPDATE alex_visual_assets SET deleted_at=NOW()
-            WHERE owner_id='owner' AND id=%s AND deleted_at IS NULL RETURNING id""",
+        cur.execute("""DELETE FROM alex_visual_assets
+            WHERE owner_id='owner' AND id=%s RETURNING id""",
             (str(asset_id)[:100],))
         return cur.fetchone() is not None
 
