@@ -1,12 +1,12 @@
 """Validação de planos multiagente e dependências DAG do ALEX CORE."""
 import json
 
-AGENT_IDS = {"frieren", "researcher", "developer", "analyst", "auditor"}
+AGENT_IDS = {"frieren", "researcher", "developer", "analyst", "creative", "auditor"}
 TOOL_OWNERS = {
     "search_web": "researcher", "search_memory": "analyst",
     "task_history": "analyst", "compare_tasks": "analyst",
     "analyze_python": "developer", "analyze_text_file": "analyst",
-    "generate_report": "analyst", "plan_task": "frieren",
+    "generate_report": "creative", "plan_task": "frieren",
 }
 
 def validate_plan_steps(steps, max_steps=8):
