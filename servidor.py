@@ -886,6 +886,7 @@ class Handler(BaseHTTPRequestHandler):
                         "error_category": None, "authenticated": True,
                     }
                     diagnostics["duration_ms"] = diagnostics.get("duration_ms") or round((time.monotonic() - started) * 1000)
+                    diagnostics["category"] = diagnostics.get("error_category")
                     record_provider_telemetry(diagnostics)
                     self.send_json(200, {"ok": True, **diagnostics, "reply": answer[:240],
                         "communication": "ok", "message": "Gemini respondeu corretamente."})
@@ -898,6 +899,7 @@ class Handler(BaseHTTPRequestHandler):
                         "error_category": exc.category, "authenticated": exc.authenticated,
                     }
                     diagnostics["duration_ms"] = round((time.monotonic() - started) * 1000)
+                    diagnostics["category"] = diagnostics.get("error_category")
                     record_provider_telemetry(diagnostics)
                     self.send_json(502, {"ok": False, **diagnostics,
                         "communication": "failed", "message": str(exc), "error": str(exc)})
