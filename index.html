@@ -193,7 +193,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 #adminNav[hidden]{display:none!important}
 .auth-input-wrap input{display:block!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:2!important;pointer-events:auto!important;touch-action:manipulation!important;user-select:text!important;-webkit-user-select:text!important;-webkit-appearance:none!important;appearance:none!important;caret-color:#fff!important}
 .auth-input-wrap{isolation:isolate;position:relative}
-\n.voice-actions{align-items:center}.voice-actions #voiceModeButton{min-height:46px;padding:12px 17px;background:linear-gradient(120deg,#b99aff,#7450bb);box-shadow:0 8px 25px #956edc33}.voice-actions #voiceModeButton:focus-visible{outline:2px solid #d7c5ff;outline-offset:3px}@media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions #voiceModeButton{grid-column:1/-1;width:100%}.voice-actions #voiceToggle,.voice-actions #voiceTest{width:100%}}\n.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}.provider-test{border:1px solid #8b72b755;background:#302442;color:#e7d9ff;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:700}.provider-test:disabled{opacity:.45;cursor:not-allowed}.provider-test:active{transform:scale(.97)}@media(max-width:620px){.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}}#adminNav:not([hidden]){display:flex!important}\n</style>
+\n.voice-actions{align-items:center}.voice-actions #voiceModeButton{min-height:46px;padding:12px 17px;background:linear-gradient(120deg,#b99aff,#7450bb);box-shadow:0 8px 25px #956edc33}.voice-actions #voiceModeButton:focus-visible{outline:2px solid #d7c5ff;outline-offset:3px}@media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions #voiceModeButton{grid-column:1/-1;width:100%}.voice-actions #voiceToggle,.voice-actions #voiceTest{width:100%}}\n.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}.provider-test{border:1px solid #8b72b755;background:#302442;color:#e7d9ff;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:700}.provider-test:disabled{opacity:.45;cursor:not-allowed}.provider-test:active{transform:scale(.97)}@media(max-width:620px){.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}}#adminNav:not([hidden]){display:flex!important}\n.memory-manager{margin-top:18px}.memory-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.35fr);gap:10px;margin:16px 0}.memory-toolbar input,.memory-toolbar select{width:100%;min-width:0;min-height:44px;padding:10px 12px;background:#0b0913;border:1px solid var(--line);border-radius:12px;color:#fff}.admin-memory-list{display:grid;gap:9px}.memory-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid var(--line);background:#0e0c17;border-radius:13px}.memory-item p{margin:6px 0 0;color:#e7e0f2;font-size:13px;line-height:1.55;overflow-wrap:anywhere}.memory-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:10px}.memory-badge{border:1px solid #a88bd955;background:#392b50;color:#e8dcff;padding:4px 8px;border-radius:99px}.memory-actions{display:flex;gap:6px}.memory-actions button{font-size:11px;padding:8px 10px}.memory-empty{padding:18px;border:1px dashed var(--line);border-radius:13px;color:var(--muted);font-size:12px;text-align:center}@media(max-width:600px){.memory-toolbar{grid-template-columns:1fr}.memory-item{grid-template-columns:1fr}.memory-actions button{flex:1}}</style>
 </head>
 <body>
 <div class="shell">
@@ -259,7 +259,13 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="panel">
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
-  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div><div class="admin-grid">
+  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
+  <div class="admin-integrations memory-manager">
+   <div class="admin-section-title"><div><h3>Memória persistente</h3><p>Pesquise, revise, edite ou remova lembranças salvas no PostgreSQL para o personagem ativo.</p></div><button class="btn" id="refreshMemories" type="button">Atualizar</button></div>
+   <div class="memory-toolbar"><input id="memorySearch" type="search" placeholder="Pesquisar nas memórias..." aria-label="Pesquisar memórias"><select id="memoryCategory" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option><option value="user_fact">Informações do usuário</option><option value="temporary_fact">Temporárias</option><option value="notes">Notas</option><option value="general">Geral</option></select></div>
+   <div id="adminMemoryList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as memórias.</div></div>
+  </div>
+  <div class="admin-grid">
    <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A próxima etapa ligará estes controles ao núcleo do servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Biblioteca funcional com personalidades independentes. Com PostgreSQL conectado, os personagens são sincronizados entre sessões.</p></div>
    <div class="admin-tile"><h3>◈ Memória e conhecimento</h3><p>Notas persistentes por personagem, captura de lembretes em conversa e histórico sincronizado quando o banco estiver conectado.</p></div>
@@ -311,6 +317,43 @@ async function adminRequest(path,options={}){
  if(!response.ok)throw Error(data.error||('Falha HTTP '+response.status));
  return data;
 }
+let adminMemories=[];
+function renderAdminMemories(){
+ const box=$('adminMemoryList');if(!box)return;box.replaceChildren();
+ const term=($('memorySearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
+ const category=$('memoryCategory')?.value||'';
+ const rows=adminMemories.filter(item=>(!category||item.category===category)&&(!term||String(item.content||'').toLocaleLowerCase('pt-BR').includes(term)));
+ if(!rows.length){const empty=document.createElement('div');empty.className='memory-empty';empty.textContent=adminMemories.length?'Nenhuma memória corresponde à pesquisa.':'Nenhuma memória persistente encontrada para este personagem.';box.appendChild(empty);return}
+ rows.forEach(item=>{
+  const card=document.createElement('article');card.className='memory-item';
+  const body=document.createElement('div');const meta=document.createElement('div');meta.className='memory-meta';
+  const type=document.createElement('span');type.className='memory-badge';type.textContent=item.is_permanent?'Permanente':'Temporária';
+  const cat=document.createElement('span');cat.textContent='Categoria: '+(item.category||'geral');
+  const importance=document.createElement('span');importance.textContent='Importância: '+(item.importance||3)+'/5';
+  meta.append(type,cat,importance);const content=document.createElement('p');content.textContent=item.content||'';body.append(meta,content);
+  const actions=document.createElement('div');actions.className='memory-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='btn';edit.textContent='Editar';edit.addEventListener('click',async()=>{
+   const next=window.prompt('Edite o conteúdo desta memória:',item.content||'');if(next===null)return;
+   if(!next.trim()){toast('A memória não pode ficar vazia.');return}
+   const nextCategory=window.prompt('Categoria (user_fact, temporary_fact, notes ou general):',item.category||'general');if(nextCategory===null)return;
+   try{await adminRequest('/api/memory',{method:'PUT',body:JSON.stringify({id:item.id,character_id:item.character_id,content:next,category:nextCategory,importance:item.importance||3,memory_type:item.is_permanent?'permanent':'temporary',expires_in_days:30})});toast('Memória atualizada.');await loadMemoryManager()}catch(error){toast('Não foi possível editar: '+error.message)}
+  });
+  const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Excluir';remove.addEventListener('click',async()=>{
+   if(!window.confirm('Excluir esta memória permanentemente?'))return;
+   try{await adminRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});toast('Memória excluída.');await loadMemoryManager()}catch(error){toast('Não foi possível excluir: '+error.message)}
+  });
+  actions.append(edit,remove);card.append(body,actions);box.appendChild(card);
+ });
+}
+async function loadMemoryManager(){
+ if(!accessPassword||!lastStatus?.database){$('adminMemoryList').textContent='Conecte o banco e entre como administrador para consultar as memórias.';return}
+ const result=await adminRequest('/api/memory?character_id='+encodeURIComponent(activeCharacterId));
+ adminMemories=Array.isArray(result.memories)?result.memories:[];
+ renderAdminMemories();
+}
+$('memorySearch').addEventListener('input',renderAdminMemories);
+$('memoryCategory').addEventListener('change',renderAdminMemories);
+$('refreshMemories').addEventListener('click',()=>loadMemoryManager().then(()=>toast('Memórias atualizadas.')).catch(error=>toast(error.message)));
 async function syncAdminData(){
  if(!accessPassword||!lastStatus?.database){$('adminNotice').textContent='Banco persistente ainda não conectado. Os personagens e notas continuam neste aparelho.';return}
  try{
@@ -344,6 +387,7 @@ async function syncAdminData(){
     if(latest.conversation){conversationId=latest.conversation.id;history=latest.conversation.messages||[];persistLocalHistory();renderHistory()}
    }
   }
+  await loadMemoryManager();
   $('adminNotice').textContent='Memória, personagens e conversas sincronizados com o armazenamento persistente.';
  }catch(error){$('adminNotice').textContent='Armazenamento indisponível: '+error.message}
 }
