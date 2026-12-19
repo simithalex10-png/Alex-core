@@ -16,6 +16,11 @@ class AgentPlanTests(unittest.TestCase):
         self.assertEqual(plan["risk"], "high")
         self.assertTrue(plan["requires_approval"])
 
+    def test_classifies_credential_and_destructive_actions_as_critical(self):
+        plan = build_plan("Atualizar credencial", "Alterar a chave de API.")
+        self.assertEqual(plan["risk"], "critical")
+        self.assertTrue(plan["requires_approval"])
+
     def test_rejects_empty_title(self):
         with self.assertRaises(ValueError):
             build_plan("", "Descrição válida")
