@@ -1,0 +1,243 @@
+"""Persistência e ciclo de vida de agentes do ALEX CORE.
+
+Escopo atual: um único proprietário administrativo ("owner"), compatível com a
+autenticação existente. Não anuncia isolamento multiusuário inexistente.
+"""
+import json
+import os
+import threading
+import uuid
+
+_LOCK = threading.RLock()
+_READY = False
+OWNER = "owner"
+TASK_STATES = {"proposed", "pending_approval", "approved", "running", "paused", "completed", "failed", "cancelled"}
+TERMINAL = {"completed", "failed", "cancelled"}
+
+
+def _connect():
+    url = os.environ.get("DATABASE_URL", "").strip()
+    if not url:
+        raise RuntimeError("DATABASE_URL não configurada.")
+    import psycopg
+    from psycopg.rows import dict_row
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    return psycopg.connect(url, connect_timeout=8, row_factory=dict_row)
+
+
+def ensure_schema():
+    global _READY
+    if _READY:
+        return
+    with _LOCK:
+        if _READY:
+            return
+        statements = [
+            """CREATE TABLE IF NOT EXISTS alex_agents (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'assistant', personality TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active', config JSONB NOT NULL DEFAULT '{}'::jsonb,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id,id))""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_tasks (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, agent_id TEXT NOT NULL,
+                title TEXT NOT NULL, description TEXT NOT NULL, priority TEXT NOT NULL DEFAULT 'normal',
+                risk TEXT NOT NULL DEFAULT 'standard', status TEXT NOT NULL DEFAULT 'pending_approval',
+                progress INTEGER NOT NULL DEFAULT 0, result TEXT NULL, error TEXT NULL,
+                approved_by TEXT NULL, approved_at TIMESTAMPTZ NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_steps (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                step_key TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'pending', result TEXT NULL,
+                position INTEGER NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(owner_id,task_id,step_key))""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_runs (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                status TEXT NOT NULL, started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                finished_at TIMESTAMPTZ NULL, error TEXT NULL, result TEXT NULL)""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_activity (
+                id BIGSERIAL PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                actor TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_approvals (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                approved_by TEXT NOT NULL, decision TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+            """CREATE TABLE IF NOT EXISTS alex_agent_results (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                result_type TEXT NOT NULL DEFAULT 'summary', content TEXT NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""",
+            "CREATE INDEX IF NOT EXISTS alex_agent_tasks_recent ON alex_agent_tasks(owner_id, status, updated_at DESC)",
+            "CREATE INDEX IF NOT EXISTS alex_agent_activity_recent ON alex_agent_activity(owner_id, task_id, created_at DESC)",
+            "CREATE INDEX IF NOT EXISTS alex_agent_runs_recent ON alex_agent_runs(owner_id, task_id, started_at DESC)",
+        ]
+        with _connect() as conn, conn.cursor() as cur:
+            for sql in statements:
+                cur.execute(sql)
+            cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
+                VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
+                ON CONFLICT(owner_id,id) DO NOTHING""",
+                ("frieren", OWNER, "Frieren", "primary_agent",
+                 "Maga élfica fictícia, calma, observadora, curiosa e gentil. Personalidade simulada e persistente.",
+                 json.dumps({"avatar":"frieren-default","autonomy":"approval_gated"})))
+        _READY = True
+
+
+def _task(cur, task_id):
+    cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+        approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
+        WHERE owner_id=%s AND id=%s""", (OWNER, task_id))
+    task = cur.fetchone()
+    if not task:
+        return None
+    cur.execute("""SELECT id,step_key,title,detail,status,result,position,updated_at
+        FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s ORDER BY position""", (OWNER, task_id))
+    task["steps"] = cur.fetchall()
+    cur.execute("""SELECT id,actor,action,detail,created_at FROM alex_agent_activity
+        WHERE owner_id=%s AND task_id=%s ORDER BY created_at DESC LIMIT 50""", (OWNER, task_id))
+    task["activity"] = cur.fetchall()
+    return task
+
+
+def create_task(plan, priority="normal"):
+    ensure_schema()
+    task_id = str(uuid.uuid4())
+    title = plan["title"]
+    description = plan["description"]
+    status = "pending_approval"
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agent_tasks
+            (id,owner_id,agent_id,title,description,priority,risk,status)
+            VALUES(%s,%s,'frieren',%s,%s,%s,%s,%s)""",
+            (task_id, OWNER, title, description, priority if priority in ("low","normal","high") else "normal", plan["risk"], status))
+        for position, step in enumerate(plan["steps"], 1):
+            cur.execute("""INSERT INTO alex_agent_steps
+                (id,task_id,owner_id,step_key,title,detail,status,position)
+                VALUES(%s,%s,%s,%s,%s,%s,'pending',%s)""",
+                (str(uuid.uuid4()), task_id, OWNER, step["id"], step["title"], step["detail"], position))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,'admin','created','Tarefa criada e enviada para aprovação.')""", (task_id, OWNER))
+        return _task(cur, task_id)
+
+
+def list_tasks(status=""):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        if status and status in TASK_STATES:
+            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+                approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
+                WHERE owner_id=%s AND status=%s ORDER BY updated_at DESC LIMIT 100""", (OWNER,status))
+        else:
+            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+                approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
+                WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 100""", (OWNER,))
+        tasks = cur.fetchall()
+        for item in tasks:
+            cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='completed') AS done FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s", (OWNER,item["id"]))
+            counts = cur.fetchone()
+            item["steps_total"] = counts["total"]
+            item["steps_done"] = counts["done"]
+        return tasks
+
+
+def get_task(task_id):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        return _task(cur, task_id)
+
+
+def task_action(task_id, action, actor="admin", note=""):
+    ensure_schema()
+    transitions = {
+        "approve": ({"pending_approval","proposed"}, "approved"),
+        "reject": ({"pending_approval","proposed"}, "cancelled"),
+        "pause": ({"approved","running"}, "paused"),
+        "resume": ({"paused"}, "approved"),
+        "cancel": ({"pending_approval","proposed","approved","running","paused"}, "cancelled"),
+    }
+    if action not in transitions:
+        raise ValueError("Ação de tarefa inválida.")
+    allowed, target = transitions[action]
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
+        current = cur.fetchone()
+        if not current:
+            return None
+        if current["status"] not in allowed:
+            raise ValueError("A tarefa não permite essa ação no estado atual.")
+        cur.execute("""UPDATE alex_agent_tasks SET status=%s,
+            approved_by=CASE WHEN %s='approve' THEN %s ELSE approved_by END,
+            approved_at=CASE WHEN %s='approve' THEN NOW() ELSE approved_at END,
+            updated_at=NOW() WHERE owner_id=%s AND id=%s""",
+            (target, action, actor, action, OWNER, task_id))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,%s,%s,%s)""", (task_id,OWNER,actor,action,note[:500]))
+        if action in ("approve","reject"):
+            cur.execute("""INSERT INTO alex_agent_approvals(id,task_id,owner_id,approved_by,decision,note)
+                VALUES(%s,%s,%s,%s,%s,%s)""",
+                (str(uuid.uuid4()),task_id,OWNER,actor,"approved" if action=="approve" else "rejected",note[:500]))
+        if action == "approve":
+            cur.execute("INSERT INTO alex_agent_runs(id,task_id,owner_id,status) VALUES(%s,%s,%s,'queued')",
+                        (str(uuid.uuid4()),task_id,OWNER))
+        return _task(cur,task_id)
+
+
+def advance_task(task_id, actor="admin"):
+    """Avança um checkpoint auditável. Não executa código nem ferramentas externas."""
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
+        task = cur.fetchone()
+        if not task:
+            return None
+        if task["status"] not in ("approved","running"):
+            raise ValueError("A tarefa precisa estar aprovada e não pausada.")
+        cur.execute("""SELECT id,step_key,title,detail FROM alex_agent_steps
+            WHERE owner_id=%s AND task_id=%s AND status='pending' ORDER BY position LIMIT 1 FOR UPDATE""",
+            (OWNER,task_id))
+        step = cur.fetchone()
+        if not step:
+            raise ValueError("Não há etapas pendentes para executar.")
+        checkpoint = "Checkpoint registrado. Nenhuma ferramenta externa ou alteração de produção foi executada."
+        cur.execute("""UPDATE alex_agent_steps SET status='completed',result=%s,updated_at=NOW()
+            WHERE id=%s AND owner_id=%s""", (checkpoint,step["id"],OWNER))
+        cur.execute("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='completed') AS done FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s", (OWNER,task_id))
+        counts = cur.fetchone()
+        progress = int(counts["done"] * 100 / max(1,counts["total"]))
+        finished = progress >= 100
+        cur.execute("""UPDATE alex_agent_tasks SET status=%s,progress=%s,
+            result=CASE WHEN %s THEN %s ELSE result END,updated_at=NOW()
+            WHERE owner_id=%s AND id=%s""",
+            ("completed" if finished else "running",progress,finished,
+             "Fluxo de checkpoints concluído. Ferramentas externas não foram executadas nesta versão.",
+             OWNER,task_id))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,%s,'checkpoint_completed',%s)""",
+            (task_id,OWNER,actor,step["title"]+": "+checkpoint))
+        if finished:
+            cur.execute("""UPDATE alex_agent_runs SET status='completed',finished_at=NOW(),result=%s
+                WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""",
+                ("Checkpoints concluídos; sem execução externa.",task_id,OWNER))
+            cur.execute("""INSERT INTO alex_agent_results(id,task_id,owner_id,result_type,content)
+                VALUES(%s,%s,%s,'workflow_summary',%s)""",
+                (str(uuid.uuid4()),task_id,OWNER,"Fluxo de checkpoints concluído. Nenhuma ferramenta externa foi executada."))
+        else:
+            cur.execute("""UPDATE alex_agent_runs SET status='running'
+                WHERE task_id=%s AND owner_id=%s AND status='queued'""", (task_id,OWNER))
+        return _task(cur,task_id)
+
+
+def fail_task(task_id, message, actor="system"):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_agent_tasks SET status='failed',error=%s,updated_at=NOW()
+            WHERE owner_id=%s AND id=%s AND status IN ('approved','running')""", (str(message)[:1000],OWNER,task_id))
+        if not cur.rowcount:
+            return False
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,%s,'failed',%s)""", (task_id,OWNER,actor,str(message)[:500]))
+        cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
+            WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""", (str(message)[:1000],task_id,OWNER))
+        return True
