@@ -3,6 +3,7 @@ services:
     name: alex-core
     runtime: python
     plan: free
+    region: virginia
     buildCommand: python -m py_compile servidor.py
     startCommand: python servidor.py
     healthCheckPath: /health
@@ -10,6 +11,6 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: ALEX_ACCESS_PASSWORD
-        sync: false
+        generateValue: true
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
