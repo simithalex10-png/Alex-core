@@ -1,4 +1,4 @@
-const CACHE = "alex-core-shell-v3";
+const CACHE = "alex-core-shell-v4";
 const SHELL = ["/", "/index.html", "/alex-avatar.svg", "/app.webmanifest"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
