@@ -35,7 +35,8 @@ def ensure_schema():
             id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
             asset_type TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
             file_name TEXT NOT NULL, mime_type TEXT NOT NULL, byte_size BIGINT NOT NULL,
-            sha256 TEXT NOT NULL, content BYTEA NOT NULL,
+            sha256 TEXT NOT NULL, content BYTEA NULL,
+            storage_backend TEXT NOT NULL DEFAULT 'postgres', object_key TEXT NULL,
             provider_allowed BOOLEAN NOT NULL DEFAULT FALSE,
             review_status TEXT NOT NULL DEFAULT 'reference',
             is_primary BOOLEAN NOT NULL DEFAULT FALSE,
@@ -44,6 +45,9 @@ def ensure_schema():
             deleted_at TIMESTAMPTZ NULL
         )""")
         cur.execute("ALTER TABLE alex_visual_assets ADD COLUMN IF NOT EXISTS is_primary BOOLEAN NOT NULL DEFAULT FALSE")
+        cur.execute("ALTER TABLE alex_visual_assets ADD COLUMN IF NOT EXISTS storage_backend TEXT NOT NULL DEFAULT 'postgres'")
+        cur.execute("ALTER TABLE alex_visual_assets ADD COLUMN IF NOT EXISTS object_key TEXT NULL")
+        cur.execute("ALTER TABLE alex_visual_assets ALTER COLUMN content DROP NOT NULL")
         cur.execute("""CREATE INDEX IF NOT EXISTS alex_visual_assets_character
             ON alex_visual_assets(owner_id, character_id, created_at DESC)
             WHERE deleted_at IS NULL""")
@@ -98,6 +102,7 @@ def validate_image(data, declared_mime):
 def create_asset(character_id, data, mime_type, file_name, asset_type="primary",
                  label="", provider_allowed=False, metadata=None):
     import character_core
+    import asset_storage
     character_id = str(character_id or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", character_id):
         raise ValueError("Identificador de personagem inválido.")
@@ -110,28 +115,43 @@ def create_asset(character_id, data, mime_type, file_name, asset_type="primary",
     label = str(label or "").strip()[:100]
     metadata = metadata if isinstance(metadata, dict) else {}
     ensure_schema()
+    identifier = str(uuid.uuid4())
+    digest = hashlib.sha256(bytes(data)).hexdigest()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT COUNT(*) AS count FROM alex_visual_assets
             WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
             AND asset_type <> 'generated'""", (character_id,))
         if int(cur.fetchone()["count"]) >= MAX_REFERENCE_COUNT:
             raise ValueError("Este personagem já possui o máximo de 20 referências ativas.")
-        identifier = str(uuid.uuid4())
-        digest = hashlib.sha256(bytes(data)).hexdigest()
-        is_primary = asset_type == "primary"
-        if is_primary:
-            cur.execute("""UPDATE alex_visual_assets SET is_primary=FALSE
-                WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL""", (character_id,))
-        cur.execute("""INSERT INTO alex_visual_assets
-            (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
-             sha256,content,provider_allowed,review_status,is_primary,metadata)
-            VALUES(%s,'owner',%s,%s,%s,%s,%s,%s,%s,%s,%s,'reference',%s,%s::jsonb)
-            RETURNING id,character_id,asset_type,label,file_name,mime_type,byte_size,
-            sha256,provider_allowed,review_status,is_primary,created_at""",
-            (identifier, character_id, asset_type, label, safe_name, mime_type,
-             len(data), digest, bytes(data), bool(provider_allowed), is_primary,
-             json.dumps(metadata, ensure_ascii=False)))
-        saved = cur.fetchone()
+        storage_backend = __import__("os").environ.get("ALEX_ASSET_STORAGE_BACKEND", "postgres").strip().lower()
+        if storage_backend != "s3":
+            cur.execute("""SELECT COALESCE(SUM(byte_size),0) AS total FROM alex_visual_assets
+                WHERE owner_id='owner' AND storage_backend='postgres' AND deleted_at IS NULL""")
+            if int(cur.fetchone()["total"]) + len(data) > 128 * 1024 * 1024:
+                raise ValueError("Armazenamento PostgreSQL atingiu o limite seguro de 128 MB. Configure S3 compatível.")
+    stored = asset_storage.put(identifier, data, mime_type, digest)
+    is_primary = asset_type == "primary"
+    try:
+        with _connect() as conn, conn.cursor() as cur:
+            if is_primary:
+                cur.execute("""UPDATE alex_visual_assets SET is_primary=FALSE
+                    WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL""", (character_id,))
+            cur.execute("""INSERT INTO alex_visual_assets
+                (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
+                 sha256,content,storage_backend,object_key,provider_allowed,review_status,is_primary,metadata)
+                VALUES(%s,'owner',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'reference',%s,%s::jsonb)
+                RETURNING id,character_id,asset_type,label,file_name,mime_type,byte_size,
+                sha256,storage_backend,provider_allowed,review_status,is_primary,created_at""",
+                (identifier, character_id, asset_type, label, safe_name, mime_type,
+                 len(data), digest, stored["content"], stored["backend"], stored["object_key"],
+                 bool(provider_allowed), is_primary, json.dumps(metadata, ensure_ascii=False)))
+            saved = cur.fetchone()
+    except Exception:
+        try:
+            asset_storage.delete(stored["backend"], stored["object_key"])
+        except Exception:
+            pass
+        raise
     try:
         import visual_memory
         visual_memory.index_asset(character_id, identifier, bytes(data),
@@ -145,6 +165,7 @@ def create_asset(character_id, data, mime_type, file_name, asset_type="primary",
 
 def create_generation(character_id, data_url, prompt, provider, model, parameters=None):
     import character_core
+    import asset_storage
     if not isinstance(data_url, str) or not data_url.startswith("data:image/") or ";base64," not in data_url:
         raise ValueError("O provedor não retornou uma imagem em formato reconhecido.")
     header, encoded = data_url.split(",", 1)
@@ -161,29 +182,46 @@ def create_generation(character_id, data_url, prompt, provider, model, parameter
     generation_id = str(uuid.uuid4())
     asset_id = str(uuid.uuid4())
     safe_params = parameters if isinstance(parameters, dict) else {}
-    with _connect() as conn, conn.cursor() as cur:
-        if character_id:
-            cur.execute("SELECT COUNT(*) AS count FROM alex_visual_generations WHERE owner_id='owner' AND character_id=%s", (character_id,))
-            if int(cur.fetchone()["count"]) >= MAX_GENERATION_COUNT:
-                raise ValueError("Este personagem atingiu o limite de 100 gerações armazenadas.")
-        cur.execute("""INSERT INTO alex_visual_assets
-            (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
-             sha256,content,provider_allowed,review_status,metadata)
-            VALUES(%s,'owner',%s,'generated','Geração ALEX VISION','generation.%s',%s,%s,%s,%s,
-            FALSE,'pending',%s::jsonb)""",
-            (asset_id, character_id or "unlinked", mime.split("/")[-1], mime,
-             len(raw), hashlib.sha256(raw).hexdigest(), raw,
-             json.dumps({"prompt": str(prompt)[:5000], "provider": str(provider)[:80],
-                         "model": str(model)[:160]}, ensure_ascii=False)))
-        cur.execute("""INSERT INTO alex_visual_generations
-            (id,owner_id,character_id,prompt,provider,model,parameters,asset_id)
-            VALUES(%s,'owner',%s,%s,%s,%s,%s::jsonb,%s)""",
-            (generation_id, character_id, str(prompt)[:5000], str(provider)[:80],
-             str(model)[:160], json.dumps(safe_params, ensure_ascii=False), asset_id))
+    storage_backend = __import__("os").environ.get("ALEX_ASSET_STORAGE_BACKEND", "postgres").strip().lower()
+    if storage_backend != "s3":
+        with _connect() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT COALESCE(SUM(byte_size),0) AS total FROM alex_visual_assets
+                WHERE owner_id='owner' AND storage_backend='postgres' AND deleted_at IS NULL""")
+            if int(cur.fetchone()["total"]) + len(raw) > 128 * 1024 * 1024:
+                raise ValueError("Armazenamento PostgreSQL atingiu o limite seguro de 128 MB. Configure S3 compatível.")
+    digest = hashlib.sha256(raw).hexdigest()
+    stored = asset_storage.put(asset_id, raw, mime, digest)
+    try:
+        with _connect() as conn, conn.cursor() as cur:
+            if character_id:
+                cur.execute("SELECT COUNT(*) AS count FROM alex_visual_generations WHERE owner_id='owner' AND character_id=%s", (character_id,))
+                if int(cur.fetchone()["count"]) >= MAX_GENERATION_COUNT:
+                    raise ValueError("Este personagem atingiu o limite de 100 gerações armazenadas.")
+            cur.execute("""INSERT INTO alex_visual_assets
+                (id,owner_id,character_id,asset_type,label,file_name,mime_type,byte_size,
+                 sha256,content,storage_backend,object_key,provider_allowed,review_status,metadata)
+                VALUES(%s,'owner',%s,'generated','Geração ALEX VISION','generation.%s',%s,%s,%s,%s,%s,%s,
+                FALSE,'pending',%s::jsonb)""",
+                (asset_id, character_id or "unlinked", mime.split("/")[-1], mime,
+                 len(raw), digest, stored["content"], stored["backend"], stored["object_key"],
+                 json.dumps({"prompt": str(prompt)[:5000], "provider": str(provider)[:80],
+                             "model": str(model)[:160]}, ensure_ascii=False)))
+            cur.execute("""INSERT INTO alex_visual_generations
+                (id,owner_id,character_id,prompt,provider,model,parameters,asset_id)
+                VALUES(%s,'owner',%s,%s,%s,%s,%s::jsonb,%s)""",
+                (generation_id, character_id, str(prompt)[:5000], str(provider)[:80],
+                 str(model)[:160], json.dumps(safe_params, ensure_ascii=False), asset_id))
+    except Exception:
+        try:
+            asset_storage.delete(stored["backend"], stored["object_key"])
+        except Exception:
+            pass
+        raise
     try:
         import visual_memory
         visual_memory.index_asset(character_id or "unlinked", asset_id, raw,
-            {"asset_type": "generated", "description": str(prompt)[:1200], "tags": ["geração", str(provider)], "attributes": safe_params.get("scene_components", {}) if isinstance(safe_params.get("scene_components", {}), dict) else {}}, "pending")
+            {"asset_type": "generated", "description": str(prompt)[:1200], "tags": ["geração", str(provider)],
+             "attributes": safe_params.get("scene_components", {}) if isinstance(safe_params.get("scene_components", {}), dict) else {}}, "pending")
     except Exception as exc:
         print("[ALEX VISION] Indexação da geração pendente: " + type(exc).__name__, flush=True)
     return generation_id, asset_id
