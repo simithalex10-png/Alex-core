@@ -450,7 +450,7 @@ class CoreApiTests(unittest.TestCase):
         }).encode("utf-8")
         req = urllib.request.Request(
             self.base + "/api/memory", data=data, method="PUT",
-            headers={"Content-Type": "application/json", "X-Alex-Password": "test-admin-password"},
+            headers={"Content-Type": "application/json", "X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
         )
         with patch("servidor.db_update_memory", return_value=True) as update:
             with urllib.request.urlopen(req, timeout=5) as response:
