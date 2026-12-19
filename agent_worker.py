@@ -10,6 +10,7 @@ import agent_store
 
 LOG = logging.getLogger("alex.agent_worker")
 STOP = threading.Event()
+RUNNING = threading.Event()
 TOOL_AGENT = {
     "search_web": ("researcher", "Pesquisador"),
     "search_memory": ("analyst", "Analista"),
@@ -117,6 +118,7 @@ def run_worker(poll_seconds=None):
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
+    RUNNING.set()
     LOG.info("ALEX CORE worker iniciado; intervalo %.1fs", poll)
     while not STOP.is_set():
         try:
@@ -134,6 +136,7 @@ def run_worker(poll_seconds=None):
         except Exception as exc:
             LOG.exception("Falha ao consultar fila (%s)", type(exc).__name__)
             STOP.wait(min(15.0, poll * 2))
+    RUNNING.clear()
     LOG.info("ALEX CORE worker encerrado de forma controlada.")
 
 
