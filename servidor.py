@@ -1242,7 +1242,8 @@ class Handler(BaseHTTPRequestHandler):
                                 generation_id, _ = creative_assets.create_generation(
                                     character_id, result.get("image"), prompt, result.get("provider"),
                                     result.get("model"), {"variation": index + 1, "requested_count": count,
-                                    "task": result.get("task"), "reference_count": len(references)})
+                                    "task": result.get("task"), "reference_count": len(references),
+                                    "scene_components": data.get("scene_components", {}) if isinstance(data.get("scene_components", {}), dict) else {}})
                                 generation_ids.append(generation_id)
                             except Exception as persist_error:
                                 print("[ALEX VISION] Histórico não salvo: " + type(persist_error).__name__)
