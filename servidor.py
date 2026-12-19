@@ -64,10 +64,11 @@ def remote_chat(provider, messages):
     cfg = PROVIDERS[provider]
     key = provider_key(cfg)
     PROVIDER_DIAGNOSTICS.value = None
-    if not key:
-        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Adicione GEMINI_API_KEY (ou mantenha temporariamente a variável antiga Key.grmini) no painel do Render.")
+    if not key and provider != "gemini":
+        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
     if provider == "gemini":
+        started = time.monotonic()
         try:
             answer, used_model, diagnostics = gemini_provider.chat(messages, model)
             PROVIDER_DIAGNOSTICS.value = diagnostics
@@ -76,7 +77,8 @@ def remote_chat(provider, messages):
             PROVIDER_DIAGNOSTICS.value = {
                 "provider": "gemini", "model": model,
                 "result": "error", "http_status": exc.http_status,
-                "duration_ms": None, "input_tokens": None, "output_tokens": None,
+                "duration_ms": round((time.monotonic() - started) * 1000),
+                "input_tokens": None, "output_tokens": None,
                 "error_category": exc.category, "authenticated": exc.authenticated,
             }
             raise
@@ -867,7 +869,7 @@ class Handler(BaseHTTPRequestHandler):
                 if provider_name not in PROVIDERS:
                     self.send_json(400, {"error": "Selecione um provedor válido."})
                     return
-                if not provider_key(PROVIDERS[provider_name]):
+                if not provider_key(PROVIDERS[provider_name]) and provider_name != "gemini":
                     self.send_json(400, {"error": "Este provedor ainda não tem chave configurada."})
                     return
                 test_messages = [
