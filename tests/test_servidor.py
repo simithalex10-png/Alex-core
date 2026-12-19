@@ -133,6 +133,31 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("MODO CRIADOR PRIVADO", mocked.call_args.args[1][0]["content"])
         self.assertIn("Projeto ALEX CORE", mocked.call_args.args[1][0]["content"])
 
+    def test_adult_private_chat_requires_admin_authentication(self):
+        status, body = self.request("/api/admin/adult/chat", {"message": "Olá"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_adult_private_chat_uses_separate_namespace_and_persists(self):
+        with patch("servidor.remote_chat", return_value=("Resposta privada", "test-model")) as mocked, patch("servidor.save_private_conversation") as save:
+            status, body = self.request(
+                "/api/admin/adult/chat",
+                {"message": "Conversa adulta", "provider": "gemini", "history": []},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["mode"], "admin_adult_chat")
+        self.assertEqual(body["reply"], "Resposta privada")
+        self.assertIn("AMBIENTE ADULTO PRIVADO", mocked.call_args.args[1][0]["content"])
+        save.assert_called_once()
+        self.assertEqual(save.call_args.args[0], "admin_adult_chat")
+
+    def test_private_conversation_route_requires_auth_and_valid_namespace(self):
+        status, _ = self.request("/api/admin/private/conversation?environment=admin_adult_chat")
+        self.assertEqual(status, 401)
+        status, body = self.request("/api/admin/private/conversation?environment=public_chat", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 400)
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
