@@ -141,7 +141,7 @@ def process_task_once(task_id):
                 from agent_collaboration import agent_for_tool,AGENTS
                 agent_id=str(step.get("agent_id") or agent_for_tool(spec.get("tool","")))
                 agent_store.record_agent_review(task_id,int(task.get("autonomy_cycle") or 0),
-                    str(step.get("step_key") or ""),agent_id,"step","approved_with_notes",
+                    str(step.get("step_key") or ""),agent_id,"step","reviewed",
                     {"review":review,"model":model})
                 agent_store.record_activity(task_id,AGENTS.get(agent_id,AGENTS["frieren"])["name"],
                     "step_reviewed","Modelo "+model+": "+review)
