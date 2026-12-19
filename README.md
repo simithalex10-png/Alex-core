@@ -157,3 +157,11 @@ Defina como variáveis privadas:
 - `Pillow`: decodificação e hash perceptual de imagens.
 - `google-auth`: autenticação OAuth2 de service account para Vertex AI.
 - As referências binárias continuam armazenadas no PostgreSQL, não no disco efêmero do Render. Planejar migração para object storage externo se o volume crescer.
+
+
+### Armazenamento de objetos (opcional, recomendado para bibliotecas maiores)
+- O backend padrão é PostgreSQL persistente; o disco efêmero do Render não é usado.
+- O fallback PostgreSQL tem limite de segurança de **128 MB** para bytes de assets.
+- Para S3 compatível, configure `ALEX_ASSET_STORAGE_BACKEND=s3`, `ALEX_S3_BUCKET`, `ALEX_S3_ACCESS_KEY_ID`, `ALEX_S3_SECRET_ACCESS_KEY`, `ALEX_S3_REGION` e, para R2/MinIO, `ALEX_S3_ENDPOINT_URL`.
+- Objetos são gravados sem ACL pública e só são recuperados pelo backend autenticado. A aplicação não cria URLs públicas nem presigned URLs.
+- Não há migração automática de blobs antigos do PostgreSQL para S3; configure e planeje a migração antes de trocar o backend.
