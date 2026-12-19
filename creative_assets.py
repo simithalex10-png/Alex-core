@@ -240,52 +240,63 @@ def list_assets(character_id, include_generated=True):
 
 
 def get_asset(asset_id):
+    import asset_storage
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,character_id,asset_type,file_name,mime_type,byte_size,
-            sha256,content,provider_allowed,review_status,metadata
+            sha256,content,storage_backend,object_key,provider_allowed,review_status,metadata
             FROM alex_visual_assets WHERE owner_id='owner' AND id=%s AND deleted_at IS NULL""",
             (str(asset_id)[:100],))
         row = cur.fetchone()
-        if row and hashlib.sha256(bytes(row["content"])).hexdigest() != row["sha256"]:
+    if row:
+        raw = asset_storage.get(row.get("storage_backend", "postgres"), row.get("object_key"), row.get("content"))
+        if hashlib.sha256(raw).hexdigest() != row["sha256"]:
             raise RuntimeError("A integridade da referência armazenada não confere.")
-        return row
+        row["content"] = raw
+    return row
 
 
 def provider_references(character_id, limit=5, query=""):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
-        cur.execute("""SELECT id,asset_type,mime_type,content,label FROM alex_visual_assets
+        cur.execute("""SELECT id,asset_type,mime_type,label FROM alex_visual_assets
             WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
             AND asset_type <> 'generated' AND provider_allowed=TRUE AND review_status='approved'
             ORDER BY is_primary DESC, CASE asset_type WHEN 'primary' THEN 0 WHEN 'face' THEN 1
             WHEN 'full_body' THEN 2 ELSE 3 END, created_at DESC LIMIT 20""",
             (str(character_id)[:100],))
         rows = cur.fetchall()
-        if query:
-            try:
-                import visual_memory
-                ranked = visual_memory.search_text(character_id, query, limit=50)
-                rank = {item["asset_id"]: index for index, item in enumerate(ranked)}
-                rows.sort(key=lambda item: (rank.get(item["id"], 999), not bool(item.get("label") == "principal")))
-            except Exception as exc:
-                print("[ALEX VISION] Recuperação lexical de referências indisponível: " + type(exc).__name__, flush=True)
-        selected = []
-        total = 0
-        for row in rows:
-            size = len(row["content"])
-            if total + size > 16 * 1024 * 1024:
-                continue
-            selected.append(row)
-            total += size
-            if len(selected) >= max(1, min(5, int(limit))):
-                break
-        return selected
+    if query:
+        try:
+            import visual_memory
+            ranked = visual_memory.search_text(character_id, query, limit=50)
+            rank = {item["asset_id"]: index for index, item in enumerate(ranked)}
+            rows.sort(key=lambda item: rank.get(item["id"], 999))
+        except Exception as exc:
+            print("[ALEX VISION] Recuperação lexical de referências indisponível: " + type(exc).__name__, flush=True)
+    selected = []
+    total = 0
+    for item in rows:
+        asset = get_asset(item["id"])
+        size = len(asset["content"])
+        if total + size > 16 * 1024 * 1024:
+            continue
+        selected.append({"id": item["id"], "asset_type": item["asset_type"],
+                         "mime_type": asset["mime_type"], "content": asset["content"],
+                         "label": item["label"]})
+        total += size
+        if len(selected) >= max(1, min(5, int(limit))):
+            break
+    return selected
 
 
 def delete_asset(asset_id):
+    import asset_storage
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT storage_backend,object_key FROM alex_visual_assets
+            WHERE owner_id='owner' AND id=%s""", (str(asset_id)[:100],))
+        storage = cur.fetchone()
         cur.execute("""DELETE FROM alex_visual_assets
             WHERE owner_id='owner' AND id=%s RETURNING id""",
             (str(asset_id)[:100],))
@@ -296,6 +307,11 @@ def delete_asset(asset_id):
             visual_memory.remove_asset(asset_id)
         except Exception as exc:
             print("[ALEX VISION] Limpeza da memória visual pendente: " + type(exc).__name__, flush=True)
+        if storage:
+            try:
+                asset_storage.delete(storage.get("storage_backend", "postgres"), storage.get("object_key"))
+            except Exception as exc:
+                print("[ALEX VISION] Objeto privado órfão no storage: " + type(exc).__name__, flush=True)
     return deleted
 
 
