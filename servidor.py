@@ -308,10 +308,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + " Verifique as chaves, cotas e modelos configurados.") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
-        except urllib.error.URLError:
-            self.send_json(503, {"error": "Não foi possível alcançar o provedor de IA. Verifique a conexão e a configuração."})
+        except urllib.error.URLError as exc:
+            print("[ALEX CORE] Falha de rede: " + type(exc).__name__ + ": " + str(exc)[:240])
+            self.send_json(503, {"error": "Não foi possível alcançar o provedor de IA. Verifique a conexão e tente novamente."})
         except Exception as exc:
-            self.send_json(502, {"error": str(exc)[:500]})
+            # Detalhes completos ficam somente nos logs do servidor; nunca devolva
+            # respostas brutas dos provedores ao endpoint público.
+            print("[ALEX CORE] Falha no processamento: " + type(exc).__name__ + ": " + str(exc)[:300])
+            self.send_json(502, {"error": "O núcleo não conseguiu obter uma resposta. Verifique o provedor, a chave, o modelo e a cota configurados."})
 
 if __name__ == "__main__":
     host = os.environ.get("HOST", "0.0.0.0")
