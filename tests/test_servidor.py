@@ -188,8 +188,8 @@ class CoreApiTests(unittest.TestCase):
     def test_image_generation_uses_selected_visual_character_profile(self):
         profile = {"name": "Frieren", "age": 25, "eye_color": "green"}
         with patch("servidor.character_core.get_character", return_value={"profile": profile}) as get_character, patch(
-            "image_engine.generate_image", return_value={"image": "data:image/png;base64,AA==", "provider": "test", "model": "test-model"}
-        ) as generate:
+            "servidor.creative_assets.provider_references", return_value=[]
+        ), patch("image_engine.generate_image", return_value={"image": "data:image/png;base64,AA==", "provider": "test", "model": "test-model"}) as generate:
             status, body = self.request(
                 "/api/images/generate",
                 {"prompt": "Interior noturno", "character_id": "frieren-visual"},
@@ -197,7 +197,55 @@ class CoreApiTests(unittest.TestCase):
             )
         self.assertEqual(status, 200)
         get_character.assert_called_once_with("frieren-visual")
-        generate.assert_called_once_with("Interior noturno", character_profile=profile)
+        generate.assert_called_once_with("Interior noturno", character_profile=profile, references=[], provider="auto")
+
+ 
+    def test_visual_asset_upload_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/assets", {"character_id": "frieren", "data_base64": "AA=="})
+        self.assertEqual(status, 401)
+
+    def test_visual_asset_upload_validates_and_stores_on_server(self):
+        import base64
+        raw = b"\\x89PNG\\r\\n\\x1a\\n" + b"test"
+        saved = {"id": "asset-1", "character_id": "frieren", "asset_type": "face"}
+        with patch("servidor.creative_assets.create_asset", return_value=saved) as create:
+            status, body = self.request("/api/creative/assets", {
+                "character_id": "frieren", "file_name": "face.png", "mime_type": "image/png",
+                "asset_type": "face", "provider_allowed": True,
+                "data_base64": base64.b64encode(raw).decode("ascii")
+            }, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["asset"]["id"], "asset-1")
+        self.assertEqual(create.call_args.args[0], "frieren")
+        self.assertEqual(create.call_args.args[1], raw)
+        self.assertTrue(create.call_args.args[6])
+
+    def test_visual_asset_download_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/assets?id=private-asset")
+        self.assertEqual(status, 401)
+
+    def test_generation_review_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/generations/review", {"id": "g-1", "decision": "approved"})
+        self.assertEqual(status, 401)
+
+    def test_generation_review_records_approval(self):
+        with patch("servidor.creative_assets.review_generation", return_value=True) as review:
+            status, body = self.request("/api/creative/generations/review",
+                {"id": "g-1", "decision": "approved"}, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        review.assert_called_once_with("g-1", "approved")
+
+    def test_cinematic_project_endpoint_saves_keyframe_project(self):
+        saved = {"id": "film-1", "version": 1}
+        project = {"name": "Cena teste", "scenes": [{"keyframes": []}]}
+        with patch("servidor.creative_assets.save_video_project", return_value=saved) as save:
+            status, body = self.request("/api/creative/video-projects", {"project": project},
+                {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertFalse(body["video_provider_available"])
+        self.assertEqual(body["fallback"], "keyframes_only")
+        save.assert_called_once_with(project, None)
 
     def test_expensive_private_endpoints_are_rate_limited(self):
         with patch.object(servidor.Handler, "allow_chat_request", return_value=False):
