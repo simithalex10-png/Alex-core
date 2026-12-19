@@ -107,7 +107,7 @@ O módulo `creative_assets.py` implementa armazenamento privado de imagens no Po
 - Upload autenticado de PNG, JPEG e WebP, com verificação de assinatura binária e MIME, limite de 8 MB por arquivo e máximo de 20 referências ativas por personagem.
 - Tipos: imagem principal, rosto, corpo inteiro, figurino e estilo artístico.
 - Referências só são encaminhadas aos provedores quando o proprietário marca explicitamente a autorização de processamento externo.
-- Download protegido por sessão administrativa; exclusão lógica e metadados de integridade SHA-256.
+- Download protegido por sessão administrativa; exclusão física do registro e dos bytes associados, além de metadados de integridade SHA-256.
 - Histórico de geração com provedor, modelo, prompt, parâmetros e estado pendente/aprovado/rejeitado.
 
 A rota `POST /api/images/generate` aceita até quatro variações por solicitação. O adaptador Gemini encaminha imagens de referência como partes multimodais; OpenAI usa a API de edição quando referências estão disponíveis e geração quando não estão. A seleção de provedores declara explicitamente suporte a texto-para-imagem, imagem-para-imagem e edição. Inpainting, outpainting e vídeo permanecem desabilitados porque não estão implementados por esses adaptadores.
