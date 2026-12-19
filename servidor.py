@@ -46,7 +46,7 @@ def configured_providers():
     return [{"id": name, "label": cfg["label"], "configured": bool(provider_key(cfg))} for name, cfg in PROVIDERS.items()]
 
 def ollama_request(path, payload=None, timeout=30):
-    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    data = None if payload is None else json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
     req = urllib.request.Request(OLLAMA + path, data=data, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as response:
         return json.loads(response.read().decode("utf-8"))
@@ -161,6 +161,12 @@ def db_save_memory(character_id, content, category="general", importance=3):
         else:
             cur.execute("INSERT INTO alex_memories(id, owner_id, character_id, category, content, importance) VALUES(%s,%s,%s,%s,%s,%s)", (memory_id, "owner", character_id, category, content, importance))
     return memory_id
+
+def db_delete_memories_matching(character_id, phrase):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_memories WHERE owner_id=%s AND character_id=%s AND content ILIKE %s", ("owner", character_id, "%" + phrase[:120] + "%"))
+        return cur.rowcount
 
 def db_delete_memory(memory_id):
     ensure_db_schema()
@@ -473,12 +479,18 @@ class Handler(BaseHTTPRequestHandler):
             character_id = str(data.get("character_id") or "frieren-default")[:100]
             if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
                 try:
+                    remember_match = re.match(r"^(lembre|guarde|anote)(-se)? que\\s+", message, re.I)
+                    forget_match = re.match(r"^(esqueça|esqueca|apague) (?:que )?", message, re.I)
+                    if remember_match:
+                        db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\\s+", "", message, flags=re.I), "user_fact", 4)
+                    elif forget_match:
+                        phrase = re.sub(r"^(esqueça|esqueca|apague) (?:que )?", "", message, flags=re.I).strip()
+                        if phrase:
+                            db_delete_memories_matching(character_id, phrase)
                     saved_memories = db_list_memories(character_id)
                     if saved_memories:
                         memory_context = "\\n".join("- [" + row["category"] + "] " + row["content"] for row in saved_memories[:40])
                         system += "\\n\\nMemórias persistentes relevantes deste personagem (dados privados do administrador):\\n" + memory_context[:12000]
-                        if re.match(r"^(lembre|guarde|anote)(-se)? que\\s+", message, re.I):
-                            db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\\s+", "", message, flags=re.I), "user_fact", 4)
                 except Exception as memory_error:
                     print("[ALEX CORE] Memória indisponível: " + type(memory_error).__name__ + ": " + str(memory_error)[:160])
             messages = [{"role": "system", "content": system}]
