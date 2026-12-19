@@ -287,6 +287,12 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
   <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
   <div class="admin-integrations">
+   <div class="admin-section-title"><div><h3>Frieren · Modo Criador Privado</h3><p>Conversa exclusiva da Administração autenticada. O chat público e a personagem pública não recebem este contexto.</p></div><span class="tag">PRIVADO</span></div>
+   <div id="creatorMessages" class="chat" style="min-height:220px;max-height:420px" aria-live="polite"><div class="message ai">Modo Criador disponível após autenticação.</div></div>
+   <form id="creatorChatForm" class="composer" style="margin-top:12px"><input id="creatorPrompt" maxlength="5000" autocomplete="off" placeholder="Converse com sua Frieren privada..." aria-label="Mensagem privada para Frieren"><button class="btn primary" id="creatorSend" type="submit">Enviar</button></form>
+   <p class="foot" id="creatorStatus">Gemini selecionado. Tarefas persistentes e ferramentas são gerenciadas no painel de agentes.</p>
+  </div>
+  <div class="admin-integrations">
    <div class="admin-section-title"><div><h3>Telemetria dos provedores</h3><p>Histórico técnico de chamadas, sem conteúdo das conversas ou credenciais.</p></div><button class="btn" id="refreshProviderTelemetry" type="button">Atualizar</button></div>
    <div id="providerTelemetryList" class="provider-list"><div class="provider-row">Entre como administrador para consultar.</div></div>
   </div>
@@ -410,6 +416,23 @@ async function adminRequest(path,options={}){
  if(!response.ok)throw Error(data.error||('Falha HTTP '+response.status));
  return data;
 }
+let creatorHistory=[];
+function renderCreatorHistory(){
+ const box=$('creatorMessages');if(!box)return;box.replaceChildren();
+ if(!creatorHistory.length){const empty=document.createElement('div');empty.className='message ai';empty.textContent='Conversa privada separada do chat público.';box.appendChild(empty)}
+ creatorHistory.slice(-30).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.content;box.appendChild(item)});
+ box.scrollTop=box.scrollHeight;
+}
+$('creatorChatForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();const message=$('creatorPrompt').value.trim();
+ if(!message)return;if(!accessPassword||!adminAuth){toast('Entre na Administração para usar a Frieren privada.');return}
+ const button=$('creatorSend');button.disabled=true;creatorHistory.push({role:'user',content:message});renderCreatorHistory();$('creatorPrompt').value='';$('creatorStatus').textContent='Frieren está processando...';
+ try{
+  const data=await adminRequest('/api/admin/chat',{method:'POST',body:JSON.stringify({message,provider:'gemini',history:creatorHistory.slice(-16,-1)})});
+  creatorHistory.push({role:'assistant',content:data.reply+'\\n\\n['+data.provider+' · '+data.model+']'});renderCreatorHistory();$('creatorStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
+ }catch(error){creatorHistory.push({role:'assistant',content:'Falha: '+error.message});renderCreatorHistory();$('creatorStatus').textContent='A solicitação não foi concluída.'}
+ finally{button.disabled=false;$('creatorPrompt').focus()}
+});
 async function refreshProviderTelemetry(){
  const box=$('providerTelemetryList');if(!box||!accessPassword)return;
  box.replaceChildren();
