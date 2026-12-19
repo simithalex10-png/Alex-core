@@ -547,6 +547,7 @@ $('agentPlanForm').addEventListener('submit',async event=>{
  finally{button.disabled=false;button.textContent='Criar tarefa persistente'}
 });
 
+setInterval(()=>{if(accessPassword&&document.visibilityState==='visible')refreshAgentTasks()},15000);
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script></body></html>
