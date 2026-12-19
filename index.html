@@ -257,7 +257,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
    <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
-   <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
+   <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionSurprise" type="button">✦ Criar ideia com IA</button><button class="btn" id="visionCharacter" type="button">♙ Usar personagem ativo</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
    <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
   </div>
   <div class="panel"><div class="panel-head"><h2>Resultado</h2><span class="tag" id="visionProvider">AGUARDANDO</span></div>
@@ -360,7 +360,26 @@ async function generateVisionImage(){
  }catch(error){$('visionStatus').textContent='Falha na geração: '+error.message;$('visionProvider').textContent='FALHA';toast('Não foi possível gerar a imagem.')}
  finally{button.disabled=false;button.textContent='✧ Gerar imagem'}
 }
-$('visionGenerate').addEventListener('click',generateVisionImage);
+$('visionGenerate').addEventListener('click',generateVisionImage);async function createVisionSurprise(){
+ if(!accessPassword||!adminAuth){toast('Entre na área administrativa para autorizar a criação.');showPage('adminLogin');return}
+ const button=$('visionSurprise');button.disabled=true;button.textContent='Criando conceito…';
+ try{
+  const character=activeCharacter();
+  const personaText=[persona,character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:''].filter(Boolean).join('\\n\\n');
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Password':accessPassword},body:JSON.stringify({provider:$('provider').value,message:'Crie uma ideia visual original e surpreendente que combine com minha personalidade e com o universo criativo desta conversa. Responda somente com um prompt visual detalhado para geração de imagem, sem introdução, sem explicações e sem texto dentro da imagem.',persona:personaText,knowledge:memory?[memory]:[],history:history.slice(-8)})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'Não foi possível criar o conceito.');
+  $('visionPrompt').value=String(data.reply||'').trim().slice(0,5000);if(!$('visionPrompt').value)throw Error('A IA não retornou um conceito visual.');
+  await generateVisionImage();
+ }catch(error){$('visionStatus').textContent='Falha ao criar ideia: '+error.message;toast('Não foi possível criar a ideia.')}
+ finally{button.disabled=false;button.textContent='✦ Criar ideia com IA'}
+}
+$('visionSurprise').addEventListener('click',createVisionSurprise);
+$('visionCharacter').addEventListener('click',()=>{
+ const character=activeCharacter();if(!character){toast('Selecione um personagem primeiro.');return}
+ $('visionPrompt').value='Crie uma ilustração original de personagem baseada nesta ficha, preservando identidade visual consistente: Nome: '+character.name+'. Descrição: '+character.description+'. Personalidade: '+character.personality+'. Desenvolva um design visual marcante, expressão coerente com a personalidade, figurino e cenário que reforcem sua identidade.';
+ $('visionPrompt').focus();toast('Conceito de '+character.name+' preparado.');
+});
+
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
