@@ -118,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
-        if path.startswith("/api/"):
+        if path == "/api/status":
             if not self.require_access():
                 return
             if path == "/api/status":
@@ -186,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
         if request_path not in ("/api/chat", "/api/provider-test"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if not self.require_access():
+        if request_path == "/api/provider-test" and not self.require_access():
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
