@@ -64,6 +64,14 @@ def ensure_schema():
         )""")
         cur.execute("""CREATE INDEX IF NOT EXISTS alex_cinematic_projects_updated
             ON alex_cinematic_projects(owner_id, updated_at DESC)""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS alex_cinematic_project_versions (
+            id BIGSERIAL PRIMARY KEY, owner_id TEXT NOT NULL, project_id TEXT NOT NULL,
+            version INTEGER NOT NULL, project JSONB NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE(owner_id,project_id,version)
+        )""")
+        cur.execute("""CREATE INDEX IF NOT EXISTS alex_cinematic_project_versions_lookup
+            ON alex_cinematic_project_versions(owner_id,project_id,version DESC)""")
 
 
 def _image_type(data):
@@ -344,7 +352,20 @@ def save_video_project(project, project_id=None):
         row = cur.fetchone()
         if not row:
             raise ValueError("Não foi possível atualizar o projeto.")
+        cur.execute("""INSERT INTO alex_cinematic_project_versions(owner_id,project_id,version,project)
+            VALUES('owner',%s,%s,%s::jsonb)
+            ON CONFLICT(owner_id,project_id,version) DO NOTHING""",
+            (identifier, row["version"], json.dumps(project, ensure_ascii=False)))
         return row
+
+
+def list_video_project_versions(project_id):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT project_id,version,project,created_at
+            FROM alex_cinematic_project_versions WHERE owner_id='owner' AND project_id=%s
+            ORDER BY version DESC LIMIT 100""", (str(project_id)[:100],))
+        return cur.fetchall()
 
 
 def list_video_projects(character_id=None):
