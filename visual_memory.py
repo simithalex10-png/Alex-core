@@ -188,3 +188,16 @@ def retrieve_references(character_id, query="", image_bytes=None, limit=5):
             by_id[row["asset_id"]] = {**current, **row, "retrieval_score": visual_score, "retrieval_method": row["search_method"]}
     ranked = sorted(by_id.values(), key=lambda x: (x["review_status"] == "approved", x["retrieval_score"]), reverse=True)
     return [x for x in ranked if x.get("asset_id")][:max(1, min(20, int(limit)))]
+
+
+def list_entries(character_id, limit=100, include_rejected=True):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,asset_id,memory_type,description,tags,attributes,
+            perceptual_hash,content_sha256,review_status,created_at,updated_at
+            FROM alex_visual_memory WHERE owner_id=%s AND character_id=%s
+            AND (%s OR review_status <> 'rejected')
+            ORDER BY CASE review_status WHEN 'approved' THEN 0 WHEN 'reference' THEN 1
+                WHEN 'pending' THEN 2 ELSE 3 END, updated_at DESC LIMIT %s""",
+            (OWNER, str(character_id)[:100], bool(include_rejected), max(1, min(200, int(limit)))))
+        return cur.fetchall()
