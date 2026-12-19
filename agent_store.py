@@ -241,3 +241,30 @@ def fail_task(task_id, message, actor="system"):
         cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
             WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""", (str(message)[:1000],task_id,OWNER))
         return True
+
+
+def list_agents():
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,name,role,personality,status,config,created_at,updated_at
+            FROM alex_agents WHERE owner_id=%s ORDER BY created_at""", (OWNER,))
+        return cur.fetchall()
+
+
+def record_result(task_id, content, actor="admin"):
+    ensure_schema()
+    content = str(content or "").strip()[:5000]
+    if not content:
+        raise ValueError("Informe o resultado.")
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
+        task = cur.fetchone()
+        if not task:
+            return None
+        cur.execute("""INSERT INTO alex_agent_results(id,task_id,owner_id,result_type,content)
+            VALUES(%s,%s,%s,'manual_result',%s)""", (str(uuid.uuid4()),task_id,OWNER,content))
+        cur.execute("""UPDATE alex_agent_tasks SET result=%s,updated_at=NOW()
+            WHERE owner_id=%s AND id=%s""", (content,OWNER,task_id))
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            VALUES(%s,%s,%s,'result_recorded',%s)""", (task_id,OWNER,actor,content[:500]))
+        return _task(cur,task_id)
