@@ -173,6 +173,37 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         save_memory.assert_called_once_with("frieren-default", "estou viajando", "temporary_fact", 3, "temporary", 30)
 
+    def test_extracts_explicit_project_fact(self):
+        candidate = servidor.extract_memory_candidate("Estou desenvolvendo o projeto ALEX CORE com Python")
+        self.assertIsNotNone(candidate)
+        self.assertEqual(candidate["category"], "project")
+        self.assertGreaterEqual(candidate["confidence"], 0.8)
+
+    def test_does_not_extract_sensitive_information(self):
+        candidate = servidor.extract_memory_candidate("Minha senha é segredo123 e não quero esquecer")
+        self.assertIsNone(candidate)
+
+    def test_memory_relevance_prioritizes_matching_context(self):
+        matching = {"content": "Estou desenvolvendo o projeto ALEX CORE", "importance": 4, "is_permanent": True, "confidence": 0.9}
+        unrelated = {"content": "Prefiro chá de camomila", "importance": 5, "is_permanent": True, "confidence": 0.95}
+        self.assertGreater(servidor.memory_relevance("Como está o projeto ALEX CORE?", matching),
+                           servidor.memory_relevance("Como está o projeto ALEX CORE?", unrelated))
+
+    def test_chat_automatically_saves_explicit_safe_project_fact(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
+            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
+                with patch("servidor.remote_chat", return_value=("Vou acompanhar o projeto.", "gemini-test-model")):
+                    status, _ = self.request(
+                        "/api/chat",
+                        {"message": "Estou desenvolvendo o projeto ALEX CORE com Python", "provider": "gemini", "character_id": "frieren-default"},
+                        {"X-Alex-Password": "test-admin-password"},
+                    )
+        self.assertEqual(status, 200)
+        save_memory.assert_called_once_with(
+            "frieren-default", "Estou desenvolvendo o projeto ALEX CORE com Python",
+            "project", 4, "permanent", 30, 0.88, "conversation"
+        )
+
     def test_memory_update_requires_admin_authentication(self):
         data = json.dumps({"id": "memory-1", "content": "Atualizada"}).encode("utf-8")
         req = urllib.request.Request(self.base + "/api/memory", data=data, headers={"Content-Type": "application/json"}, method="PUT")
