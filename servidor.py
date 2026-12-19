@@ -51,7 +51,7 @@ def remote_chat(provider, messages):
         raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Adicione GEMINI_API_KEY (ou mantenha temporariamente a variável antiga Key.grmini) no painel do Render.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
     if provider == "anthropic":
-        system = "\\n\\n".join(m["content"] for m in messages if m.get("role") == "system")
+        system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
         conversation = [m for m in messages if m.get("role") in ("user", "assistant")]
         payload = json.dumps({"model": model, "max_tokens": 2048, "system": system, "messages": conversation}, ensure_ascii=False).encode("utf-8")
         req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"})
@@ -222,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
             if selected == "auto":
                 available = [name for name, cfg in PROVIDERS.items() if provider_key(cfg)]
                 # Roteamento inicial por intenção, com fallback apenas para provedores configurados.
-                coding = bool(re.search(r"\\b(código|codigo|program|debug|bug|refator|arquitet|api|javascript|python|html|css|github)\\b", message, re.I))
+                coding = bool(re.search(r"\b(código|codigo|program|debug|bug|refator|arquitet|api|javascript|python|html|css|github)\b", message, re.I))
                 if coding and "anthropic" in available:
                     selected = "anthropic"
                 elif "gemini" in available:
