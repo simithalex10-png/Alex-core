@@ -94,11 +94,18 @@ def quality_evaluator(scenes, identity_lock):
             "approval_required": any(not all(v for k, v in row.items() if k != "scene_order") for row in checks) or True}
 
 
-def build_pipeline(request, character_profile, character_id, video_capabilities):
+def build_pipeline(request, character_profile, character_id, video_capabilities, model_plan=None):
     director = creative_director(request)
     designer = character_designer(character_profile)
-    script = script_writer(director["creative_brief"])
-    planner = scene_planner(script)
+    script_source = (model_plan.get("script") if isinstance(model_plan, dict) else None) or director["creative_brief"]
+    script = script_writer(script_source)
+    if isinstance(model_plan, dict) and isinstance(model_plan.get("scenes"), list):
+        validated = cinematic_core.normalize_project({
+            "name": "Plano criativo", "character_id": character_id,
+            "script": script["script"], "scenes": model_plan["scenes"]})
+        planner = {"agent": "scene_planner", "scenes": validated["scenes"], "planning_mode": "gemini_structured"}
+    else:
+        planner = scene_planner(script)
     scenes = planner["scenes"]
     consistency = visual_consistency(character_id, request)
     images = image_generation(scenes, designer["identity_lock"])
@@ -107,4 +114,5 @@ def build_pipeline(request, character_profile, character_id, video_capabilities)
     project = cinematic_core.build_continuity({"name": "Projeto criativo", "character_id": character_id, "script": script["script"], "scenes": scenes}, character_profile)
     return {"trace_id": director["trace_id"], "agents": [director, designer, script, planner, consistency, images, video, quality],
             "project": project, "approval_required": True,
+            "planning_mode": planner.get("planning_mode", "deterministic_local"),
             "execution_status": "plan_ready_not_executed"}
