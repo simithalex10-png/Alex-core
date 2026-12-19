@@ -266,6 +266,15 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div id="memoryDuplicateNotice" class="memory-empty" hidden></div>
    <div id="adminMemoryList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as memórias.</div></div>
   </div>
+  <div class="admin-integrations">
+   <div class="admin-section-title"><div><h3>Laboratório de evolução · Planejador de agentes</h3><p>Transforme um objetivo em etapas revisáveis. Nesta versão, o agente planeja, mas não executa ferramentas nem altera produção.</p></div><span class="tag">MODO SEGURO</span></div>
+   <form id="agentPlanForm" class="settings">
+    <div class="field-wrap wide"><label for="agentTaskTitle">Objetivo</label><input id="agentTaskTitle" maxlength="120" required placeholder="Ex.: Melhorar a memória contextual"></div>
+    <div class="field-wrap wide"><label for="agentTaskDescription">Descrição</label><textarea id="agentTaskDescription" maxlength="1000" required placeholder="Explique o resultado esperado e o contexto..."></textarea></div>
+    <div class="settings-actions wide"><button class="btn primary" type="submit" id="agentPlanButton">Gerar plano de execução</button><span class="foot" id="agentPlanFeedback" role="status"></span></div>
+   </form>
+   <div id="agentPlanResult" class="admin-memory-list" aria-live="polite"></div>
+  </div>
   <div class="admin-grid">
    <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A próxima etapa ligará estes controles ao núcleo do servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Biblioteca funcional com personalidades independentes. Com PostgreSQL conectado, os personagens são sincronizados entre sessões.</p></div>
@@ -469,6 +478,20 @@ if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
 $('voiceToggle').addEventListener('click',()=>{voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar leitura em voz alta':'Ativar leitura em voz alta';if(voiceOn){loadVoices();speak('Olá. Estou aqui com você.');}else if('speechSynthesis'in window)speechSynthesis.cancel()});$('voiceModeButton').addEventListener('click',toggleVoiceMode);
 $('voiceTest').addEventListener('click',()=>{loadVoices();speak('Olá. Que bom conversar com você. Vamos continuar de onde paramos.')});
 function setExpression(name,label){const svg=$('avatarMount').querySelector('svg');if(!svg)return;svg.classList.remove('expression-happy','expression-curious','expression-sleepy');if(name!=='calm')svg.classList.add('expression-'+name);$('mood').textContent='● '+label;}document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.expression;setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');$('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Conte-me mais. Estou ouvindo.':'Até uma maga precisa descansar um pouco.';}));$('wave').addEventListener('click',()=>{const lines=['Oi! Estou aqui.','Que bom ver você de novo.','Vamos explorar alguma ideia?'];$('speech').textContent=lines[Math.floor(Math.random()*lines.length)];setExpression('calm','Acenando');const avatarSvg=$('avatarMount').querySelector('svg');if(avatarSvg){avatarSvg.classList.remove('waving');void avatarSvg.getBoundingClientRect().width;avatarSvg.classList.add('waving');}$('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-7px)'},{transform:'translateY(0)'}],{duration:700});});$('avatarMount').addEventListener('click',()=>{const svg=$('avatarMount').querySelector('svg');if(!svg)return;const next=svg.classList.contains('expression-happy')?'curious':'happy';setExpression(next,next==='happy'?'Feliz':'Curiosa');$('speech').textContent=next==='happy'?'Você tocou no meu cabelo?':'Está tentando chamar minha atenção?';});
+$('agentPlanForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(!accessPassword){$('agentPlanFeedback').textContent='Entre como administrador para continuar.';return}
+ const button=$('agentPlanButton');button.disabled=true;button.textContent='Planejando…';$('agentPlanFeedback').textContent='Analisando objetivo e limites de segurança…';
+ try{
+  const data=await adminRequest('/api/agents/plan',{method:'POST',body:JSON.stringify({title:$('agentTaskTitle').value,description:$('agentTaskDescription').value})});
+  const plan=data.plan,box=$('agentPlanResult');box.replaceChildren();
+  const heading=document.createElement('div');heading.className='provider-row';heading.textContent=plan.title+' · Risco: '+plan.risk.toUpperCase()+' · Estado: '+plan.status.toUpperCase();box.appendChild(heading);
+  plan.steps.forEach((step,index)=>{const row=document.createElement('div');row.className='provider-row';const strong=document.createElement('strong');strong.textContent=(index+1)+'. '+step.title;const detail=document.createElement('p');detail.className='foot';detail.textContent=step.detail;row.append(strong,detail);box.appendChild(row)});
+  const safety=document.createElement('p');safety.className='foot';safety.textContent='Aprovação obrigatória. Execução automática desativada. '+plan.safety.join(' ');box.appendChild(safety);
+  $('agentPlanFeedback').textContent='Plano criado para revisão. Nenhuma ação externa foi executada.';
+ }catch(error){$('agentPlanFeedback').textContent=error.message||'Não foi possível criar o plano.'}
+ finally{button.disabled=false;button.textContent='Gerar plano de execução'}
+});
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script></body></html>
