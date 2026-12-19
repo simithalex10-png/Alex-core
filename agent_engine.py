@@ -8,6 +8,8 @@ def build_intelligent_plan(title, description):
     description = str(description or "").strip()
     if not title or len(title) > 120 or not description or len(description) > 1000:
         raise ValueError("Título (1-120) e descrição (1-1000) são obrigatórios.")
+    from agent_core import build_plan
+    risk = build_plan(title, description)["risk"]
     # Importação tardia evita ciclo: servidor registra as rotas antes de chamar o motor.
     from servidor import remote_chat
     prompt = """Crie um plano JSON para o agente Frieren.
@@ -48,5 +50,5 @@ Crie de 1 a 5 etapas. Cada argumento deve vir do objetivo informado, sem inventa
             raise RuntimeError("Uma etapa excede o limite de parâmetros.")
         clean.append({"id":"llm-"+str(index),"title":str(step.get("title") or "Etapa "+str(index))[:160],
                       "detail":detail,"status":"pending"})
-    return {"title":title,"description":description,"risk":"standard","status":"proposed",
+    return {"title":title,"description":description,"risk":risk,"status":"proposed",
             "requires_approval":True,"execution_enabled":False,"model":model,"steps":clean}
