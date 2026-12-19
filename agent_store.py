@@ -51,7 +51,7 @@ def ensure_schema():
                 id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
                 step_key TEXT NOT NULL, title TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'pending', result TEXT NULL,
-                position INTEGER NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                position INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(owner_id,task_id,step_key))""",
             """CREATE TABLE IF NOT EXISTS alex_agent_runs (
                 id TEXT PRIMARY KEY, task_id TEXT NOT NULL, owner_id TEXT NOT NULL,
@@ -76,6 +76,18 @@ def ensure_schema():
         with _connect() as conn, conn.cursor() as cur:
             for sql in statements:
                 cur.execute(sql)
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS last_error TEXT NULL")
+            # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
+            # são somente leitura ou geração de texto, então podem ser repetidas.
+            cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
+                WHERE status='running' AND owner_id=%s""", (OWNER,))
+            cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
+                WHERE status='running' AND owner_id=%s AND EXISTS
+                (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
+                 AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""", (OWNER,))
+            cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
+                WHERE status='running' AND owner_id=%s""", (OWNER,))
             cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
                 VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
                 ON CONFLICT(owner_id,id) DO NOTHING""",
@@ -206,7 +218,7 @@ def advance_task(task_id, actor="admin"):
         step = cur.fetchone()
         if not step:
             raise ValueError("Não há etapas pendentes para executar.")
-        cur.execute("UPDATE alex_agent_steps SET status='running',updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='pending'", (step["id"],OWNER))
+        cur.execute("UPDATE alex_agent_steps SET status='running',attempts=attempts+1,last_error=NULL,updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='pending'", (step["id"],OWNER))
         if cur.rowcount != 1:
             raise ValueError("Esta etapa já foi reivindicada por outra execução.")
         cur.execute("UPDATE alex_agent_tasks SET status='running',updated_at=NOW() WHERE owner_id=%s AND id=%s", (OWNER,task_id))
