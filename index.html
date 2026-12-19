@@ -515,6 +515,8 @@ function renderCinematicSceneEditor(project){
  const actions=document.createElement('div');actions.className='settings-actions';
  const add=document.createElement('button');add.type='button';add.className='btn';add.textContent='Adicionar cena';
  add.addEventListener('click',()=>{project.scenes.push({title:'Nova cena',description:'',duration_seconds:6,keyframes:[]});renderCinematicSceneEditor(project)});
+ const versions=document.createElement('button');versions.type='button';versions.className='btn';versions.textContent='Versões do projeto';
+ versions.addEventListener('click',async()=>{if(!project.id){toast('Projeto ainda não salvo.');return}try{const data=await adminRequest('/api/creative/video-projects/versions?id='+encodeURIComponent(project.id));window.alert((data.versions||[]).map(item=>'Versão '+item.version+' · '+new Date(item.created_at).toLocaleString('pt-BR')).join('\n')||'Nenhuma versão registrada.')}catch(error){toast('Versões: '+error.message)}});
  const save=document.createElement('button');save.type='button';save.className='btn primary';save.textContent='Salvar cenas editadas';
  save.addEventListener('click',async()=>{
   save.disabled=true;
@@ -523,7 +525,7 @@ function renderCinematicSceneEditor(project){
   }catch(error){toast('Falha ao salvar cenas: '+error.message)}
   finally{save.disabled=false}
  });
- actions.append(add,save);box.appendChild(actions);
+ actions.append(add,versions,save);box.appendChild(actions);
 }
 $('visionPipelinePlan').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
