@@ -31,6 +31,15 @@ class IntelligentPlanTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             build_intelligent_plan("Auditoria", "Faça auditoria.")
 
+    @patch("servidor.remote_chat")
+    def test_high_risk_objective_remains_approval_gated(self, remote):
+        remote.return_value = (json.dumps({"steps":[
+            {"title":"Revisar","tool":"generate_report","arguments":{"title":"Revisão","content":"Plano de revisão."}}
+        ]}), "gemini-2.5-flash")
+        plan = build_intelligent_plan("Publicar deploy", "Alterar banco de produção.")
+        self.assertEqual(plan["risk"], "high")
+        self.assertTrue(plan["requires_approval"])
+
     def test_rejects_missing_objective(self):
         with self.assertRaises(ValueError):
             build_intelligent_plan("", "Descrição")
