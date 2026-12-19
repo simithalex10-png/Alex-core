@@ -306,7 +306,7 @@ def _advance_task_unlocked(task_id, actor="admin"):
         specialist_id = str(step.get("agent_id") or agent_for_tool(tool_name))
         if not allowed_tool(specialist_id, tool_name):
             raise PermissionError("A ferramenta não está autorizada para o agente especialista.")
-        result = run_tool(tool_name, arguments)
+        result = run_tool(tool_name, arguments, timeout_seconds=step.get("timeout_seconds",60))
         result_text = json.dumps(result,ensure_ascii=False,default=str)[:12000]
     except Exception as exc:
         fail_task(task_id, type(exc).__name__+": "+str(exc)[:800], actor="executor")
