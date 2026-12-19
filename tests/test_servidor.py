@@ -107,6 +107,14 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("providers", body)
 
+    def test_status_distinguishes_configured_database_from_connection(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://unreachable"}):
+            with patch("servidor.ensure_db_schema", side_effect=RuntimeError("database offline")):
+                status, body = self.request("/api/status", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["database_configured"])
+        self.assertFalse(body["database"])
+
     def test_empty_provider_response_is_rejected(self):
         class FakeResponse:
             def __enter__(self):
