@@ -233,7 +233,7 @@ def task_action(task_id, action, actor="admin", note=""):
         return _task(cur,task_id)
 
 
-def advance_task(task_id, actor="admin"):
+def _advance_task_unlocked(task_id, actor="admin"):
     """Executa uma ferramenta autorizada em uma única etapa, com claim atômico."""
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
@@ -545,3 +545,17 @@ def list_agent_memory(agent_id, query="", limit=20):
             ORDER BY importance DESC,updated_at DESC LIMIT %s""",
             (OWNER,agent_id,query,"%"+query+"%",limit))
         return cur.fetchall()
+
+
+# Limite global por processo: impede que o worker e ações administrativas executem
+# ferramentas simultaneamente em tarefas diferentes na instância web.
+_EXECUTION_LOCK = threading.Lock()
+
+
+def advance_task(task_id, actor="admin"):
+    if not _EXECUTION_LOCK.acquire(blocking=False):
+        raise RuntimeError("Limite de concorrência atingido: outra etapa está em execução.")
+    try:
+        return _advance_task_unlocked(task_id, actor)
+    finally:
+        _EXECUTION_LOCK.release()
