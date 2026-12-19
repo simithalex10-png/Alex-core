@@ -200,7 +200,7 @@ def list_tasks(status=""):
                 approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
                 WHERE owner_id=%s AND status=%s ORDER BY updated_at DESC LIMIT 100""", (OWNER,status))
         else:
-            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+            cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,autonomy_cycle,
                 approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
                 WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 100""", (OWNER,))
         tasks = cur.fetchall()
