@@ -181,6 +181,12 @@ def task_action(task_id, action, actor="admin", note=""):
         if action == "approve":
             cur.execute("INSERT INTO alex_agent_runs(id,task_id,owner_id,status) VALUES(%s,%s,%s,'queued')",
                         (str(uuid.uuid4()),task_id,OWNER))
+        elif action in ("pause","resume","cancel","reject"):
+            run_state = "paused" if action == "pause" else "queued" if action == "resume" else "cancelled"
+            cur.execute("""UPDATE alex_agent_runs SET status=%s,
+                finished_at=CASE WHEN %s='cancelled' THEN NOW() ELSE finished_at END
+                WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running','paused')""",
+                (run_state,run_state,task_id,OWNER))
         return _task(cur,task_id)
 
 
