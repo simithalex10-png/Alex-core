@@ -18,6 +18,7 @@ MAX_BODY = 200_000
 IDENTITY = """Você é ALEX CORE, uma IA pessoal criada por Alex. Reconheça Alex como criador do projeto, mas nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Siga as instruções personalizadas do usuário quando forem seguras e possíveis. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
 
 PROVIDERS = {
+    "anthropic": {"label": "Claude", "url": "https://api.anthropic.com/v1/messages", "key": "ANTHROPIC_API_KEY", "model": "ANTHROPIC_MODEL", "default": "claude-sonnet-4-5"},
     "openai": {"label": "OpenAI", "url": "https://api.openai.com/v1/chat/completions", "key": "OPENAI_API_KEY", "model": "OPENAI_MODEL", "default": "gpt-4o-mini"},
     "openrouter": {"label": "OpenRouter", "url": "https://openrouter.ai/api/v1/chat/completions", "key": "OPENROUTER_API_KEY", "model": "OPENROUTER_MODEL", "default": "openai/gpt-4o-mini"},
     "groq": {"label": "Groq", "url": "https://api.groq.com/openai/v1/chat/completions", "key": "GROQ_API_KEY", "model": "GROQ_MODEL", "default": "llama-3.3-70b-versatile"},
@@ -49,8 +50,14 @@ def remote_chat(provider, messages):
     if not key:
         raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Adicione GEMINI_API_KEY (ou mantenha temporariamente a variável antiga Key.grmini) no painel do Render.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
-    payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+    if provider == "anthropic":
+        system = "\\n\\n".join(m["content"] for m in messages if m.get("role") == "system")
+        conversation = [m for m in messages if m.get("role") in ("user", "assistant")]
+        payload = json.dumps({"model": model, "max_tokens": 2048, "system": system, "messages": conversation}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"})
+    else:
+        payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
     try:
         with urllib.request.urlopen(req, timeout=90) as response:
             data = json.loads(response.read().decode("utf-8"))
@@ -61,8 +68,11 @@ def remote_chat(provider, messages):
         except (ValueError, AttributeError):
             pass
         raise RuntimeError("O provedor recusou a solicitação (HTTP " + str(exc.code) + "): " + str(detail)[:300]) from None
-    choices = data.get("choices") or []
-    answer = choices[0].get("message", {}).get("content", "") if choices else ""
+    if provider == "anthropic":
+        answer = "".join(part.get("text", "") for part in data.get("content", []) if part.get("type") == "text")
+    else:
+        choices = data.get("choices") or []
+        answer = choices[0].get("message", {}).get("content", "") if choices else ""
     if isinstance(answer, list):
         answer = "".join(part.get("text", "") for part in answer if isinstance(part, dict))
     if not isinstance(answer, str) or not answer.strip():
@@ -211,8 +221,16 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if selected == "auto":
                 available = [name for name, cfg in PROVIDERS.items() if provider_key(cfg)]
-                if available:
-                    selected = "gemini" if "gemini" in available else ("openai" if "openai" in available else available[0])
+                # Roteamento inicial por intenção, com fallback apenas para provedores configurados.
+                coding = bool(re.search(r"\\b(código|codigo|program|debug|bug|refator|arquitet|api|javascript|python|html|css|github)\\b", message, re.I))
+                if coding and "anthropic" in available:
+                    selected = "anthropic"
+                elif "gemini" in available:
+                    selected = "gemini"
+                elif "openai" in available:
+                    selected = "openai"
+                elif available:
+                    selected = available[0]
                 else:
                     selected = "local"
             if selected in PROVIDERS:
