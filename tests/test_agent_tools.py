@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -27,6 +27,13 @@ class AgentToolTests(unittest.TestCase):
         result = run_tool("generate_report", {"title": "Auditoria", "content": "Tudo revisado."})
         self.assertIn("# Auditoria", result["report"])
         self.assertIn("Tudo revisado.", result["report"])
+
+    @patch("servidor.remote_chat", return_value=("Três conceitos.", "gemini-test-model"))
+    def test_creative_ideation_uses_gemini(self, mocked):
+        result = run_tool("creative_ideation", {"brief":"Criar um conceito para o ALEX CORE."})
+        self.assertEqual(result["model"], "gemini-test-model")
+        self.assertIn("Três conceitos", result["concepts"])
+        mocked.assert_called_once()
 
     def test_tool_rejects_extra_arguments(self):
         with self.assertRaises(ValueError):
