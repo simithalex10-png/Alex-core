@@ -27,9 +27,18 @@ def build_audit_messages(task):
             {"role":"user","content":json.dumps(payload,ensure_ascii=False)[:14000]}]
 
 
+def _json_payload(answer):
+    raw=str(answer or "").strip()
+    if raw.startswith("```"):
+        raw=raw.split("\n",1)[-1]
+        if raw.endswith("```"):
+            raw=raw[:-3].strip()
+    return json.loads(raw)
+
+
 def parse_audit_decision(answer, completed_step_keys):
     try:
-        data = json.loads(str(answer or "").strip())
+        data = _json_payload(answer)
     except (TypeError, json.JSONDecodeError):
         raise ValueError("Auditoria retornou JSON inválido.") from None
     if not isinstance(data, dict) or data.get("decision") not in DECISIONS:
@@ -72,7 +81,7 @@ def build_replan_messages(task, audit):
 
 def validate_replan_payload(answer):
     try:
-        data=json.loads(str(answer or "").strip())
+        data=_json_payload(answer)
     except (TypeError,json.JSONDecodeError):
         raise ValueError("Replanejamento retornou JSON inválido.") from None
     if not isinstance(data,dict) or not isinstance(data.get("steps"),list):
