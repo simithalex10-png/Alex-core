@@ -56,6 +56,29 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
 
+    def test_provider_telemetry_requires_admin_authentication(self):
+        status, body = self.request("/api/provider-telemetry")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_provider_telemetry_returns_limited_operational_metadata(self):
+        rows = [{
+            "id": 7, "provider": "gemini", "model": "gemini-3.5-flash-lite",
+            "occurred_at": "2026-12-19T20:00:00Z", "duration_ms": 820,
+            "result": "error", "http_status": 404, "input_tokens": None,
+            "output_tokens": None, "error_category": "model_unavailable",
+        }]
+        with patch("servidor.list_provider_telemetry", return_value=rows) as query:
+            status, body = self.request(
+                "/api/provider-telemetry?limit=10",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"][0]["provider"], "gemini")
+        self.assertNotIn("prompt", json.dumps(body).lower())
+        self.assertNotIn("key", json.dumps(body).lower())
+        query.assert_called_once_with(10)
+
     def test_agent_worker_status_requires_admin_authentication(self):
         import agent_worker
         status, _ = self.request("/api/agents/worker")
