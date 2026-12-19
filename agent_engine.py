@@ -23,7 +23,12 @@ Use SOMENTE estas ferramentas e schemas:
 - compare_tasks: {task_id_a:string, task_id_b:string}
 Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais.
 Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"...","arguments":{...}}]}.
-Crie de 1 a 5 etapas. Cada argumento deve vir do objetivo informado, sem inventar conteúdo externo.
+Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
+Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/auditor),
+depends_on (lista de ids), priority (low/normal/high) e timeout_seconds (10-120).
+Escolha especialistas conforme suas funções. Use dependências somente quando necessárias.
+Não delegue uma ferramenta a um especialista sem permissão. Cada argumento deve vir do objetivo,
+sem inventar evidência. Faça subtarefas independentes quando puderem rodar em paralelo.
 """
     messages = [
         {"role":"system","content":"Você planeja tarefas de um agente supervisionado. A saída será validada por software. Não alegue que executou nada."},
@@ -38,17 +43,21 @@ Crie de 1 a 5 etapas. Cada argumento deve vir do objetivo informado, sem inventa
     except json.JSONDecodeError:
         raise RuntimeError("Gemini retornou um plano que não é JSON válido.") from None
     steps = payload.get("steps") if isinstance(payload, dict) else None
-    allowed = {"generate_report","analyze_python","analyze_text_file","search_web","search_memory","task_history","compare_tasks"}
-    if not isinstance(steps, list) or not 1 <= len(steps) <= 5:
-        raise RuntimeError("Gemini não retornou entre 1 e 5 etapas válidas.")
+    from agent_orchestrator import validate_plan_steps
+    try:
+        normalized = validate_plan_steps(steps)
+    except (ValueError, TypeError, KeyError) as exc:
+        raise RuntimeError("Plano multiagente recusado pela validação: " + str(exc)[:180]) from None
     clean = []
-    for index, step in enumerate(steps, 1):
-        if not isinstance(step, dict) or step.get("tool") not in allowed or not isinstance(step.get("arguments"), dict):
-            raise RuntimeError("O plano contém ferramenta ou parâmetros não autorizados.")
+    for step in normalized:
         detail = json.dumps({"tool":step["tool"],"arguments":step["arguments"]},ensure_ascii=False)
         if len(detail) > 12000:
             raise RuntimeError("Uma etapa excede o limite de parâmetros.")
-        clean.append({"id":"llm-"+str(index),"title":str(step.get("title") or "Etapa "+str(index))[:160],
-                      "detail":detail,"status":"pending"})
+        clean.append({
+            "id":step["id"], "title":step["title"], "detail":detail,
+            "agent_id":step["agent_id"], "depends_on":step["depends_on"],
+            "priority":step["priority"], "timeout_seconds":step["timeout_seconds"],
+            "status":"pending"
+        })
     return {"title":title,"description":description,"risk":risk,"status":"proposed",
             "requires_approval":True,"execution_enabled":False,"model":model,"steps":clean}
