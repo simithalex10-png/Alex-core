@@ -179,6 +179,50 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(candidate["category"], "project")
         self.assertGreaterEqual(candidate["confidence"], 0.8)
 
+    def test_evolves_single_work_memory_and_records_history(self):
+        class FakeCursor:
+            def __init__(self):
+                self.calls = []
+                self.rowcount = 1
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, sql, params=None): self.calls.append((sql, params))
+            def fetchall(self): return [{"id": "work-1", "content": "Trabalho na expedição."}]
+        class FakeConnection:
+            def __init__(self): self.cur = FakeCursor()
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def cursor(self): return self.cur
+        connection = FakeConnection()
+        candidate = {"category": "work", "content": "Agora trabalho na qualidade.", "importance": 4, "confidence": 0.88}
+        with patch("servidor.ensure_db_schema"), patch("servidor.db_connect", return_value=connection):
+            result = servidor.db_evolve_memory("frieren-default", candidate)
+        self.assertEqual(result, "work-1")
+        self.assertEqual(len(connection.cur.calls), 3)
+        self.assertIn("UPDATE alex_memories", connection.cur.calls[1][0])
+        self.assertIn("INSERT INTO alex_memory_history", connection.cur.calls[2][0])
+
+    def test_ambiguous_work_memories_are_not_overwritten(self):
+        class FakeCursor:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, sql, params=None): pass
+            def fetchall(self):
+                return [
+                    {"id": "work-1", "content": "Trabalho na expedição."},
+                    {"id": "work-2", "content": "Trabalho na qualidade."},
+                ]
+        class FakeConnection:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def cursor(self): return FakeCursor()
+        candidate = {"category": "work", "content": "Agora trabalho no recebimento.", "importance": 4, "confidence": 0.88}
+        with patch("servidor.ensure_db_schema"), patch("servidor.db_connect", return_value=FakeConnection()):
+            with patch("servidor.db_save_memory", return_value="new-memory") as save:
+                result = servidor.db_evolve_memory("frieren-default", candidate)
+        self.assertEqual(result, "new-memory")
+        save.assert_called_once()
+
     def test_extracts_explicit_work_change(self):
         candidate = servidor.extract_memory_candidate("Agora estou trabalhando na qualidade da Shopee.")
         self.assertIsNotNone(candidate)
