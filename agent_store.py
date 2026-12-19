@@ -588,6 +588,19 @@ def list_runnable_tasks(limit=5):
         return [row["id"] for row in cur.fetchall()]
 
 
+def list_pending_audit_tasks(limit=3):
+    """Recupera missões concluídas cujo relatório final ainda não foi persistido."""
+    ensure_schema()
+    limit=max(1,min(5,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT t.id FROM alex_agent_tasks t
+            WHERE t.owner_id=%s AND t.status='completed'
+            AND NOT EXISTS (SELECT 1 FROM alex_agent_results r
+                WHERE r.owner_id=t.owner_id AND r.task_id=t.id AND r.result_type='agent_final')
+            ORDER BY t.updated_at ASC LIMIT %s""",(OWNER,limit))
+        return [row["id"] for row in cur.fetchall()]
+
+
 def recover_stale_steps():
     """Recupera claims abandonados sem tocar em etapas ainda recentes."""
     ensure_schema()
