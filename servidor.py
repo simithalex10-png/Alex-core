@@ -971,8 +971,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200, {"reply": answer, "model": model, "provider": provider_name})
                     return
                 except Exception as provider_error:
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
                     provider_errors.append(PROVIDERS[provider_name]["label"] + ": " + str(provider_error)[:220])
-                    print("[ALEX CORE] Provedor " + provider_name + " falhou: " + str(provider_error)[:300])
+                    if isinstance(provider_error, gemini_provider.GeminiProviderError):
+                        print("[ALEX CORE] Gemini falhou: " + provider_error.category + " (HTTP " + str(provider_error.http_status or "-") + ")")
+                    else:
+                        print("[ALEX CORE] Provedor " + provider_name + " falhou: " + type(provider_error).__name__)
                     if selected != "auto":
                         raise
             if selected == "auto" and provider_errors:
