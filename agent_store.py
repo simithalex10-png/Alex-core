@@ -143,7 +143,7 @@ def ensure_schema():
 
 
 def _task(cur, task_id):
-    cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,
+    cur.execute("""SELECT id,agent_id,title,description,priority,risk,status,progress,result,error,autonomy_cycle,
         approved_by,approved_at,created_at,updated_at FROM alex_agent_tasks
         WHERE owner_id=%s AND id=%s""", (OWNER, task_id))
     task = cur.fetchone()
