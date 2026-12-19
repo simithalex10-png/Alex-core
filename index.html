@@ -284,7 +284,7 @@ let activeCharacterId=store.get('activeCharacterId','frieren-default');
 let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
 history=historyByCharacter[activeCharacterId]||history;
 let conversationId=conversationIds[activeCharacterId]||store.get('conversationId','conv-'+Date.now().toString(36));
-function persistLocalHistory(){persistLocalHistory();historyByCharacter[activeCharacterId||'frieren-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'frieren-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
+function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'frieren-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'frieren-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
 function showPage(id){
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
