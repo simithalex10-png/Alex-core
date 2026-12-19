@@ -1,0 +1,12 @@
+{
+  "name": "ALEX CORE",
+  "short_name": "ALEX CORE",
+  "description": "Assistente pessoal com inteligência artificial.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0d0b15",
+  "theme_color": "#100d1b",
+  "icons": [
+    {"src": "/alex-avatar.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}
