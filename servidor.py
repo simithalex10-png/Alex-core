@@ -1201,9 +1201,45 @@ class Handler(BaseHTTPRequestHandler):
                     if not profile:
                         self.send_json(404, {"error": "Selecione um personagem visual salvo."})
                         return
+                    model_plan = None
+                    planner_model = None
+                    if bool(data.get("use_model", False)):
+                        if not provider_key(PROVIDERS["gemini"]):
+                            self.send_json(503, {"error": "Gemini não está configurado para planejamento criativo."})
+                            return
+                        visual_profile = profile.get("profile", {})
+                        safe_identity = {key: visual_profile.get(key) for key in (
+                            "name", "age", "face", "eye_color", "hairstyle", "accessories",
+                            "proportions", "art_direction", "palette", "immutable_traits",
+                            "variable_traits", "outfits") if visual_profile.get(key) not in (None, "", [])}
+                        system_prompt = ("Você é o planejador de roteiro do ALEX CORE. Crie um roteiro curto e cenas sequenciais. "
+                            "Preserve exatamente os traços imutáveis fornecidos. Não inclua imagens, URLs ou dados externos. "
+                            "Retorne APENAS JSON válido com as chaves script e scenes. Cada cena deve conter title, description, "
+                            "duration_seconds (4 a 600), pose, expression, movement, camera, lighting e keyframes (lista). "
+                            "Não invente que gerou imagens ou vídeos.")
+                        user_payload = {"request": str(data.get("request", ""))[:5000], "character_identity": safe_identity,
+                                        "max_scenes": 20, "aspect_ratio": "16:9"}
+                        answer, planner_model = remote_chat("gemini", [
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)}
+                        ])
+                        diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                        if diagnostics:
+                            record_provider_telemetry(diagnostics)
+                        raw = str(answer or "").strip()
+                        if raw.startswith("```"):
+                            raw = re.sub(r"^\`\`\`(?:json)?\s*|\s*\`\`\`$", "", raw, flags=re.I)
+                        first, last = raw.find("{"), raw.rfind("}")
+                        if first < 0 or last <= first:
+                            raise ValueError("Gemini não retornou um plano JSON válido.")
+                        model_plan = json.loads(raw[first:last+1])
+                        if not isinstance(model_plan, dict) or not isinstance(model_plan.get("scenes"), list):
+                            raise ValueError("O plano do Gemini precisa conter script e scenes.")
                     result = creative_agents.build_pipeline(
                         data.get("request", ""), profile.get("profile", {}), character_id,
-                        video_engine.provider_capabilities().get("vertex_veo", {}))
+                        video_engine.provider_capabilities().get("vertex_veo", {}), model_plan=model_plan)
+                    result["planner_provider"] = "gemini" if model_plan else "local_deterministic"
+                    result["planner_model"] = planner_model
                     project_data = result["project"]
                     project_data["name"] = str(data.get("project_name") or "Projeto criativo")[:120]
                     saved = creative_assets.save_video_project(project_data, data.get("project_id"))
