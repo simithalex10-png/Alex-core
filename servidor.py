@@ -97,15 +97,19 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authorized(self):
-        expected = os.environ.get("ALEX_ACCESS_PASSWORD", "")
+        expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
+        # Fail closed: never leave private API routes open without a password.
         if not expected:
-            return True
+            return False
         supplied = self.headers.get("X-Alex-Password", "")
         return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
 
     def require_access(self):
         if self.authorized():
             return True
+        if not os.environ.get("ALEX_ACCESS_PASSWORD", "").strip():
+            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD nas variáveis privadas do Render."})
+            return False
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
