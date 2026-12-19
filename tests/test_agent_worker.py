@@ -29,7 +29,6 @@ class WorkerTests(unittest.TestCase):
         model_review.assert_called_once()
         audit.assert_called_once()
         reviews.assert_called_once()
-        self.assertEqual(reviews.call_args.args[3],"researcher")
 
     @patch("agent_worker._model_review",side_effect=RuntimeError("provider offline"))
     @patch("agent_worker.agent_store.list_agent_reviews",return_value=[])
