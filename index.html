@@ -543,7 +543,7 @@ async function refreshAgentTasks(){
  box.replaceChildren();
  try{
   const [tasksData,agentsData,toolsData,workerData,messagesData]=await Promise.all([adminRequest('/api/agents/tasks'),adminRequest('/api/agents'),adminRequest('/api/agents/tools'),adminRequest('/api/agents/worker'),adminRequest('/api/agents/messages')]);
-  const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Worker: '+(workerData.running?(workerData.paused?'PAUSADO':'ATIVO'):'INATIVO')+' · fila PostgreSQL · concorrência atual: 1';
+  const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Worker: '+(workerData.running?(workerData.paused?'PAUSADO':'ATIVO'):'INATIVO')+' · fila PostgreSQL · concorrência: '+(workerData.max_concurrency||1);
   const messageBox=$('agentMessageList');if(messageBox){messageBox.replaceChildren();const messages=messagesData.messages||[];if(!messages.length){const empty=document.createElement('div');empty.className='provider-row';empty.textContent='Ainda não há mensagens entre agentes.';messageBox.appendChild(empty)}messages.slice(0,20).forEach(message=>{const item=document.createElement('div');item.className='provider-row';const title=document.createElement('strong');title.textContent=message.sender_agent_id+' → '+message.recipient_agent_id+' · '+message.message_type;const body=document.createElement('p');body.className='foot';body.textContent=message.content;item.append(title,body);messageBox.appendChild(item)})}
   const agents=agentsData.agents||[],tasks=tasksData.tasks||[];
   const toolBox=$('agentToolList');if(toolBox){toolBox.replaceChildren();(toolsData.tools||[]).forEach(tool=>{const item=document.createElement('div');item.className='provider-row';const name=document.createElement('strong');name.textContent=tool.name+' · risco '+tool.risk;const desc=document.createElement('p');desc.className='foot';desc.textContent=tool.description+' Permissões: '+tool.permissions.join(', ')+'.';item.append(name,desc);toolBox.appendChild(item)})}
@@ -553,7 +553,7 @@ async function refreshAgentTasks(){
   tasks.forEach(task=>{
    const row=document.createElement('div');row.className='provider-row';
    const title=document.createElement('strong');title.textContent=task.title+' · '+String(task.status).toUpperCase();
-   const detail=document.createElement('p');detail.className='foot';detail.textContent='Risco: '+task.risk+' · Progresso: '+task.progress+'% · '+(task.steps_done||0)+'/'+(task.steps_total||0)+' etapas · '+new Date(task.updated_at).toLocaleString('pt-BR');
+   const detail=document.createElement('p');detail.className='foot';detail.textContent='Risco: '+task.risk+' · Progresso: '+task.progress+'% · '+(task.steps_done||0)+'/'+(task.steps_total||0)+' subtarefas · '+new Date(task.updated_at).toLocaleString('pt-BR');
    row.append(title,detail);
    if(task.result){const result=document.createElement('p');result.className='foot';result.textContent='Resultado: '+task.result;row.appendChild(result)}
    if(task.error){const error=document.createElement('p');error.className='foot';error.textContent='Erro: '+task.error;row.appendChild(error)}
@@ -564,7 +564,7 @@ async function refreshAgentTasks(){
    if(task.status==='paused')addAction('Retomar','resume');
    if(!['completed','failed','cancelled'].includes(task.status))addAction('Cancelar','cancel');
    if(controls.childElementCount)row.appendChild(controls);
-   const steps=task.steps||[];steps.forEach((step,index)=>{const line=document.createElement('p');line.className='foot';line.textContent=(index+1)+'. '+step.title+' · '+step.status;row.appendChild(line)});
+   const steps=task.steps||[];steps.forEach((step,index)=>{const line=document.createElement('p');line.className='foot';const deps=Array.isArray(step.depends_on)&&step.depends_on.length?' · depende de: '+step.depends_on.join(', '):'';line.textContent=(index+1)+'. '+step.title+' · '+step.status+' · agente: '+(step.agent_id||'frieren')+deps;row.appendChild(line)});
    box.appendChild(row);
   });
  }catch(error){const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Estado do worker indisponível: '+error.message;const err=document.createElement('div');err.className='provider-row';err.textContent='Falha ao carregar agentes: '+error.message;box.appendChild(err)}
