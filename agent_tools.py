@@ -49,8 +49,19 @@ def validate_tool_arguments(name, args):
     return args
 
 
-def run_tool(name, args):
+def _bounded_db_connection(url, timeout_seconds):
+    import psycopg
+    from psycopg.rows import dict_row
+    seconds=max(10,min(120,int(timeout_seconds)))
+    connect_seconds=min(5,max(1,seconds//4))
+    statement_ms=max(1000,(seconds-connect_seconds)*1000)
+    return psycopg.connect(url,connect_timeout=connect_seconds,
+        options="-c statement_timeout="+str(statement_ms),row_factory=dict_row)
+
+
+def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
+    timeout_seconds=max(10,min(120,int(timeout_seconds)))
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
@@ -77,7 +88,7 @@ def run_tool(name, args):
         import urllib.parse, urllib.request, html
         url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q":query})
         req = urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
-        with urllib.request.urlopen(req,timeout=12) as response:
+        with urllib.request.urlopen(req,timeout=min(12,timeout_seconds)) as response:
             page = response.read(1_000_000).decode("utf-8","replace")
         links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',page,re.I|re.S)
         snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>',page,re.I|re.S)
@@ -107,7 +118,7 @@ def run_tool(name, args):
         if not url: raise RuntimeError("Banco de dados não configurado.")
         if url.startswith("postgres://"): url="postgresql://"+url[len("postgres://"):]
         limit=max(1,min(30,int(args.get("limit",10))))
-        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row) as conn,conn.cursor() as cur:
+        with _bounded_db_connection(url,timeout_seconds) as conn,conn.cursor() as cur:
             cur.execute("SELECT id,title,status,progress,result,updated_at FROM alex_agent_tasks WHERE owner_id=%s ORDER BY updated_at DESC LIMIT %s",("owner",limit))
             return {"tasks":cur.fetchall()}
     if name == "compare_tasks":
@@ -116,7 +127,7 @@ def run_tool(name, args):
         url=os.environ.get("DATABASE_URL","").strip()
         if not url: raise RuntimeError("Banco de dados não configurado.")
         if url.startswith("postgres://"): url="postgresql://"+url[len("postgres://"):]
-        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row) as conn,conn.cursor() as cur:
+        with _bounded_db_connection(url,timeout_seconds) as conn,conn.cursor() as cur:
             ids=[str(args.get("task_id_a",""))[:100],str(args.get("task_id_b",""))[:100]]
             cur.execute("SELECT id,title,status,progress,result,error,updated_at FROM alex_agent_tasks WHERE owner_id=%s AND id=ANY(%s)",("owner",ids))
             found=cur.fetchall()
@@ -136,7 +147,7 @@ def run_tool(name, args):
         from psycopg.rows import dict_row
         if url.startswith("postgres://"):
             url = "postgresql://"+url[len("postgres://"):]
-        with psycopg.connect(url,connect_timeout=8,row_factory=dict_row) as conn, conn.cursor() as cur:
+        with _bounded_db_connection(url,timeout_seconds) as conn, conn.cursor() as cur:
             cur.execute("""SELECT id,category,content,importance,is_permanent,updated_at
                 FROM alex_memories WHERE owner_id=%s AND character_id=%s
                 AND (expires_at IS NULL OR expires_at>NOW()) AND content ILIKE %s
