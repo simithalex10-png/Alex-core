@@ -513,8 +513,18 @@ async function refreshAgentTasks(){
   });
  }catch(error){const workerStatus=$('agentWorkerStatus');if(workerStatus)workerStatus.textContent='Estado do worker indisponível: '+error.message;const err=document.createElement('div');err.className='provider-row';err.textContent='Falha ao carregar agentes: '+error.message;box.appendChild(err)}
 }
-async function agentTaskAction(taskId,action,risk=''){\n let note='';\n if(action==='approve'&&risk==='critical'){const confirmation=window.prompt('Esta missão foi classificada como CRÍTICA. Digite exatamente CONFIRMO RISCO CRÍTICO para autorizar:');if(confirmation!=='CONFIRMO RISCO CRÍTICO')return;note=confirmation;}\n try{await adminRequest('/api/agents/action',{method:'POST',body:JSON.stringify({task_id:taskId,action,note})});toast('Ação registrada: '+action);await refreshAgentTasks()}
- catch(error){toast(error.message||'Não foi possível atualizar a tarefa.')}
+async function agentTaskAction(taskId,action,risk=''){
+ let note='';
+ if(action==='approve'&&risk==='critical'){
+  const confirmation=window.prompt('Esta missão foi classificada como CRÍTICA. Digite exatamente CONFIRMO RISCO CRÍTICO para autorizar:');
+  if(confirmation!=='CONFIRMO RISCO CRÍTICO')return;
+  note=confirmation;
+ }
+ try{
+  await adminRequest('/api/agents/action',{method:'POST',body:JSON.stringify({task_id:taskId,action,note})});
+  toast('Ação registrada: '+action);
+  await refreshAgentTasks();
+ }catch(error){toast(error.message||'Não foi possível atualizar a tarefa.')}
 }
 $('refreshAgentTasks').addEventListener('click',refreshAgentTasks);
 $('agentPlanForm').addEventListener('submit',async event=>{
