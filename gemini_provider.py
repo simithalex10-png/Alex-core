@@ -105,7 +105,7 @@ def chat(messages, model=None):
         key = os.environ.get("Key.grmini", "").strip() or os.environ.get("gemini.ia", "").strip()
     if not key:
         raise GeminiProviderError("missing_key", "Nenhuma chave Gemini foi encontrada no servidor.", None, False)
-    model = str(model or os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")).strip()
+    model = str(model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
         raise GeminiProviderError("invalid_model", "O identificador do modelo Gemini contém caracteres inválidos.")
     timeout = max(5, min(120, int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "45"))))
