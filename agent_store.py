@@ -6,6 +6,7 @@ autenticação existente. Não anuncia isolamento multiusuário inexistente.
 import json
 import os
 import threading
+import time
 import uuid
 
 _LOCK = threading.RLock()
@@ -574,24 +575,34 @@ def update_agent_profile(agent_id, changes):
 
 
 def list_runnable_tasks(limit=5):
-    """Lista somente tarefas aprovadas com etapas pendentes e fila ativa."""
+    """Lista tarefas prontas; repete deadlocks transitórios durante deploys concorrentes."""
     ensure_schema()
     limit=max(1,min(5,int(limit)))
-    with _connect() as conn, conn.cursor() as cur:
-        cur.execute("""SELECT t.id FROM alex_agent_tasks t
-            WHERE t.owner_id=%s AND t.status IN ('approved','running')
-            AND EXISTS (SELECT 1 FROM alex_agent_runs r WHERE r.task_id=t.id
-                AND r.owner_id=t.owner_id AND r.status IN ('queued','running'))
-            AND EXISTS (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=t.id
-                AND s.owner_id=t.owner_id AND s.status='pending'
-                AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW())
-                AND NOT EXISTS (
-                    SELECT 1 FROM jsonb_array_elements_text(s.depends_on) dep(step_key)
-                    WHERE NOT EXISTS (SELECT 1 FROM alex_agent_steps d WHERE d.owner_id=s.owner_id
-                        AND d.task_id=s.task_id AND d.step_key=dep.step_key AND d.status='completed')
-                ))
-            ORDER BY t.priority DESC,t.created_at ASC LIMIT %s""",(OWNER,limit))
-        return [row["id"] for row in cur.fetchall()]
+    query="""SELECT t.id FROM alex_agent_tasks t
+        WHERE t.owner_id=%s AND t.status IN ('approved','running')
+        AND EXISTS (SELECT 1 FROM alex_agent_runs r WHERE r.task_id=t.id
+            AND r.owner_id=t.owner_id AND r.status IN ('queued','running'))
+        AND EXISTS (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=t.id
+            AND s.owner_id=t.owner_id AND s.status='pending'
+            AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW())
+            AND NOT EXISTS (
+                SELECT 1 FROM jsonb_array_elements_text(s.depends_on) dep(step_key)
+                WHERE NOT EXISTS (SELECT 1 FROM alex_agent_steps d WHERE d.owner_id=s.owner_id
+                    AND d.task_id=s.task_id AND d.step_key=dep.step_key AND d.status='completed')
+            ))
+        ORDER BY t.priority DESC,t.created_at ASC LIMIT %s"""
+    for attempt in range(3):
+        try:
+            with _connect() as conn, conn.cursor() as cur:
+                cur.execute(query,(OWNER,limit))
+                return [row["id"] for row in cur.fetchall()]
+        except Exception as exc:
+            # PostgreSQL 40P01: deadlock_detected. Só repetimos esse erro transitório;
+            # erros de permissão, schema ou conexão continuam visíveis ao worker.
+            if getattr(exc,"sqlstate",None)!="40P01" or attempt==2:
+                raise
+            time.sleep(0.1*(attempt+1))
+    return []
 
 
 def list_pending_audit_tasks(limit=3):
