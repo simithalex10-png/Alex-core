@@ -90,6 +90,45 @@ def remote_chat(provider, messages):
 DB_LOCK = threading.Lock()
 DB_SCHEMA_READY = False
 
+
+SENSITIVE_MEMORY_TERMS = (
+    "senha", "password", "token", "api key", "chave de api", "cartão", "cartao",
+    "cpf", "rg", "diagnóstico", "diagnostico", "doença", "doenca", "medicamento",
+    "remédio", "remedio", "religião", "religiao", "orientação sexual", "orientacao sexual"
+)
+
+def extract_memory_candidate(message):
+    """Extrai somente fatos explícitos e não sensíveis; não usa inferência do modelo."""
+    text = re.sub(r"\s+", " ", str(message or "")).strip()
+    if not text or len(text) < 12 or len(text) > 700:
+        return None
+    lowered = text.casefold()
+    if any(term in lowered for term in SENSITIVE_MEMORY_TERMS):
+        return None
+    patterns = [
+        (r"^(?:meu nome é|meu nome e)\s+(.+)$", "user_fact", 4),
+        (r"^(?:eu trabalho (?:na|no|em|como)|trabalho (?:na|no|em|como))\s+(.+)$", "work", 4),
+        (r"^(?:estou desenvolvendo|estou criando|estou construindo|meu projeto é|meu projeto e)\s+(.+)$", "project", 4),
+        (r"^(?:eu prefiro|prefiro|gosto de|eu gosto de)\s+(.+)$", "preference", 3),
+        (r"^(?:meu objetivo é|meu objetivo e|quero me tornar|quero aprender)\s+(.+)$", "goal", 3),
+    ]
+    for pattern, category, importance in patterns:
+        match = re.match(pattern, text, re.I)
+        if match and len(text.split()) >= 3:
+            return {"content": text[:700], "category": category, "importance": importance, "confidence": 0.88}
+    return None
+
+def memory_relevance(query, row):
+    tokens = set(re.findall(r"[a-zà-ÿ0-9]{3,}", str(query or "").casefold()))
+    content = str(row.get("content", "")).casefold()
+    memory_tokens = set(re.findall(r"[a-zà-ÿ0-9]{3,}", content))
+    overlap = len(tokens & memory_tokens) / max(1, len(tokens)) if tokens else 0.0
+    phrase_bonus = 0.35 if len(str(query or "")) > 8 and str(query).casefold() in content else 0.0
+    permanence = 0.08 if row.get("is_permanent", True) else 0.0
+    importance = max(1, min(5, int(row.get("importance", 3)))) * 0.025
+    confidence = float(row.get("confidence", 0.75) or 0.75)
+    return overlap + phrase_bonus + permanence + importance + confidence * 0.08
+
 def db_connect():
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
@@ -115,10 +154,15 @@ def ensure_db_schema():
                 id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
                 category TEXT NOT NULL DEFAULT 'general', content TEXT NOT NULL,
                 importance INTEGER NOT NULL DEFAULT 3, is_permanent BOOLEAN NOT NULL DEFAULT TRUE,
-                expires_at TIMESTAMPTZ NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                expires_at TIMESTAMPTZ NULL, confidence REAL NOT NULL DEFAULT 0.75,
+                source TEXT NOT NULL DEFAULT 'manual', source_conversation_id TEXT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )""",
             "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS is_permanent BOOLEAN NOT NULL DEFAULT TRUE",
+            "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS confidence REAL NOT NULL DEFAULT 0.75",
+            "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual'",
+            "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS source_conversation_id TEXT NULL",
             "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL",
             """CREATE UNIQUE INDEX IF NOT EXISTS alex_memories_dedup
                 ON alex_memories(owner_id, character_id, LOWER(content))""",
@@ -133,7 +177,14 @@ def ensure_db_schema():
                 title TEXT NOT NULL DEFAULT 'Nova conversa', messages JSONB NOT NULL DEFAULT '[]'::jsonb,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), PRIMARY KEY(owner_id, id)
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_conversations_recent ON alex_conversations(owner_id, character_id, updated_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_conversations_recent ON alex_conversations(owner_id, character_id, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_memory_history (
+                id BIGSERIAL PRIMARY KEY, memory_id TEXT NOT NULL, owner_id TEXT NOT NULL,
+                character_id TEXT NOT NULL, action TEXT NOT NULL, old_content TEXT NULL,
+                new_content TEXT NULL, source TEXT NOT NULL DEFAULT 'system',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_memory_history_recent ON alex_memory_history(owner_id, character_id, created_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -147,7 +198,7 @@ def db_list_memories(character_id, search="", category=""):
     category = str(category or "").strip()[:40]
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id, character_id, category, content, importance, is_permanent,
-            expires_at, created_at, updated_at FROM alex_memories
+            confidence, source, source_conversation_id, expires_at, created_at, updated_at FROM alex_memories
             WHERE owner_id=%s AND character_id=%s
             AND (expires_at IS NULL OR expires_at > NOW())
             AND (%s = '' OR content ILIKE %s)
@@ -156,7 +207,7 @@ def db_list_memories(character_id, search="", category=""):
             ("owner", character_id, search, "%" + search + "%", category, category))
         return cur.fetchall()
 
-def db_save_memory(character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
+def db_save_memory(character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30, confidence=0.75, source="manual", source_conversation_id=None):
     ensure_db_schema()
     content = str(content).strip()[:2000]
     if not content:
@@ -168,6 +219,8 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
         days = max(1, min(365, int(expires_in_days)))
     except (TypeError, ValueError):
         days = 30
+    confidence = max(0.0, min(1.0, float(confidence)))
+    source = str(source or "manual")[:40]
     memory_id = str(uuid.uuid4())
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id FROM alex_memories WHERE owner_id=%s AND character_id=%s AND LOWER(content)=LOWER(%s) LIMIT 1", ("owner", character_id, content))
@@ -175,15 +228,16 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
         if existing:
             memory_id = existing["id"]
             cur.execute("""UPDATE alex_memories SET category=%s, importance=%s, is_permanent=%s,
+                confidence=%s, source=%s, source_conversation_id=%s,
                 expires_at=CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END,
                 updated_at=NOW() WHERE id=%s AND owner_id=%s""",
-                (category, importance, is_permanent, is_permanent, days, memory_id, "owner"))
+                (category, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days, memory_id, "owner"))
         else:
             cur.execute("""INSERT INTO alex_memories
-                (id, owner_id, character_id, category, content, importance, is_permanent, expires_at)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,
+                (id, owner_id, character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, expires_at)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                 CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END)""",
-                (memory_id, "owner", character_id, category, content, importance, is_permanent, is_permanent, days))
+                (memory_id, "owner", character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days))
     return memory_id
 
 def db_update_memory(memory_id, character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
@@ -592,12 +646,7 @@ class Handler(BaseHTTPRequestHandler):
                             db_delete_memories_matching(character_id, phrase)
                     saved_memories = db_list_memories(character_id)
                     if saved_memories:
-                        words = set(re.findall(r"[a-zà-ÿ0-9]{3,}", message.lower()))
-                        def relevance(row):
-                            tokens = set(re.findall(r"[a-zà-ÿ0-9]{3,}", row["content"].lower()))
-                            overlap = len(words & tokens)
-                            return (overlap, bool(row.get("is_permanent", True)), int(row.get("importance", 3)))
-                        ranked = sorted(saved_memories, key=relevance, reverse=True)[:20]
+                        ranked = sorted(saved_memories, key=lambda row: memory_relevance(message, row), reverse=True)[:12]
                         memory_context = "\n".join(
                             "- [" + row["category"] + (" · temporária" if not row.get("is_permanent", True) else " · permanente") + "] " + row["content"]
                             for row in ranked
