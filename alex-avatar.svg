@@ -21,6 +21,10 @@
 .arm-wave{transform-box:fill-box;transform-origin:18% 16%}
 .waving .arm-wave{animation:waveHello 1.15s cubic-bezier(.35,.05,.25,1) 1}
 @keyframes waveHello{0%,100%{transform:rotate(0)}18%{transform:rotate(-42deg)}36%{transform:rotate(-22deg)}54%{transform:rotate(-46deg)}72%{transform:rotate(-24deg)}}
+.expression-happy .mouth{stroke:#b65f78;stroke-width:5}.expression-happy .face{filter:drop-shadow(0 0 5px #ffc2cb55)}
+.expression-curious .eyes{transform:translateY(-3px)}.expression-curious .mouth{transform:scale(.8)}
+.expression-sleepy .eyes{transform:scaleY(.7)}.expression-sleepy .eyelid{transform:scaleY(.35)}
+.arm-wave{transform-box:fill-box;transform-origin:18% 16%}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <ellipse cx="260" cy="710" rx="160" ry="25" fill="#9b70ff" opacity=".2" filter="url(#glow)"/>
