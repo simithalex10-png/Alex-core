@@ -56,9 +56,7 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             def cursor(self):
                 return self.cur
 
-        with patch("agent_store.ensure_schema"), \\
-             patch("agent_store._connect", side_effect=[Connection(True), Connection(False)]), \\
-             patch("agent_store.time.sleep") as sleep:
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", side_effect=[Connection(True), Connection(False)]), patch("agent_store.time.sleep") as sleep:
             self.assertEqual(agent_store.list_runnable_tasks(), ["task-1"])
             sleep.assert_called_once_with(0.1)
 
@@ -82,9 +80,7 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             def cursor(self):
                 return Cursor()
 
-        with patch("agent_store.ensure_schema"), \\
-             patch("agent_store._connect", return_value=Connection()), \\
-             patch("agent_store.time.sleep") as sleep:
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=Connection()), patch("agent_store.time.sleep") as sleep:
             with self.assertRaises(DatabaseError):
                 agent_store.list_runnable_tasks()
             sleep.assert_not_called()
