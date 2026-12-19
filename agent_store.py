@@ -292,6 +292,13 @@ def advance_task(task_id, actor="admin"):
 def fail_task(task_id, message, actor="system"):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE",(OWNER,task_id))
+        task=cur.fetchone()
+        if not task or task["status"] not in ("approved","running"):
+            cur.execute("""UPDATE alex_agent_steps SET status=%s,updated_at=NOW()
+                WHERE owner_id=%s AND task_id=%s AND status='running'""",
+                ("cancelled" if task and task["status"]=="cancelled" else "pending",OWNER,task_id))
+            return False
         cur.execute("""SELECT id,attempts FROM alex_agent_steps
             WHERE owner_id=%s AND task_id=%s AND status='running' FOR UPDATE""",(OWNER,task_id))
         step=cur.fetchone()
@@ -411,7 +418,7 @@ def recover_stale_steps():
         recovered=cur.rowcount
         if recovered:
             cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
-                WHERE owner_id=%s AND status='running' AND EXISTS
+                WHERE owner_id=%s AND status='running' AND updated_at < NOW() - INTERVAL '5 minutes' AND EXISTS
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
                  AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""",(OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
