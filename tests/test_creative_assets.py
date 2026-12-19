@@ -51,6 +51,18 @@ class VisualProviderTests(unittest.TestCase):
         self.assertEqual(payload["contents"][0]["parts"][0]["inlineData"]["mimeType"], "image/png")
         self.assertEqual(payload["contents"][0]["parts"][1]["text"], "preserve this character")
 
+    def test_openai_edit_adapter_forwards_reference_files(self):
+        raw = bytes.fromhex("89504e470d0a1a0a") + b"reference"
+        fake = {"data": [{"b64_json": "aGVsbG8="}]}
+        with patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"}, clear=False), patch(
+            "image_engine._openai_request_multipart", return_value=fake
+        ) as request:
+            result = image_engine._openai_image("edit this character", [{"content": raw, "mime_type": "image/png"}])
+        self.assertEqual(result["task"], "image_to_image")
+        self.assertEqual(request.call_args.args[1]["prompt"], "edit this character")
+        self.assertEqual(request.call_args.args[2][0][0], "image[]")
+        self.assertEqual(request.call_args.args[2][0][3], raw)
+
     def test_provider_fallback_only_uses_configured_adapters(self):
         with patch("image_engine.provider_capabilities", return_value={
             "gemini": {"configured": True}, "openai": {"configured": True}
