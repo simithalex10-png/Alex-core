@@ -76,9 +76,9 @@ class H(SimpleHTTPRequestHandler):
             if n>200000:self.json(413,{"error":"Mensagem muito grande"});return
             d=json.loads(self.rfile.read(n));msg=str(d.get("message","")).strip()
             if not msg:self.json(400,{"error":"Escreva uma mensagem."});return
-            system=IDENTITY+"\\n\\nInstruções do criador:\\n"+str(d.get("persona",""))[:8000]
-            system+="\\n\\nMemória e notas:\\n"+"\\n".join(str(x)[:2000] for x in d.get("knowledge",[])[:40])
-            system+="\\n\\nDados fornecidos pelo usuário:\\n"+json.dumps(d.get("context",{}),ensure_ascii=False)[:12000]
+            system=IDENTITY+"\n\nInstruções do criador:\n"+str(d.get("persona",""))[:8000]
+            system+="\n\nMemória e notas:\n"+"\n".join(str(x)[:2000] for x in d.get("knowledge",[])[:40])
+            system+="\n\nDados fornecidos pelo usuário:\n"+json.dumps(d.get("context",{}),ensure_ascii=False)[:12000]
             history=d.get("history",[])
             messages=[{"role":"system","content":system}]
             if isinstance(history,list):
