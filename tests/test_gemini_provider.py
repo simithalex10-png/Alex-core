@@ -27,7 +27,7 @@ class GeminiProviderTests(unittest.TestCase):
     def setUp(self):
         self.env = patch.dict(os.environ, {
             "GEMINI_API_KEY": "test-secret",
-            "GEMINI_MODEL": "gemini-2.5-flash",
+            "GEMINI_MODEL": "gemini-3.5-flash-lite",
             "GEMINI_TIMEOUT_SECONDS": "12",
         }, clear=False)
         self.env.start()
@@ -37,7 +37,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def _success_requests(self, answer="Resposta Gemini"):
         return [
-            (200, {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"candidates": [{"content": {"parts": [{"text": answer}]}}],
                    "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7}}, {}),
         ]
@@ -53,7 +53,7 @@ class GeminiProviderTests(unittest.TestCase):
             with patch.object(gemini, "_request", side_effect=self._success_requests()):
                 answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(answer, "Resposta Gemini")
-        self.assertEqual(model, "gemini-2.5-flash")
+        self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(meta["result"], "success")
 
     def test_invalid_model_identifier(self):
@@ -73,7 +73,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def test_empty_response(self):
         responses = [
-            (200, {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"candidates": []}, {}),
         ]
         with patch.object(gemini, "_request", side_effect=responses):
@@ -83,7 +83,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def test_blocked_response(self):
         responses = [
-            (200, {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"promptFeedback": {"blockReason": "SAFETY"}}, {}),
         ]
         with patch.object(gemini, "_request", side_effect=responses):
