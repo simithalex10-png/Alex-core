@@ -27,8 +27,15 @@ PROVIDERS = {
     "together": {"label": "Together AI", "url": "https://api.together.xyz/v1/chat/completions", "key": "TOGETHER_API_KEY", "model": "TOGETHER_MODEL", "default": "meta-llama/Llama-3.3-70B-Instruct-Turbo"},
 }
 
+def provider_key(cfg):
+    # Aceita o nome padrao e nomes alternativos configurados no Render.
+    candidates = [cfg["key"]]
+    if cfg["key"] == "GEMINI_API_KEY":
+        candidates += ["gemini.ia", "Key.grmini"]
+    return next((os.environ.get(name, "").strip() for name in candidates if os.environ.get(name, "").strip()), "")
+
 def configured_providers():
-    return [{"id": name, "label": cfg["label"], "configured": bool(os.environ.get(cfg["key"]))} for name, cfg in PROVIDERS.items()]
+    return [{"id": name, "label": cfg["label"], "configured": bool(provider_key(cfg))} for name, cfg in PROVIDERS.items()]
 
 def ollama_request(path, payload=None, timeout=30):
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -38,9 +45,9 @@ def ollama_request(path, payload=None, timeout=30):
 
 def remote_chat(provider, messages):
     cfg = PROVIDERS[provider]
-    key = os.environ.get(cfg["key"], "").strip()
+    key = provider_key(cfg)
     if not key:
-        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor (" + cfg["key"] + ").")
+        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Configure GEMINI_API_KEY ou gemini.ia.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
     payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
@@ -203,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Provedor selecionado inválido."})
                 return
             if selected == "auto":
-                available = [name for name, cfg in PROVIDERS.items() if os.environ.get(cfg["key"])]
+                available = [name for name, cfg in PROVIDERS.items() if provider_key(cfg)]
                 if available:
                     selected = "gemini" if "gemini" in available else ("openai" if "openai" in available else available[0])
                 else:
