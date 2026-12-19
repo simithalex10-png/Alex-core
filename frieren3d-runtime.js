@@ -3,7 +3,7 @@
  * Loads real VRM/GLB assets only when an explicit model URL is supplied.
  * The existing 2D avatar remains the fallback; no fake rig or clips are created.
  */
-const PRESETS = new Set(["neutral", "happy", "relaxed", "sad", "angry", "surprised", "aa", "ih", "ou", "ee", "oh"]);
+const PRESETS = new Set(["happy", "relaxed", "sad", "angry", "surprised", "blink", "aa", "ih", "ou", "ee", "oh"]);
 const CDN = "https://cdn.jsdelivr.net/npm";
 
 export class Frieren3DRuntime {
@@ -184,7 +184,9 @@ export class Frieren3DRuntime {
 
   setExpression(name, weight = 1) {
     const manager = this.vrm?.expressionManager;
-    const preset = String(name || "").toLowerCase();
+    const requested = String(name || "").toLowerCase();
+    const aliases = { neutral: "relaxed", calm: "relaxed", smile: "happy", curious: "surprised", sleepy: "blink" };
+    const preset = aliases[requested] || requested;
     if (!manager || !PRESETS.has(preset)) return false;
     const numericWeight = Number(weight);
     if (!Number.isFinite(numericWeight)) return false;
