@@ -30,7 +30,7 @@ class AgentToolTests(unittest.TestCase):
             run_tool("shell", {"command": "echo unsafe"})
 
     def test_text_file_analysis_only_uses_supplied_text(self):
-        result = run_tool("analyze_text_file", {"filename": "notes.txt", "content": "linha um\\nlinha dois"})
+        result = run_tool("analyze_text_file", {"filename": "notes.txt", "content": "linha um\nlinha dois"})
         self.assertEqual(result["lines"], 2)
         self.assertIn("nenhum arquivo do servidor", result["note"])
 
