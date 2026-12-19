@@ -165,3 +165,10 @@ Defina como variáveis privadas:
 - Para S3 compatível, configure `ALEX_ASSET_STORAGE_BACKEND=s3`, `ALEX_S3_BUCKET`, `ALEX_S3_ACCESS_KEY_ID`, `ALEX_S3_SECRET_ACCESS_KEY`, `ALEX_S3_REGION` e, para R2/MinIO, `ALEX_S3_ENDPOINT_URL`.
 - Objetos são gravados sem ACL pública e só são recuperados pelo backend autenticado. A aplicação não cria URLs públicas nem presigned URLs.
 - Não há migração automática de blobs antigos do PostgreSQL para S3; configure e planeje a migração antes de trocar o backend.
+
+
+### Planejamento com Gemini
+- O pipeline local continua disponível sem enviar dados a terceiros.
+- Há uma opção explícita no Creative Studio para enviar o roteiro e os atributos textuais de identidade ao Gemini e receber um plano JSON de cenas.
+- A opção vem desmarcada por padrão e não envia imagens de referência. A saída é validada contra o schema de cenas e os traços imutáveis antes de ser salva.
+- Os oito especialistas continuam sendo componentes locais determinísticos com responsabilidades separadas; não são oito LLMs independentes.
