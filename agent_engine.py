@@ -15,6 +15,7 @@ def build_intelligent_plan(title, description):
     prompt = """Crie um plano JSON para o agente Frieren.
 Use SOMENTE estas ferramentas e schemas:
 - generate_report: {title:string, content:string}
+- creative_ideation: {brief:string}
 - analyze_python: {source:string}
 - analyze_text_file: {filename:string, content:string}
 - search_web: {query:string}
@@ -24,7 +25,7 @@ Use SOMENTE estas ferramentas e schemas:
 Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais.
 Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"...","arguments":{...}}]}.
 Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
-Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/auditor),
+Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/creative/auditor),
 depends_on (lista de ids), priority (low/normal/high) e timeout_seconds (10-120).
 Escolha especialistas conforme suas funções. Use dependências somente quando necessárias.
 Não delegue uma ferramenta a um especialista sem permissão. Cada argumento deve vir do objetivo,
