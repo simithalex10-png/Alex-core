@@ -1,0 +1,38 @@
+import unittest
+from agent_tools import registry, run_tool
+
+
+class AgentToolTests(unittest.TestCase):
+    def test_registry_declares_scopes_and_risk(self):
+        tools = registry()
+        self.assertEqual({tool["name"] for tool in tools}, {
+            "plan_task", "analyze_python", "generate_report", "search_memory"
+        })
+        self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
+
+    def test_python_analysis_never_executes_source(self):
+        result = run_tool("analyze_python", {"source": "x = 1\n"})
+        self.assertTrue(result["valid_syntax"])
+        self.assertIn("não foi executado", result["note"])
+
+    def test_python_analysis_reports_syntax_error(self):
+        result = run_tool("analyze_python", {"source": "def broken(:\n"})
+        self.assertFalse(result["valid_syntax"])
+        self.assertEqual(result["findings"][0]["line"], 1)
+
+    def test_report_generation(self):
+        result = run_tool("generate_report", {"title": "Auditoria", "content": "Tudo revisado."})
+        self.assertIn("# Auditoria", result["report"])
+        self.assertIn("Tudo revisado.", result["report"])
+
+    def test_unknown_tool_is_rejected(self):
+        with self.assertRaises(ValueError):
+            run_tool("shell", {"command": "echo unsafe"})
+
+    def test_empty_report_is_rejected(self):
+        with self.assertRaises(ValueError):
+            run_tool("generate_report", {"title": "", "content": ""})
+
+
+if __name__ == "__main__":
+    unittest.main()
