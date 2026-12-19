@@ -6,7 +6,7 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 
 - Interface responsiva para celular e computador.
 - Chat com seleção automática ou manual de provedor.
-- Provedores compatíveis com API de chat: Gemini, OpenAI, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
+- Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, armazenadas no navegador.
 - Histórico de conversa local.
@@ -20,7 +20,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 1. Abra o [Blueprint do Render](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Fsimithalex10-png%2FAlex-core).
 2. Autorize o acesso ao repositório `simithalex10-png/Alex-core` e selecione a branch `main`.
 3. O Render lê o arquivo `render.yaml` e cria o serviço.
-4. Em Environment, configure `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey).
+4. Em Environment, configure `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey). O servidor também reconhece temporariamente a variável antiga `Key.grmini` para compatibilidade.
 5. Configure `ALEX_ACCESS_PASSWORD` com uma senha longa e exclusiva. Não reutilize sua senha de outros serviços.
 6. Salve e faça o deploy. Abra a URL HTTPS que o Render fornecer.
 7. No ALEX CORE, digite a mesma senha privada no campo de acesso e escolha Automático ou Google Gemini.
@@ -33,16 +33,16 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 |---|---|
 | `GEMINI_API_KEY` | Chave do Google Gemini |
 | `OPENAI_API_KEY` | Chave OpenAI |
-| `GROQ_API_KEY` | Chave Groq |
+| `ANTHROPIC_API_KEY` | Chave Anthropic |\n| `GROQ_API_KEY` | Chave Groq |
 | `DEEPSEEK_API_KEY` | Chave DeepSeek |
 | `OPENROUTER_API_KEY` | Chave OpenRouter |
 | `MISTRAL_API_KEY` | Chave Mistral |
 | `TOGETHER_API_KEY` | Chave Together AI |
-| `ALEX_ACCESS_PASSWORD` | Proteção opcional das rotas da API |
+| `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas (`/api/status` e `/api/provider-test`) |
 | `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | Modelo local preferido |
 
-Os nomes de modelo podem ser definidos por variáveis como `GEMINI_MODEL` ou `OPENAI_MODEL`. O modo Automático escolhe um provedor configurado, priorizando Gemini e depois OpenAI.
+Os nomes de modelo podem ser definidos por variáveis como `GEMINI_MODEL` ou `OPENAI_MODEL`. O modo Automático tenta, em sequência, os provedores que possuem chave configurada, priorizando Gemini e depois OpenAI. A presença de uma chave significa apenas que ela foi detectada, não que esteja válida ou com cota; use o botão Testar na área administrativa para validar a conexão. Se todos falharem, o servidor tenta Ollama quando disponível.
 
 ## Executar localmente e usar offline
 
@@ -58,10 +58,10 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 ## Privacidade e limites
 
 - As chaves ficam no ambiente do servidor, não no navegador.
-- A senha protege as rotas de status, pesquisa e chat quando configurada.
+- A senha protege `/api/status` e `/api/provider-test`. O chat (`/api/chat`) e a pesquisa (`/api/search`) são públicos; o chat possui um limite básico por IP. Não compartilhe o link publicamente se não quiser que terceiros consumam a cota do provedor.
 - O histórico, as notas e a personalidade são armazenados no navegador e não sincronizam automaticamente entre aparelhos.
 - No modo online, o conteúdo enviado é processado pelo provedor selecionado e segue as políticas dele.
-- No modo local, o processamento ocorre no Ollama do computador.
+- No modo local, o processamento ocorre no Ollama acessível pela URL definida em `OLLAMA_URL`. No Render, `127.0.0.1` aponta para o próprio contêiner, não para o seu iPhone ou computador pessoal; por padrão, o fallback local não estará disponível na hospedagem.
 - O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
 - O avatar atual é 2D animado e usa a voz disponível no navegador. Não é um modelo 3D realista nem uma voz neural exclusiva.
 
