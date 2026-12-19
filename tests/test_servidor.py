@@ -29,6 +29,7 @@ class CoreApiTests(unittest.TestCase):
             "ALEX_ACCESS_PASSWORD": "test-admin-password",
             "GEMINI_API_KEY": "test-key",
             "GEMINI_MODEL": "gemini-test-model",
+            "DATABASE_URL": "",
         }, clear=False)
         self.env.start()
         with servidor.CHAT_RATE_LOCK:
@@ -118,6 +119,27 @@ class CoreApiTests(unittest.TestCase):
         with patch("servidor.urllib.request.urlopen", return_value=FakeResponse()):
             with self.assertRaisesRegex(RuntimeError, "sem conteúdo"):
                 servidor.remote_chat("gemini", messages)
+
+    def test_memory_endpoint_requires_admin_authentication(self):
+        status, _ = self.request("/api/memory")
+        self.assertEqual(status, 401)
+
+    def test_memory_endpoint_reports_missing_database_without_leaking_details(self):
+        status, body = self.request("/api/memory", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 503)
+        self.assertIn("DATABASE_URL", body["error"])
+
+    def test_character_write_requires_admin_authentication(self):
+        status, _ = self.request("/api/characters", {"id": "test", "name": "Test", "personality": "Test"})
+        self.assertEqual(status, 401)
+
+    def test_conversation_delete_requires_admin_authentication(self):
+        req = urllib.request.Request(self.base + "/api/conversations?id=private", method="DELETE")
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            self.fail("Expected HTTP 401")
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 401)
 
     def test_non_object_json_returns_400(self):
         data = b"[]"
