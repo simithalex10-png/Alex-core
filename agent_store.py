@@ -388,7 +388,7 @@ def record_agent_review(task_id, cycle, step_key, reviewer_agent_id, review_type
         raise PermissionError("Somente o Auditor pode registrar uma auditoria.")
     if kind == "step" and reviewer not in ("researcher","developer","analyst","auditor","frieren"):
         raise ValueError("Revisor inválido.")
-    if decision not in ("approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
+    if decision not in ("reviewed","approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
         raise ValueError("Decisão de revisão inválida.")
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""INSERT INTO alex_agent_reviews
@@ -407,7 +407,7 @@ def hold_task_for_audit(task_id, reason):
         cur.execute("UPDATE alex_agent_tasks SET status='paused',error=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s AND status='completed'",
                     (str(reason)[:1000],OWNER,task_id))
         if cur.rowcount:
-            cur.execute("UPDATE alex_agent_runs SET status='paused' WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued')",(OWNER,task_id))
+            cur.execute("UPDATE alex_agent_runs SET status='paused' WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','completed')",(OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
                 VALUES(%s,%s,'auditor','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
@@ -419,7 +419,7 @@ def reject_task_after_audit(task_id, reason):
         cur.execute("UPDATE alex_agent_tasks SET status='failed',error=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s AND status='completed'",
                     (str(reason)[:1000],OWNER,task_id))
         if cur.rowcount:
-            cur.execute("UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','paused')",(str(reason)[:1000],OWNER,task_id))
+            cur.execute("UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','paused','completed')",(str(reason)[:1000],OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
                 VALUES(%s,%s,'auditor','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
@@ -468,7 +468,8 @@ def append_replan(task_id, normalized_steps, reason, max_cycles=3):
         cur.execute("UPDATE alex_agent_tasks SET status='approved',autonomy_cycle=%s,error=NULL,updated_at=NOW() WHERE owner_id=%s AND id=%s",
                     (next_cycle,OWNER,task_id))
         cur.execute("UPDATE alex_agent_runs SET status='queued',finished_at=NULL WHERE owner_id=%s AND task_id=%s AND status IN ('paused','completed','failed')",(OWNER,task_id))
-        cur.execute("INSERT INTO alex_agent_runs(id,task_id,owner_id,status) VALUES(%s,%s,%s,'queued')",(str(uuid.uuid4()),task_id,OWNER))
+        if cur.rowcount == 0:
+            cur.execute("INSERT INTO alex_agent_runs(id,task_id,owner_id,status) VALUES(%s,%s,%s,'queued')",(str(uuid.uuid4()),task_id,OWNER))
         cur.execute("SELECT COALESCE(MAX(version),0)+1 AS version FROM alex_agent_plan_versions WHERE owner_id=%s AND task_id=%s",(OWNER,task_id))
         version=cur.fetchone()["version"]
         plan=[{"id":s["id"],"title":s["title"],"agent_id":s["agent_id"],"depends_on":s["depends_on"],"tool":s["tool"]} for s in normalized]
