@@ -8,13 +8,13 @@ import character_core
 
 class VisualAssetValidationTests(unittest.TestCase):
     def test_accepts_png_jpeg_and_webp_signatures(self):
-        self.assertEqual(creative_assets.validate_image(b"\\x89PNG\\r\\n\\x1a\\nbody", "image/png"), "image/png")
-        self.assertEqual(creative_assets.validate_image(b"\\xff\\xd8\\xffbody", "image/jpeg"), "image/jpeg")
+        self.assertEqual(creative_assets.validate_image(b"\x89PNG\r\n\x1a\nbody", "image/png"), "image/png")
+        self.assertEqual(creative_assets.validate_image(b"\xff\xd8\xffbody", "image/jpeg"), "image/jpeg")
         self.assertEqual(creative_assets.validate_image(b"RIFFxxxxWEBPbody", "image/webp"), "image/webp")
 
     def test_rejects_mime_spoofing(self):
         with self.assertRaisesRegex(ValueError, "MIME"):
-            creative_assets.validate_image(b"\\x89PNG\\r\\n\\x1a\\nbody", "image/jpeg")
+            creative_assets.validate_image(b"\x89PNG\r\n\x1a\nbody", "image/jpeg")
 
     def test_rejects_svg_and_unknown_file_types(self):
         with self.assertRaisesRegex(ValueError, "Formato inválido"):
@@ -22,7 +22,7 @@ class VisualAssetValidationTests(unittest.TestCase):
 
     def test_rejects_oversized_files(self):
         with self.assertRaisesRegex(ValueError, "8 MB"):
-            creative_assets.validate_image(b"\\x89PNG\\r\\n\\x1a\\n" + b"x" * (creative_assets.MAX_IMAGE_BYTES + 1), "image/png")
+            creative_assets.validate_image(b"\x89PNG\r\n\x1a\n" + b"x" * (creative_assets.MAX_IMAGE_BYTES + 1), "image/png")
 
     def test_asset_types_are_allowlisted(self):
         self.assertEqual(creative_assets.ASSET_TYPES,
@@ -40,7 +40,7 @@ class VisualProviderTests(unittest.TestCase):
         self.assertFalse(caps["video"])
 
     def test_gemini_adapter_forwards_reference_image_parts(self):
-        raw = b"\\x89PNG\\r\\n\\x1a\\nreference"
+        raw = b"\x89PNG\r\n\x1a\nreference"
         fake = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": "aGVsbG8="}}]}}]}
         with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}, clear=False), patch(
             "image_engine._post_json", return_value=fake
