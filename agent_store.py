@@ -283,7 +283,7 @@ def _advance_task_unlocked(task_id, actor="admin"):
         tool_name = spec.get("tool")
         arguments = spec.get("arguments", {})
         from agent_collaboration import agent_for_tool, allowed_tool
-        specialist_id = agent_for_tool(tool_name)
+        specialist_id = str(step.get("agent_id") or agent_for_tool(tool_name))
         if not allowed_tool(specialist_id, tool_name):
             raise PermissionError("A ferramenta não está autorizada para o agente especialista.")
         result = run_tool(tool_name, arguments)
