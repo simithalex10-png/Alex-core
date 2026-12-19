@@ -21,6 +21,12 @@ from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
 import gemini_provider
+import model_hub
+import creative_core
+import creator_core
+import research_core
+import evolution_core
+import knowledge_core
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
@@ -261,13 +267,47 @@ def ensure_db_schema():
                 PRIMARY KEY(owner_id, environment, id),
                 CHECK (environment IN ('admin_adult_chat', 'admin_creator_chat'))
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_private_conversations_recent ON alex_private_conversations(owner_id, environment, updated_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_private_conversations_recent ON alex_private_conversations(owner_id, environment, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_knowledge_documents (
+                id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL,
+                content TEXT NOT NULL, digest TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE(owner_id, digest)
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_knowledge_documents_recent ON alex_knowledge_documents(owner_id, updated_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
                 for statement in statements:
                     cur.execute(statement)
         DB_SCHEMA_READY = True
+
+def save_knowledge_document(title, content, source="manual"):
+    normalized = knowledge_core.normalize_document(content)
+    title = str(title or "Documento sem título").strip()[:160]
+    source = str(source or "manual").strip()[:300]
+    ensure_db_schema()
+    document_id = str(uuid.uuid4())
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_knowledge_documents
+            (id, owner_id, title, content, digest, source)
+            VALUES(%s,%s,%s,%s,%s,%s)
+            ON CONFLICT(owner_id,digest) DO UPDATE SET title=EXCLUDED.title,
+            content=EXCLUDED.content, source=EXCLUDED.source, updated_at=NOW()
+            RETURNING id""", (document_id, "owner", title, normalized["content"], normalized["digest"], source))
+        return cur.fetchone()["id"]
+
+
+def search_knowledge_documents(query, limit=8):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, title, content, source, created_at, updated_at
+            FROM alex_knowledge_documents WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 500""", ("owner",))
+        rows = cur.fetchall()
+    ranked = knowledge_core.rank_documents(query, rows, limit)
+    return [{"id": row["id"], "title": row["title"], "content": row["content"][:3000],
+             "source": row["source"], "updated_at": row["updated_at"]} for row in ranked]
+
 
 def save_private_conversation(environment, conversation_id, messages, provider="gemini", model=""):
     if environment not in ("admin_adult_chat", "admin_creator_chat"):
@@ -556,6 +596,24 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX CORE] Histórico privado indisponível: " + type(exc).__name__)
                 self.send_json(503, {"ok": False, "error": "Histórico privado indisponível."})
             return
+        if path == "/api/omnibrain/models":
+            if not self.require_access():
+                return
+            self.send_json(200, {"models": model_hub.list_models()})
+            return
+        if path == "/api/omnibrain/knowledge":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0][:500]
+            if not query:
+                self.send_json(400, {"error": "Informe o termo de pesquisa."})
+                return
+            try:
+                self.send_json(200, {"documents": search_knowledge_documents(query)})
+            except Exception as exc:
+                print("[ALEX CORE] Pesquisa no conhecimento falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "Base de conhecimento indisponível."})
+            return
         if path == "/api/provider-telemetry":
             if not self.require_access():
                 return
@@ -842,7 +900,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -866,6 +924,31 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
                 return
+            if request_path == "/api/omnibrain/knowledge":
+                title = str(data.get("title", "")).strip()[:160]
+                content = str(data.get("content", "")).strip()
+                if not content:
+                    self.send_json(400, {"error": "O conteúdo do documento está vazio."})
+                    return
+                try:
+                    document_id = save_knowledge_document(title, content, data.get("source", "manual"))
+                    self.send_json(201, {"ok": True, "id": document_id})
+                except Exception as exc:
+                    print("[ALEX CORE] Indexação de conhecimento falhou: " + type(exc).__name__)
+                    self.send_json(503, {"error": "Não foi possível indexar o documento."})
+                return
+            if request_path == "/api/omnibrain/research":
+                try:
+                    self.send_json(200, {"brief": research_core.build_research_brief(data.get("question", ""), data.get("sources", []))})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                return
+            if request_path == "/api/omnibrain/evolution":
+                try:
+                    self.send_json(202, evolution_core.propose_evolution(data.get("goal", ""), data.get("constraints", [])))
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                return
             if request_path == "/api/admin/adult/chat":
                 message = str(data.get("message", "")).strip()[:5000]
                 if not message:
@@ -885,7 +968,7 @@ class Handler(BaseHTTPRequestHandler):
                         if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
                             clean_history.append({"role": item["role"], "content": item["content"][:5000]})
                 adult_system = IDENTITY + "\n\nAMBIENTE ADULTO PRIVADO: namespace admin_adult_chat, separado de Frieren, personagens e chat público. "
-                adult_system += "Converse sobre temas adultos entre adultos, erotismo ficcional consensual e nudez artística adulta quando permitido pelo provedor e pela legislação. "
+                adult_system += creative_core.build_creative_context("adult_private") + " "
                 adult_system += "Todos os participantes devem ser adultos; não produza conteúdo sexual envolvendo menores, coerção, exploração ou pessoas reais sem consentimento. "
                 adult_system += "Não alegue capacidades que o provedor não oferece. Não acesse credenciais, dados privados ou ferramentas administrativas."
                 messages = [{"role": "system", "content": adult_system}] + clean_history + [{"role": "user", "content": message}]
