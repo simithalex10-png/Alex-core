@@ -638,6 +638,8 @@ class Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
         except ValueError as exc:
+            self.send_json(400, {"error": str(exc)[:200]})
+        except ValueError as exc:
             self.send_json(400, {"error": str(exc)[:160]})
         except Exception as exc:
             print("[ALEX CORE] Falha ao editar memória: " + type(exc).__name__ + ": " + str(exc)[:200])
