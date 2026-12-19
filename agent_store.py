@@ -78,6 +78,7 @@ def ensure_schema():
                 cur.execute(sql)
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS last_error TEXT NULL")
+            cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NULL")
             # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
             # são somente leitura ou geração de texto, então podem ser repetidas.
             cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
@@ -94,6 +95,17 @@ def ensure_schema():
                 ("frieren", OWNER, "Frieren", "primary_agent",
                  "Maga élfica fictícia, calma, observadora, curiosa e gentil. Personalidade simulada e persistente.",
                  json.dumps({"avatar":"frieren-default","autonomy":"approval_gated"})))
+            specialists = [
+                ("researcher","Pesquisador","research","Curioso, metódico e orientado a fontes verificáveis."),
+                ("developer","Desenvolvedor","engineering","Cuidadoso com código, testes e alterações pequenas."),
+                ("analyst","Analista","analysis","Objetivo, quantitativo e atento a evidências."),
+                ("auditor","Auditor","security","Cético, rigoroso e focado em riscos e conformidade."),
+            ]
+            for agent_id,name,role,personality in specialists:
+                cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
+                    VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
+                    ON CONFLICT(owner_id,id) DO NOTHING""",
+                    (agent_id,OWNER,name,role,personality,json.dumps({"autonomy":"approval_gated"})))
         _READY = True
 
 
@@ -225,7 +237,7 @@ def advance_task(task_id, actor="admin"):
         step = cur.fetchone()
         if not step:
             raise ValueError("Não há etapas pendentes para executar.")
-        cur.execute("UPDATE alex_agent_steps SET status='running',attempts=attempts+1,last_error=NULL,updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='pending'", (step["id"],OWNER))
+        cur.execute("UPDATE alex_agent_steps SET status='running',attempts=attempts+1,last_error=NULL,next_attempt_at=NULL,updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='pending'", (step["id"],OWNER))
         if cur.rowcount != 1:
             raise ValueError("Esta etapa já foi reivindicada por outra execução.")
         cur.execute("UPDATE alex_agent_tasks SET status='running',updated_at=NOW() WHERE owner_id=%s AND id=%s", (OWNER,task_id))
@@ -280,16 +292,33 @@ def advance_task(task_id, actor="admin"):
 def fail_task(task_id, message, actor="system"):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
-        cur.execute("""UPDATE alex_agent_tasks SET status='failed',error=%s,updated_at=NOW()
-            WHERE owner_id=%s AND id=%s AND status IN ('approved','running')""", (str(message)[:1000],OWNER,task_id))
-        if not cur.rowcount:
+        cur.execute("""SELECT id,attempts FROM alex_agent_steps
+            WHERE owner_id=%s AND task_id=%s AND status='running' FOR UPDATE""",(OWNER,task_id))
+        step=cur.fetchone()
+        if not step:
             return False
-        cur.execute("""UPDATE alex_agent_steps SET status='failed',last_error=%s,updated_at=NOW()
-            WHERE owner_id=%s AND task_id=%s AND status='running'""", (str(message)[:1000],OWNER,task_id))
+        if step["attempts"] < 3:
+            delay = 5 * (2 ** (step["attempts"] - 1))
+            cur.execute("""UPDATE alex_agent_steps SET status='pending',last_error=%s,
+                next_attempt_at=NOW() + (%s * INTERVAL '1 second'),updated_at=NOW()
+                WHERE id=%s AND owner_id=%s""",(str(message)[:1000],delay,step["id"],OWNER))
+            cur.execute("""UPDATE alex_agent_tasks SET status='approved',error=%s,updated_at=NOW()
+                WHERE owner_id=%s AND id=%s""",(str(message)[:1000],OWNER,task_id))
+            cur.execute("""UPDATE alex_agent_runs SET status='queued',error=%s
+                WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""",(str(message)[:1000],task_id,OWNER))
+            action="retry_scheduled"
+            detail="Tentativa "+str(step["attempts"])+" de 3. Nova tentativa em "+str(delay)+"s: "+str(message)[:350]
+        else:
+            cur.execute("""UPDATE alex_agent_steps SET status='failed',last_error=%s,updated_at=NOW()
+                WHERE id=%s AND owner_id=%s""",(str(message)[:1000],step["id"],OWNER))
+            cur.execute("""UPDATE alex_agent_tasks SET status='failed',error=%s,updated_at=NOW()
+                WHERE owner_id=%s AND id=%s AND status IN ('approved','running')""",(str(message)[:1000],OWNER,task_id))
+            cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
+                WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""",(str(message)[:1000],task_id,OWNER))
+            action="failed"
+            detail=str(message)[:500]
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-            VALUES(%s,%s,%s,'failed',%s)""", (task_id,OWNER,actor,str(message)[:500]))
-        cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
-            WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""", (str(message)[:1000],task_id,OWNER))
+            VALUES(%s,%s,%s,%s,%s)""",(task_id,OWNER,actor,action,detail))
         return True
 
 
@@ -353,3 +382,47 @@ def update_agent_profile(agent_id, changes):
             WHERE owner_id=%s AND id=%s""",(row["personality"],json.dumps(config,ensure_ascii=False),OWNER,agent_id))
         cur.execute("SELECT id,name,role,personality,status,config,created_at,updated_at FROM alex_agents WHERE owner_id=%s AND id=%s",(OWNER,agent_id))
         return cur.fetchone()
+
+
+
+def list_runnable_tasks(limit=5):
+    """Lista somente tarefas aprovadas com etapas pendentes e fila ativa."""
+    ensure_schema()
+    limit=max(1,min(5,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT t.id FROM alex_agent_tasks t
+            WHERE t.owner_id=%s AND t.status IN ('approved','running')
+            AND EXISTS (SELECT 1 FROM alex_agent_runs r WHERE r.task_id=t.id
+                AND r.owner_id=t.owner_id AND r.status IN ('queued','running'))
+            AND EXISTS (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=t.id
+                AND s.owner_id=t.owner_id AND s.status='pending'
+                AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW()))
+            ORDER BY t.priority DESC,t.created_at ASC LIMIT %s""",(OWNER,limit))
+        return [row["id"] for row in cur.fetchall()]
+
+
+def recover_stale_steps():
+    """Recupera claims abandonados sem tocar em etapas ainda recentes."""
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
+            WHERE owner_id=%s AND status='running'
+            AND updated_at < NOW() - INTERVAL '5 minutes'""",(OWNER,))
+        recovered=cur.rowcount
+        if recovered:
+            cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
+                WHERE owner_id=%s AND status='running' AND EXISTS
+                (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
+                 AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""",(OWNER,))
+            cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
+                WHERE owner_id=%s AND status='running'""",(OWNER,))
+        return recovered
+
+
+def record_activity(task_id, actor, action, detail):
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+            SELECT id,%s,%s,%s,%s FROM alex_agent_tasks WHERE owner_id=%s AND id=%s""",
+            (OWNER,str(actor)[:80],str(action)[:80],str(detail)[:2000],OWNER,task_id))
+        return cur.rowcount == 1
