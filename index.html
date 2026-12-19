@@ -252,7 +252,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </section>
 <section class="page" id="vision">
  <div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><div class="eyebrow">ALEX CORE · MULTIMODAL</div><h2>ALEX VISION</h2></div><span class="tag">ESTÚDIO CRIATIVO</span></div>
- <p class="sub">Transforme ideias em imagens originais. A geração usa os provedores de imagem configurados no servidor e mantém as chaves protegidas.</p></div>
+ <p class="sub">Transforme ideias em imagens originais. A geração usa os provedores de imagem configurados no servidor e mantém as chaves protegidas.</p>
+ <p class="foot" id="visionStorageStatus">Verificando armazenamento privado…</p></div>
  <div class="vision-layout">
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
@@ -483,6 +484,15 @@ $('visionPromptAssist').addEventListener('click',async()=>{
   $('visionPrompt').value=String(result.reply||'').slice(0,5000);toast('Prompt estruturado.');
  }catch(error){toast('Assistente: '+error.message)}finally{button.disabled=false}
 });
+async function loadVisualStorageStatus(){
+ try{
+  const data=await adminRequest('/api/creative/storage');
+  const storage=data.storage||{};
+  $('visionStorageStatus').textContent=storage.backend==='s3'&&storage.s3_configured
+   ?'Armazenamento privado S3 ativo. Os objetos não possuem URLs públicas.'
+   :'Armazenamento persistente no PostgreSQL · limite local de segurança: 128 MB. Configure S3 compatível para bibliotecas maiores.';
+ }catch(error){$('visionStorageStatus').textContent='Estado do armazenamento indisponível: '+error.message}
+}
 async function loadVideoCapabilities(){
  try{
   const data=await adminRequest('/api/creative/video/providers');
@@ -695,7 +705,7 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
- if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{})}
+ if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
