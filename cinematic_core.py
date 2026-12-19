@@ -30,6 +30,9 @@ def normalize_project(project):
         duration = int(scene.get("duration_seconds", 5))
         if duration < 1 or duration > 600:
             raise ValueError("Duração da cena deve ficar entre 1 e 600 segundos.")
+        scene_aspect = str(scene.get("aspect_ratio") or aspect)
+        if scene_aspect not in ALLOWED_ASPECTS:
+            raise ValueError("Proporção de uma cena não suportada.")
         clean["scenes"].append({
             "id": str(scene.get("id") or uuid.uuid4())[:100],
             "order": index + 1,
@@ -42,7 +45,7 @@ def normalize_project(project):
             "camera": str(scene.get("camera", ""))[:300],
             "lighting": str(scene.get("lighting", ""))[:300],
             "duration_seconds": duration,
-            "aspect_ratio": str(scene.get("aspect_ratio") or aspect),
+            "aspect_ratio": scene_aspect,
             "character_overrides": scene.get("character_overrides", {}) if isinstance(scene.get("character_overrides", {}), dict) else {},
             "continuity": {}
         })
