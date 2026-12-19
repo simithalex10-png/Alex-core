@@ -193,13 +193,23 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 #adminNav[hidden]{display:none!important}
 .auth-input-wrap input{display:block!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:2!important;pointer-events:auto!important;touch-action:manipulation!important;user-select:text!important;-webkit-user-select:text!important;-webkit-appearance:none!important;appearance:none!important;caret-color:#fff!important}
 .auth-input-wrap{isolation:isolate;position:relative}
-\n.voice-actions{align-items:center}.voice-actions #voiceModeButton{min-height:46px;padding:12px 17px;background:linear-gradient(120deg,#b99aff,#7450bb);box-shadow:0 8px 25px #956edc33}.voice-actions #voiceModeButton:focus-visible{outline:2px solid #d7c5ff;outline-offset:3px}@media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions #voiceModeButton{grid-column:1/-1;width:100%}.voice-actions #voiceToggle,.voice-actions #voiceTest{width:100%}}\n.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}.provider-test{border:1px solid #8b72b755;background:#302442;color:#e7d9ff;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:700}.provider-test:disabled{opacity:.45;cursor:not-allowed}.provider-test:active{transform:scale(.97)}@media(max-width:620px){.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}}#adminNav:not([hidden]){display:flex!important}\n.memory-manager{margin-top:18px}.memory-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.35fr);gap:10px;margin:16px 0}.memory-toolbar input,.memory-toolbar select{width:100%;min-width:0;min-height:44px;padding:10px 12px;background:#0b0913;border:1px solid var(--line);border-radius:12px;color:#fff}.admin-memory-list{display:grid;gap:9px}.memory-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid var(--line);background:#0e0c17;border-radius:13px}.memory-item p{margin:6px 0 0;color:#e7e0f2;font-size:13px;line-height:1.55;overflow-wrap:anywhere}.memory-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:10px}.memory-badge{border:1px solid #a88bd955;background:#392b50;color:#e8dcff;padding:4px 8px;border-radius:99px}.memory-actions{display:flex;gap:6px}.memory-actions button{font-size:11px;padding:8px 10px}.memory-empty{padding:18px;border:1px dashed var(--line);border-radius:13px;color:var(--muted);font-size:12px;text-align:center}@media(max-width:600px){.memory-toolbar{grid-template-columns:1fr}.memory-item{grid-template-columns:1fr}.memory-actions button{flex:1}}</style>
+\n.voice-actions{align-items:center}.voice-actions #voiceModeButton{min-height:46px;padding:12px 17px;background:linear-gradient(120deg,#b99aff,#7450bb);box-shadow:0 8px 25px #956edc33}.voice-actions #voiceModeButton:focus-visible{outline:2px solid #d7c5ff;outline-offset:3px}@media(max-width:520px){.voice-actions{display:grid;grid-template-columns:1fr 1fr}.voice-actions #voiceModeButton{grid-column:1/-1;width:100%}.voice-actions #voiceToggle,.voice-actions #voiceTest{width:100%}}\n.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}.provider-test{border:1px solid #8b72b755;background:#302442;color:#e7d9ff;border-radius:8px;padding:6px 9px;font-size:10px;font-weight:700}.provider-test:disabled{opacity:.45;cursor:not-allowed}.provider-test:active{transform:scale(.97)}@media(max-width:620px){.provider-row{grid-template-columns:minmax(0,1fr) auto auto 8px}}#adminNav:not([hidden]){display:flex!important}\n.memory-manager{margin-top:18px}.memory-toolbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.35fr);gap:10px;margin:16px 0}.memory-toolbar input,.memory-toolbar select{width:100%;min-width:0;min-height:44px;padding:10px 12px;background:#0b0913;border:1px solid var(--line);border-radius:12px;color:#fff}.admin-memory-list{display:grid;gap:9px}.memory-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;padding:13px;border:1px solid var(--line);background:#0e0c17;border-radius:13px}.memory-item p{margin:6px 0 0;color:#e7e0f2;font-size:13px;line-height:1.55;overflow-wrap:anywhere}.memory-meta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:10px}.memory-badge{border:1px solid #a88bd955;background:#392b50;color:#e8dcff;padding:4px 8px;border-radius:99px}.memory-actions{display:flex;gap:6px}.memory-actions button{font-size:11px;padding:8px 10px}.memory-empty{padding:18px;border:1px dashed var(--line);border-radius:13px;color:var(--muted);font-size:12px;text-align:center}@media(max-width:600px){.memory-toolbar{grid-template-columns:1fr}.memory-item{grid-template-columns:1fr}.memory-actions button{flex:1}}
+/* ALEX VISION */
+.vision-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.8fr);gap:16px;align-items:start}
+.vision-form{display:grid;gap:13px}.vision-form textarea{min-height:145px;resize:vertical;width:100%;line-height:1.6}
+.vision-preview{min-height:360px;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 20%,#38294f,#0b0913 75%);border:1px solid var(--line);border-radius:17px;padding:12px}
+.vision-preview img{display:block;max-width:100%;max-height:620px;object-fit:contain;border-radius:12px}
+.vision-empty{color:var(--muted);font-size:12px;text-align:center;line-height:1.8;padding:25px}
+.vision-meta{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;color:var(--muted);font-size:10px}
+.vision-actions{display:flex;gap:8px;flex-wrap:wrap}
+@media(max-width:800px){.vision-layout{grid-template-columns:1fr}.vision-preview{min-height:260px}.vision-preview img{max-height:480px}}
+</style>
 </head>
 <body>
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><button class="active" data-page="chat"><span>✧</span>Chat</button><button data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
+ <nav class="nav" aria-label="Navegação principal"><button class="active" data-page="chat"><span>✧</span>Chat</button><button data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main>
@@ -237,6 +247,22 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel characters-intro"><div class="panel-head"><div><div class="eyebrow">ALEX CORE · PERSONAGENS</div><h2>Seu elenco de personagens</h2></div><span class="tag" id="characterCount">0 PERSONAGENS</span></div><p class="sub">Crie personagens com identidade, personalidade e saudação próprias. Escolha um personagem ativo para orientar as respostas do chat e da Frieren.</p><div class="character-toolbar"><button class="btn primary" id="newCharacter" type="button">＋ Criar personagem</button><span class="foot">Os personagens ficam salvos neste navegador.</span></div></div>
   <div class="characters-columns"><div class="panel"><div class="panel-head"><h2>Personagens salvos</h2><span class="tag">BIBLIOTECA</span></div><div id="characterList" class="character-list" aria-live="polite"></div></div>
    <form class="panel character-editor" id="characterForm"><div class="panel-head"><h2 id="characterFormTitle">Novo personagem</h2><span class="tag" id="characterFormState">EDIÇÃO</span></div><input id="characterId" type="hidden"><div class="field-wrap"><label for="characterName">Nome</label><input class="field" id="characterName" maxlength="50" required placeholder="Ex.: Frieren"></div><div class="field-wrap"><label for="characterDescription">Descrição</label><textarea id="characterDescription" maxlength="500" placeholder="Quem é esse personagem?"></textarea></div><div class="field-wrap"><label for="characterPersonality">Personalidade e instruções</label><textarea id="characterPersonality" maxlength="5000" required placeholder="Como deve falar, agir e responder?"></textarea></div><div class="field-wrap"><label for="characterGreeting">Saudação inicial</label><textarea id="characterGreeting" maxlength="500" placeholder="Uma frase que aparece ao ativar o personagem."></textarea></div><div class="settings-actions"><button class="btn primary" id="saveCharacter" type="submit">Salvar personagem</button><button class="btn" id="cancelCharacter" type="button">Limpar</button></div><p class="foot" id="characterFeedback" role="status"></p></form>
+  </div>
+ </div>
+</section>
+<section class="page" id="vision">
+ <div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><div class="eyebrow">ALEX CORE · MULTIMODAL</div><h2>ALEX VISION</h2></div><span class="tag">ESTÚDIO CRIATIVO</span></div>
+ <p class="sub">Transforme ideias em imagens originais. A geração usa os provedores de imagem configurados no servidor e mantém as chaves protegidas.</p></div>
+ <div class="vision-layout">
+  <div class="panel vision-form">
+   <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
+   <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
+   <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
+   <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
+  </div>
+  <div class="panel"><div class="panel-head"><h2>Resultado</h2><span class="tag" id="visionProvider">AGUARDANDO</span></div>
+   <div class="vision-preview" id="visionPreview"><div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div></div>
+   <div class="vision-meta"><span id="visionModel">ALEX VISION</span><div class="vision-actions"><button class="btn" id="visionDownload" type="button" disabled>↓ Salvar imagem</button></div></div>
   </div>
  </div>
 </section>
@@ -310,6 +336,33 @@ let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.
 history=historyByCharacter[activeCharacterId]||history;
 let conversationId=conversationIds[activeCharacterId]||store.get('conversationId','conv-'+Date.now().toString(36));
 function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'frieren-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'frieren-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
+let visionImageData='';
+async function generateVisionImage(){
+ const prompt=$('visionPrompt').value.trim();
+ if(!prompt){toast('Descreva a imagem antes de gerar.');$('visionPrompt').focus();return}
+ if(!accessPassword||!adminAuth){toast('Entre na área administrativa para autorizar a geração.');showPage('adminLogin');return}
+ const style=$('visionStyle').value;
+ const fullPrompt=style?prompt+'\\n\\nArt direction: '+style:prompt;
+ const button=$('visionGenerate');button.disabled=true;button.textContent='Gerando…';
+ $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
+ $('visionProvider').textContent='PROCESSANDO';
+ try{
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt})});
+  if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
+  visionImageData=data.image;
+  const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
+  const preview=$('visionPreview');preview.replaceChildren(image);
+  $('visionProvider').textContent=String(data.provider||'IA').toUpperCase();
+  $('visionModel').textContent=data.model||'Imagem gerada';
+  $('visionDownload').disabled=false;
+  $('visionStatus').textContent='Imagem criada. Você pode salvá-la no aparelho.';
+  toast('Imagem gerada pelo ALEX VISION.');
+ }catch(error){$('visionStatus').textContent='Falha na geração: '+error.message;$('visionProvider').textContent='FALHA';toast('Não foi possível gerar a imagem.')}
+ finally{button.disabled=false;button.textContent='✧ Gerar imagem'}
+}
+$('visionGenerate').addEventListener('click',generateVisionImage);
+$('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
+$('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
