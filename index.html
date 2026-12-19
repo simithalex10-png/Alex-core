@@ -305,7 +305,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
      <input id="frieren3dFile" type="file" accept=".vrm,.glb,.gltf,model/gltf-binary,model/gltf+json">
      <label class="frieren-3d-light" for="frieren3dLight"><span>Iluminação</span><input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
      <div class="frieren-animation-row"><label for="frieren3dAnimation">Animação disponível no arquivo</label><select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></div>
-     <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido para ativar a visualização 3D. O arquivo permanece neste navegador. Expressões e animações dependem dos recursos reais do modelo; a fala atual usa movimento genérico de boca, sem sincronização por fonemas.</div>
+     <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido para ativar a visualização 3D. O arquivo permanece neste navegador. Expressões e animações dependem dos recursos reais do modelo; a fala atual usa movimento genérico de boca, não sincronização labial por fonemas.</div>
     </div>
    </div>
    <form class="composer frieren-composer" id="companionForm"><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para a Frieren"><button class="btn primary" type="submit">Enviar ↗</button></form>
