@@ -4,11 +4,11 @@ import hashlib
 
 
 def normalize_document(text, limit=20000):
-    value = re.sub(r"\s+, " ", str(text or "")).strip()
+    value = re.sub(r"\s+", " ", str(text or "")).strip()
     if not value:
         raise ValueError("Documento vazio.")
     value = value[:max(100, min(100000, int(limit)))]
-    digest = hashlib.sha256(re.sub(r"\\s+", " ", value.casefold()).strip().encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(value.casefold().encode("utf-8")).hexdigest()
     return {"content": value, "digest": digest}
 
 
