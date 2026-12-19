@@ -177,6 +177,26 @@ def record_provider_telemetry(item):
         print("[ALEX CORE] Telemetria do provedor indisponível: " + type(exc).__name__)
 
 
+def list_provider_telemetry(limit=20):
+    """Consulta fixa e limitada: somente metadados, sem prompts ou credenciais."""
+    try:
+        limit = max(1, min(50, int(limit)))
+    except (TypeError, ValueError):
+        limit = 20
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""CREATE TABLE IF NOT EXISTS alex_provider_telemetry (
+            id BIGSERIAL PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL,
+            occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), duration_ms INTEGER NULL,
+            result TEXT NOT NULL, http_status INTEGER NULL,
+            input_tokens INTEGER NULL, output_tokens INTEGER NULL,
+            error_category TEXT NULL
+        )""")
+        cur.execute("""SELECT id, provider, model, occurred_at, duration_ms, result,
+            http_status, input_tokens, output_tokens, error_category
+            FROM alex_provider_telemetry ORDER BY occurred_at DESC LIMIT %s""", (limit,))
+        return cur.fetchall()
+
+
 def db_connect():
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
@@ -478,6 +498,22 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
+            return
+        if path == "/api/provider-telemetry":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            raw_limit = query.get("limit", ["20"])[0]
+            try:
+                limit = max(1, min(50, int(raw_limit)))
+            except (TypeError, ValueError):
+                limit = 20
+            try:
+                rows = list_provider_telemetry(limit)
+                self.send_json(200, {"ok": True, "count": len(rows), "items": rows})
+            except Exception as exc:
+                print("[ALEX CORE] Consulta de telemetria indisponível: " + type(exc).__name__)
+                self.send_json(503, {"ok": False, "error": "Telemetria indisponível no momento."})
             return
         if path == "/api/status":
             if not self.require_access():
