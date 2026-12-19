@@ -20,6 +20,7 @@ TOOL_AGENT = {
     "analyze_python": ("developer", "Desenvolvedor"),
     "analyze_text_file": ("analyst", "Analista"),
     "generate_report": ("analyst", "Analista"),
+    "creative_ideation": ("creative", "Creative"),
 }
 
 
