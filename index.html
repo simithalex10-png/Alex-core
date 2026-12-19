@@ -257,6 +257,22 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
    <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
+   <div class="field-wrap" style="border:1px solid var(--line);border-radius:14px;padding:12px">
+    <label for="visionIdentitySelect">Identidade visual persistente</label>
+    <select id="visionIdentitySelect" class="select"><option value="">Sem personagem vinculado</option></select>
+    <div class="settings-actions"><button class="btn" id="visionIdentityLoad" type="button">Carregar perfil</button><button class="btn primary" id="visionIdentitySave" type="button">Salvar identidade</button></div>
+    <div class="field-wrap"><label for="visionIdentityName">Nome do personagem</label><input class="field" id="visionIdentityName" maxlength="80" placeholder="Ex.: Frieren"></div>
+    <div class="field-wrap"><label for="visionIdentityAge">Idade</label><input class="field" id="visionIdentityAge" type="number" min="0" max="3000" value="25"></div>
+    <div class="field-wrap"><label for="visionIdentityFace">Estrutura facial</label><input class="field" id="visionIdentityFace" maxlength="600" placeholder="Formato do rosto e traços distintivos"></div>
+    <div class="field-wrap"><label for="visionIdentityEyes">Cor exata dos olhos</label><input class="field" id="visionIdentityEyes" maxlength="120" placeholder="Ex.: verde-esmeralda"></div>
+    <div class="field-wrap"><label for="visionIdentityHair">Cabelo e penteado</label><input class="field" id="visionIdentityHair" maxlength="400" placeholder="Cor, comprimento, corte e penteado"></div>
+    <div class="field-wrap"><label for="visionIdentityAccessories">Acessórios característicos</label><input class="field" id="visionIdentityAccessories" maxlength="400" placeholder="Acessórios que devem permanecer"></div>
+    <div class="field-wrap"><label for="visionIdentityProportions">Proporções</label><input class="field" id="visionIdentityProportions" maxlength="300" placeholder="Proporções e silhueta"></div>
+    <div class="field-wrap"><label for="visionIdentityPalette">Paleta e direção artística</label><input class="field" id="visionIdentityPalette" maxlength="300" placeholder="Cores e estilo visual"></div>
+    <div class="field-wrap"><label for="visionIdentityWardrobe">Figurino atual</label><input class="field" id="visionIdentityWardrobe" maxlength="500" placeholder="Roupa desta variação"></div>
+    <div class="field-wrap"><label for="visionIdentityConstraints">O que não pode mudar</label><textarea id="visionIdentityConstraints" maxlength="800" placeholder="Ex.: formato do rosto, cor dos olhos e cabelo"></textarea></div>
+    <p class="foot" id="visionIdentityStatus">Salve o perfil para reutilizar a identidade em novas gerações.</p>
+   </div>
    <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionSurprise" type="button">✦ Criar ideia com IA</button><button class="btn" id="visionCharacter" type="button">♙ Usar personagem ativo</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
    <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
   </div>
@@ -365,7 +381,7 @@ async function generateVisionImage(){
  $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
  $('visionProvider').textContent='PROCESSANDO';
  try{
-  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt})});
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,character_id:$('visionIdentitySelect').value||undefined})});
   if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
   visionImageData=data.image;
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
@@ -378,7 +394,37 @@ async function generateVisionImage(){
  }catch(error){$('visionStatus').textContent='Falha na geração: '+error.message;$('visionProvider').textContent='FALHA';toast('Não foi possível gerar a imagem.')}
  finally{button.disabled=false;button.textContent='✧ Gerar imagem'}
 }
-$('visionGenerate').addEventListener('click',generateVisionImage);async function createVisionSurprise(){
+$('visionGenerate').addEventListener('click',generateVisionImage);
+let visualCharacterId='';
+async function loadVisualCharacters(){
+ if(!adminAuth)return;
+ const data=await adminRequest('/api/creative/characters');
+ const select=$('visionIdentitySelect');const selected=visualCharacterId||select.value;
+ select.innerHTML='<option value="">Sem personagem vinculado</option>';
+ (data.characters||[]).forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=(item.profile&&item.profile.name)||item.id;select.appendChild(option)});
+ if(selected&&Array.from(select.options).some(option=>option.value===selected))select.value=selected;
+}
+$('visionIdentitySelect').addEventListener('change',()=>{visualCharacterId=$('visionIdentitySelect').value});
+$('visionIdentityLoad').addEventListener('click',async()=>{
+ const id=$('visionIdentitySelect').value;if(!id){toast('Selecione um perfil visual.');return}
+ try{
+  const data=await adminRequest('/api/creative/characters?id='+encodeURIComponent(id));
+  const p=data.character.profile||{};
+  const fields={Name:'name',Age:'age',Face:'face',Eyes:'eye_color',Hair:'hairstyle',Accessories:'accessories',Proportions:'proportions',Palette:'palette',Wardrobe:'wardrobe',Constraints:'negative_constraints'};
+  Object.entries(fields).forEach(([key,field])=>{const element=$('visionIdentity'+key);if(element)element.value=p[field]??(field==='age'?25:'')});
+  visualCharacterId=id;$('visionIdentityStatus').textContent='Perfil carregado. A identidade será aplicada nas próximas gerações.';
+ }catch(error){$('visionIdentityStatus').textContent='Falha ao carregar: '+error.message}
+});
+$('visionIdentitySave').addEventListener('click',async()=>{
+ if(!accessPassword||!adminAuth){toast('Entre na Administração para salvar o perfil.');showPage('adminLogin');return}
+ const profile={name:$('visionIdentityName').value,age:Number($('visionIdentityAge').value||25),face:$('visionIdentityFace').value,eye_color:$('visionIdentityEyes').value,hairstyle:$('visionIdentityHair').value,accessories:$('visionIdentityAccessories').value,proportions:$('visionIdentityProportions').value,palette:$('visionIdentityPalette').value,art_direction:$('visionIdentityPalette').value,wardrobe:$('visionIdentityWardrobe').value,negative_constraints:$('visionIdentityConstraints').value};
+ try{
+  const data=await adminRequest('/api/creative/characters',{method:'POST',body:JSON.stringify({id:visualCharacterId||undefined,profile})});
+  visualCharacterId=data.character.id;$('visionIdentityStatus').textContent='Identidade salva no PostgreSQL · versão '+data.character.version;
+  await loadVisualCharacters();$('visionIdentitySelect').value=visualCharacterId;toast('Identidade visual salva.');
+ }catch(error){$('visionIdentityStatus').textContent='Falha ao salvar: '+error.message;toast('Não foi possível salvar o perfil.')}
+});
+async function createVisionSurprise(){
  if(!accessPassword||!adminAuth){toast('Entre na área administrativa para autorizar a criação.');showPage('adminLogin');return}
  const button=$('visionSurprise');button.disabled=true;button.textContent='Criando conceito…';
  try{
@@ -401,6 +447,7 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
+ if(id==='vision'&&adminAuth)loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
