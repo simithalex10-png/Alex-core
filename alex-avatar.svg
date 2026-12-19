@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 760" role="img" aria-label="ALEX, companheira virtual de cabelos prateados e olhos verdes">
+<defs>
+ <linearGradient id="hair" x2="1" y2="1"><stop stop-color="#fff"/><stop offset=".45" stop-color="#c9c3db"/><stop offset="1" stop-color="#77718e"/></linearGradient>
+ <linearGradient id="skin" x2=".8" y2="1"><stop stop-color="#fff0e8"/><stop offset="1" stop-color="#e8bdb5"/></linearGradient>
+ <linearGradient id="cloth" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#bfc4d8"/></linearGradient>
+ <linearGradient id="gold"><stop stop-color="#fff0a8"/><stop offset=".5" stop-color="#c99b42"/><stop offset="1" stop-color="#fff0bd"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="7"/></filter>
+</defs>
+<ellipse cx="260" cy="710" rx="160" ry="25" fill="#9b70ff" opacity=".2" filter="url(#glow)"/>
+<g class="hair-back">
+ <path d="M155 205C45 255 45 505 12 640c80-35 139-160 158-310M360 180c115 42 128 270 151 420-82-46-131-165-149-294" fill="url(#hair)" stroke="#a9a3bc" stroke-width="5"/>
+ <path d="M174 178C82 70 163 15 258 28c107-20 190 70 142 184l-32 175H142Z" fill="url(#hair)" stroke="#aaa4bd" stroke-width="5"/>
+</g>
+<path d="M112 245 30 210q38 92 115 110M408 242l84-45q-32 95-114 124" fill="#f4d7d5" stroke="#c8b7c9" stroke-width="5"/>
+<path d="M166 177Q245 75 350 160l55 135-54 55H161l-46-78Z" fill="url(#hair)" stroke="#a8a1b9" stroke-width="4"/>
+<path d="M185 170Q117 245 157 337q-5 85-70 160 112-31 139-157l26-163M338 154q92 65 51 190 6 88 83 150-111-25-140-155l-29-155" fill="url(#hair)" stroke="#aaa4bd" stroke-width="4"/>
+<path d="M168 200q-26 78 0 148l-40 62q-15-104 40-210M353 195q52 74 28 160l44 55q13-109-72-215" fill="none" stroke="#fff" stroke-width="8" opacity=".55"/>
+<path d="M168 230q-36-15-52 18 0 35 50 46M352 230q37-15 52 18 0 35-50 46" fill="url(#skin)" stroke="#d6b4b5" stroke-width="4"/>
+<path d="M183 153q77-63 154 0l30 135q-3 104-107 119-105-15-109-119Z" fill="url(#skin)" stroke="#d9b9b5" stroke-width="3"/>
+<path d="M174 230q24-60 85-71-42 51-37 107-42-32-48-36M348 221q-14-46-48-65 66 9 90 78-25-15-42-13" fill="url(#hair)" stroke="#aaa4bd" stroke-width="3"/>
+<g class="eyes">
+ <path d="M204 269q30-30 61 0-27 40-61 0M281 269q30-30 61 0-27 40-61 0" fill="#fff" stroke="#51465d" stroke-width="5"/>
+ <ellipse cx="237" cy="269" rx="13" ry="19" fill="#4ba994"/><ellipse cx="314" cy="269" rx="13" ry="19" fill="#4ba994"/>
+ <ellipse cx="237" cy="270" rx="6" ry="11" fill="#142d35"/><ellipse cx="314" cy="270" rx="6" ry="11" fill="#142d35"/>
+ <circle cx="242" cy="262" r="5" fill="white"/><circle cx="319" cy="262" r="5" fill="white"/>
+ <path d="M202 250q28-19 60 0M280 250q28-19 62 0" fill="none" stroke="#66546a" stroke-width="6" stroke-linecap="round"/>
+</g>
+<path d="M258 298q-8 18 2 20" fill="none" stroke="#c58f8d" stroke-width="3" stroke-linecap="round"/>
+<path d="M241 335q22 15 43 0" fill="none" stroke="#b76f7a" stroke-width="4" stroke-linecap="round"/>
+<ellipse cx="195" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/><ellipse cx="333" cy="316" rx="22" ry="10" fill="#e99d9e" opacity=".3"/>
+<path d="M218 382v53h84v-54" fill="url(#skin)"/>
+<path d="M125 760q-6-178 54-287l81-30 81 30q65 116 54 287Z" fill="url(#cloth)" stroke="#b5b5c9" stroke-width="5"/>
+<path d="m180 462 80 58 80-58-20 145H201Z" fill="#fff" stroke="url(#gold)" stroke-width="13"/>
+<path d="M242 470h36v130h-36z" fill="#242333"/>
+<path d="M175 451q85 34 170 0l-15 33q-70 34-140 0Z" fill="url(#gold)" stroke="#b78a3e" stroke-width="3"/>
+<path d="M151 585q108 49 218 0" fill="none" stroke="url(#gold)" stroke-width="17"/>
+<path d="M210 404q-30 20-47 51l-31 113 57 20 42-121M310 404q30 20 47 51l31 113-57 20-42-121" fill="url(#cloth)" stroke="#b5b5c9" stroke-width="5"/>
+<path d="M127 565q26 17 55 10l-10 33q-33 12-57-7Z M338 575q28 7 55-10l12 36q-24 19-57 7Z" fill="url(#gold)"/>
+<path d="M235 426q25 18 50 0" fill="none" stroke="#d6a34c" stroke-width="7"/>
+<circle cx="260" cy="450" r="11" fill="#a8323d" stroke="url(#gold)" stroke-width="5"/>
+<path d="M203 646q57 20 114 0" fill="none" stroke="#aaa6ba" stroke-width="5"/>
+<g fill="none" stroke="#fff" opacity=".65" stroke-width="5"><path d="M166 115q65-75 133-57M350 96q43 29 52 72M91 395q-20 79-53 115M430 420q22 58 52 83"/></g>
+</svg>
