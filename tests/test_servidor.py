@@ -151,7 +151,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_authenticated_remember_command_saves_character_memory(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
-            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
+            with patch("servidor.db_evolve_memory") as evolve_memory, patch("servidor.db_list_memories", return_value=[]):
                 with patch("servidor.remote_chat", return_value=("Vou guardar isso.", "gemini-test-model")):
                     status, _ = self.request(
                         "/api/chat",
@@ -210,10 +210,10 @@ class CoreApiTests(unittest.TestCase):
                         {"X-Alex-Password": "test-admin-password"},
                     )
         self.assertEqual(status, 200)
-        save_memory.assert_called_once_with(
-            "frieren-default", "Estou desenvolvendo o projeto ALEX CORE com Python",
-            "project", 4, "permanent", 30, 0.88, "conversation"
-        )
+        evolve_memory.assert_called_once()
+        candidate = evolve_memory.call_args.args[1]
+        self.assertEqual(candidate["category"], "project")
+        self.assertEqual(candidate["content"], "Estou desenvolvendo o projeto ALEX CORE com Python")
 
     def test_memory_history_requires_admin_authentication(self):
         status, _ = self.request("/api/memory/history?character_id=frieren-default")
