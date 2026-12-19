@@ -260,7 +260,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="field-wrap" style="border:1px solid var(--line);border-radius:14px;padding:12px">
     <label for="visionIdentitySelect">Identidade visual persistente</label>
     <select id="visionIdentitySelect" class="select"><option value="">Sem personagem vinculado</option></select>
-    <div class="settings-actions"><button class="btn" id="visionIdentityLoad" type="button">Carregar perfil</button><button class="btn primary" id="visionIdentitySave" type="button">Salvar identidade</button></div>
+    <div class="settings-actions"><button class="btn" id="visionIdentityLoad" type="button">Carregar perfil</button><button class="btn" id="visionIdentityVersions" type="button">Versões</button><button class="btn primary" id="visionIdentitySave" type="button">Salvar identidade</button></div>
     <div class="field-wrap"><label for="visionIdentityName">Nome do personagem</label><input class="field" id="visionIdentityName" maxlength="80" placeholder="Ex.: Frieren"></div>
     <div class="field-wrap"><label for="visionIdentityAge">Idade</label><input class="field" id="visionIdentityAge" type="number" min="0" max="3000" value="25"></div>
     <div class="field-wrap"><label for="visionIdentityFace">Estrutura facial</label><input class="field" id="visionIdentityFace" maxlength="600" placeholder="Formato do rosto e traços distintivos"></div>
@@ -534,6 +534,12 @@ $('visionIdentityLoad').addEventListener('click',async()=>{
   $('visionIdentityImmutable').value=(p.immutable_traits||[]).join('\\n');$('visionIdentityVariable').value=(p.variable_traits||[]).join('\\n');$('visionIdentityOutfits').value=(p.outfits||[]).map(x=>x.name+': '+x.description).join('\\n');
   visualCharacterId=id;$('visionIdentityStatus').textContent='Perfil carregado. A identidade será aplicada nas próximas gerações.';await loadVisualReferences();await loadVisualHistory();
  }catch(error){$('visionIdentityStatus').textContent='Falha ao carregar: '+error.message}
+});
+$('visionIdentityVersions').addEventListener('click',async()=>{
+ const id=$('visionIdentitySelect').value;if(!id){toast('Selecione um personagem.');return}
+ try{const data=await adminRequest('/api/creative/characters/versions?id='+encodeURIComponent(id));
+  const versions=data.versions||[];window.alert(versions.length?versions.map(item=>'Versão '+item.version+' · '+new Date(item.created_at).toLocaleString('pt-BR')+'\n'+(item.profile.name||id)).join('\n\n'):'Nenhuma versão registrada ainda.');
+ }catch(error){toast('Histórico: '+error.message)}
 });
 $('visionIdentitySave').addEventListener('click',async()=>{
  if(!accessPassword||!adminAuth){toast('Entre na Administração para salvar o perfil.');showPage('adminLogin');return}
