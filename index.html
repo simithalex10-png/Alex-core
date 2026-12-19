@@ -418,7 +418,7 @@ async function requestStatus(){
  const r=await fetch('/api/status',{headers:{'X-Alex-Password':accessPassword,'Accept':'application/json'},cache:'no-store'});
  const data=await r.json().catch(()=>({error:'Resposta inválida do servidor.'}));
  if(!r.ok)throw Error(data.error||('Falha de acesso HTTP '+r.status));
- lastStatus=data;adminAuth=true;
+ lastStatus=data;adminAuth=true;refreshAgentTasks().catch(()=>{});
  $('adminNav').hidden=false;
  const online=(data.providers||[]).filter(p=>p.id!=='local'&&p.configured),local=!!data.ollama&&(data.models||[]).length>0;
  $('connection').textContent=online.length?'Chave de IA detectada':local?'IA local detectada':'Núcleo conectado';
