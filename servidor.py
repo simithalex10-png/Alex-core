@@ -104,5 +104,7 @@ class H(SimpleHTTPRequestHandler):
         except Exception as e:self.json(500,{"error":"Erro local: "+str(e)[:200]})
     def log_message(self,fmt,*args):print("[ALEX CORE] "+fmt%args)
 if __name__=="__main__":
-    print("ALEX CORE: http://127.0.0.1:8765 | Ctrl+C encerra")
-    ThreadingHTTPServer(("127.0.0.1",8765),H).serve_forever()
+    host=os.environ.get("HOST","0.0.0.0")
+    port=int(os.environ.get("PORT","8765"))
+    print("ALEX CORE: servidor iniciado na porta "+str(port))
+    ThreadingHTTPServer((host,port),H).serve_forever()
