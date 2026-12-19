@@ -29,12 +29,14 @@ import research_core
 import evolution_core
 import knowledge_core
 import character_core
+import creative_assets
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
 ROOT = Path(__file__).resolve().parent
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
+MAX_UPLOAD_BODY = 12_000_000
 CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
@@ -626,6 +628,70 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
+        if path == "/api/creative/assets":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            asset_id = query.get("id", [""])[0].strip()
+            try:
+                if asset_id:
+                    asset = creative_assets.get_asset(asset_id)
+                    if not asset:
+                        self.send_json(404, {"error": "Referência não encontrada."})
+                        return
+                    raw = bytes(asset["content"])
+                    self.send_response(200)
+                    self.send_header("Content-Type", asset["mime_type"])
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.send_header("Cache-Control", "private, no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Content-Disposition", "inline; filename=reference")
+                    self.end_headers()
+                    self.wfile.write(raw)
+                else:
+                    character_id = query.get("character_id", [""])[0].strip()
+                    if not character_id:
+                        self.send_json(400, {"error": "Informe character_id."})
+                        return
+                    self.send_json(200, {"assets": creative_assets.list_assets(character_id)})
+            except Exception as exc:
+                print("[ALEX VISION] Falha ao consultar asset: " + type(exc).__name__)
+                self.send_json(503, {"error": "Armazenamento de referências indisponível."})
+            return
+        if path == "/api/creative/generations":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            character_id = query.get("character_id", [""])[0].strip() or None
+            try:
+                self.send_json(200, {"generations": creative_assets.list_generations(character_id)})
+            except Exception as exc:
+                print("[ALEX VISION] Histórico indisponível: " + type(exc).__name__)
+                self.send_json(503, {"error": "Histórico visual indisponível."})
+            return
+        if path == "/api/creative/characters/versions":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            character_id = query.get("id", [""])[0].strip()
+            if not character_id:
+                self.send_json(400, {"error": "Informe o identificador do personagem."})
+                return
+            try:
+                self.send_json(200, {"versions": character_core.list_character_versions(character_id)})
+            except Exception as exc:
+                self.send_json(503, {"error": "Histórico de identidade indisponível."})
+            return
+        if path == "/api/creative/video-projects":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            character_id = query.get("character_id", [""])[0].strip() or None
+            try:
+                self.send_json(200, {"projects": creative_assets.list_video_projects(character_id)})
+            except Exception as exc:
+                self.send_json(503, {"error": "Projetos cinematográficos indisponíveis."})
+            return
         if path == "/api/creative/characters":
             if not self.require_access():
                 return
@@ -898,7 +964,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/characters", "/api/conversations"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -909,7 +975,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, {"error": "Informe o identificador do item."})
             return
         try:
-            if path == "/api/memory":
+            if path == "/api/creative/assets":
+                deleted = creative_assets.delete_asset(item_id)
+            elif path == "/api/memory":
                 deleted = db_delete_memory(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
@@ -962,12 +1030,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/generations/review", "/api/creative/video-projects"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters")) and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/generations/review", "/api/creative/video-projects")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
@@ -978,13 +1046,51 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        if length <= 0 or length > MAX_BODY:
-            self.send_json(413 if length > MAX_BODY else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
+        body_limit = MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY
+        if length <= 0 or length > body_limit:
+            self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/creative/assets":
+                import base64
+                try:
+                    encoded = str(data.get("data_base64", ""))
+                    if not encoded or len(encoded) > 11_200_000:
+                        raise ValueError("Envie uma imagem de até 8 MB.")
+                    raw = base64.b64decode(encoded, validate=True)
+                    saved = creative_assets.create_asset(
+                        data.get("character_id"), raw, data.get("mime_type"),
+                        data.get("file_name"), data.get("asset_type", "primary"),
+                        data.get("label", ""), data.get("provider_allowed", False))
+                    self.send_json(201, {"ok": True, "asset": saved})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX VISION] Upload falhou: " + type(exc).__name__)
+                    self.send_json(503, {"error": "Não foi possível armazenar a referência no PostgreSQL."})
+                return
+            if request_path == "/api/creative/generations/review":
+                try:
+                    ok = creative_assets.review_generation(data.get("id"), data.get("decision"))
+                    self.send_json(200 if ok else 404, {"ok": ok})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                except Exception as exc:
+                    self.send_json(503, {"error": "Não foi possível registrar a avaliação."})
+                return
+            if request_path == "/api/creative/video-projects":
+                try:
+                    saved = creative_assets.save_video_project(data.get("project", {}), data.get("id"))
+                    self.send_json(200, {"ok": True, "project": saved, "video_provider_available": False,
+                                         "fallback": "keyframes_only"})
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)})
+                except Exception as exc:
+                    self.send_json(503, {"error": "Não foi possível salvar o projeto cinematográfico."})
                 return
             if request_path == "/api/creative/characters":
                 try:
@@ -1100,7 +1206,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(502, {"ok":False,"error":"A Frieren privada não conseguiu responder pelo provedor selecionado."})
                 return
             if request_path == "/api/images/generate":
-                from image_engine import generate_image
+                import image_engine
                 prompt = str(data.get("prompt", "")).strip()
                 if not prompt:
                     self.send_json(400, {"error": "Descreva a imagem que deseja criar."})
@@ -1108,21 +1214,43 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     character_profile = None
                     character_id = str(data.get("character_id", "")).strip()
+                    references = []
                     if character_id:
                         stored_character = character_core.get_character(character_id)
                         if not stored_character:
                             self.send_json(404, {"error": "Personagem visual não encontrado."})
                             return
                         character_profile = stored_character.get("profile")
-                    result = generate_image(prompt, character_profile=character_profile)
-                except ValueError as exc:
+                        references = creative_assets.provider_references(character_id, limit=5)
+                    count = max(1, min(4, int(data.get("variation_count", 1))))
+                    provider = str(data.get("provider", "auto")).lower()
+                    results = []
+                    generation_ids = []
+                    for index in range(count):
+                        result = image_engine.generate_image(prompt, character_profile=character_profile,
+                            references=references, provider=provider)
+                        generation_id = None
+                        if character_id:
+                            try:
+                                generation_id, _ = creative_assets.create_generation(
+                                    character_id, result.get("image"), prompt, result.get("provider"),
+                                    result.get("model"), {"variation": index + 1, "requested_count": count,
+                                    "task": result.get("task"), "reference_count": len(references)})
+                                generation_ids.append(generation_id)
+                            except Exception as persist_error:
+                                print("[ALEX VISION] Histórico não salvo: " + type(persist_error).__name__)
+                        results.append({**result, "generation_id": generation_id})
+                    self.send_json(200, {"ok": True, **results[0], "variations": results,
+                        "generation_ids": generation_ids, "reference_count": len(references),
+                        "reference_processing_authorized": bool(references),
+                        "capabilities": image_engine.provider_capabilities()})
+                except (ValueError, TypeError) as exc:
                     self.send_json(400, {"error": str(exc)[:300]})
                     return
                 except Exception as exc:
                     print("[ALEX VISION] Falha na geração: " + type(exc).__name__ + ": " + str(exc)[:400])
                     self.send_json(502, {"error": "Falha na geração de imagem: " + str(exc)[:350]})
                     return
-                self.send_json(200, {"ok": True, **result})
                 return
             if request_path == "/api/agents/control":
                 action = str(data.get("action", "")).strip().lower()
