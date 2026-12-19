@@ -28,11 +28,8 @@ PROVIDERS = {
 }
 
 def provider_key(cfg):
-    # Aceita o nome padrao e nomes alternativos configurados no Render.
-    candidates = [cfg["key"]]
-    if cfg["key"] == "GEMINI_API_KEY":
-        candidates += ["gemini.ia", "Key.grmini"]
-    return next((os.environ.get(name, "").strip() for name in candidates if os.environ.get(name, "").strip()), "")
+    # Segredos são lidos somente do nome oficial da variável de ambiente.
+    return os.environ.get(cfg["key"], "").strip()
 
 def configured_providers():
     return [{"id": name, "label": cfg["label"], "configured": bool(provider_key(cfg))} for name, cfg in PROVIDERS.items()]
@@ -47,7 +44,7 @@ def remote_chat(provider, messages):
     cfg = PROVIDERS[provider]
     key = provider_key(cfg)
     if not key:
-        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Configure GEMINI_API_KEY ou gemini.ia.")
+        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor. Adicione a variável GEMINI_API_KEY no painel do Render.")
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
     payload = json.dumps({"model": model, "messages": messages, "stream": False}, ensure_ascii=False).encode("utf-8")
     req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
