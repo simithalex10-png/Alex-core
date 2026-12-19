@@ -539,7 +539,7 @@ def save_agent_memory(agent_id, content, category="operational", importance=3):
     ensure_schema()
     agent_id=str(agent_id)[:80]
     content=str(content or "").strip()[:2000]
-    if not content or not get_agent_profile(agent_id):
+    if not content or (agent_id != "shared" and not get_agent_profile(agent_id)):
         raise ValueError("Agente inexistente ou memória vazia.")
     importance=max(1,min(5,int(importance)))
     memory_id=str(uuid.uuid4())
@@ -561,10 +561,11 @@ def list_agent_memory(agent_id, query="", limit=20):
     limit=max(1,min(50,int(limit)))
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,agent_id,category,content,importance,created_at,updated_at
-            FROM alex_agent_memory WHERE owner_id=%s AND agent_id=%s
+            FROM alex_agent_memory WHERE owner_id=%s
+            AND (agent_id=%s OR (%s<>'shared' AND agent_id='shared'))
             AND (%s='' OR content ILIKE %s)
             ORDER BY importance DESC,updated_at DESC LIMIT %s""",
-            (OWNER,agent_id,query,"%"+query+"%",limit))
+            (OWNER,agent_id,agent_id,query,"%"+query+"%",limit))
         return cur.fetchall()
 
 
