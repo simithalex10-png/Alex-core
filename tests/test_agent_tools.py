@@ -25,6 +25,18 @@ class AgentToolTests(unittest.TestCase):
         self.assertIn("# Auditoria", result["report"])
         self.assertIn("Tudo revisado.", result["report"])
 
+    def test_tool_rejects_extra_arguments(self):
+        with self.assertRaises(ValueError):
+            run_tool("search_web", {"query":"teste","shell":"echo unsafe"})
+
+    def test_tool_rejects_missing_required_arguments(self):
+        with self.assertRaises(ValueError):
+            run_tool("generate_report", {"title":"Relatório"})
+
+    def test_tool_rejects_wrong_argument_types(self):
+        with self.assertRaises(ValueError):
+            run_tool("search_web", {"query":123})
+
     def test_unknown_tool_is_rejected(self):
         with self.assertRaises(ValueError):
             run_tool("shell", {"command": "echo unsafe"})
