@@ -72,6 +72,29 @@ class CoreApiTests(unittest.TestCase):
         finally:
             agent_worker.RUNNING.clear()
 
+    def test_agent_message_and_memory_routes_require_admin_authentication(self):
+        for path in ("/api/agents/messages", "/api/agents/memory"):
+            status, _ = self.request(path)
+            self.assertEqual(status, 401)
+
+    def test_worker_pause_and_resume_control_requires_admin_authentication(self):
+        import agent_worker
+        status, _ = self.request("/api/agents/control", {"action": "pause"})
+        self.assertEqual(status, 401)
+        status, body = self.request(
+            "/api/agents/control", {"action": "pause"},
+            {"X-Alex-Password": "test-admin-password"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["paused"])
+        status, body = self.request(
+            "/api/agents/control", {"action": "resume"},
+            {"X-Alex-Password": "test-admin-password"},
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(body["paused"])
+        self.assertFalse(agent_worker.STOP.is_set())
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
