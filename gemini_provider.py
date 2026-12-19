@@ -83,7 +83,7 @@ def _request(url, key, method="GET", payload=None, timeout=30):
         with urllib.request.urlopen(request, timeout=timeout) as response:
             raw = response.read()
             try:
-                return response.status, json.loads(raw.decode("utf-8")), response.headers
+                return getattr(response, "status", 200), json.loads(raw.decode("utf-8")), getattr(response, "headers", {})
             except (ValueError, UnicodeDecodeError):
                 raise GeminiProviderError("invalid_response", "O Gemini retornou JSON inválido.", response.status, True)
     except urllib.error.HTTPError as exc:
