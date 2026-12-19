@@ -931,8 +931,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if request_path != "/api/chat" and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path == "/api/admin/chat") and not self.allow_chat_request():
-            self.send_json(429, {"error": "Limite de solicitações de agente atingido. Aguarde um minuto."})
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution")) and not self.allow_chat_request():
+            self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path == "/api/chat" and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
