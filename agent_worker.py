@@ -28,7 +28,7 @@ def _model_review(task, step):
     from servidor import remote_chat
     from agent_collaboration import agent_for_tool, build_review_messages
     spec = json.loads(step.get("detail") or "{}")
-    agent_id = agent_for_tool(spec.get("tool", ""))
+    agent_id = str(step.get("agent_id") or agent_for_tool(spec.get("tool", "")))
     profile = agent_store.get_agent_profile(agent_id) or {}
     memories = agent_store.list_agent_memory(agent_id, step.get("title", ""), 5)
     messages = build_review_messages(agent_id, task, step, profile, memories)
@@ -119,7 +119,7 @@ def run_worker(poll_seconds=None):
             continue
         try:
             agent_store.recover_stale_steps()
-            task_ids = agent_store.list_runnable_tasks(limit=1)
+            task_ids = agent_store.list_runnable_tasks(limit=5)
             if not task_ids:
                 STOP.wait(poll)
                 continue
