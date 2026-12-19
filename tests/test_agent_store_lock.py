@@ -29,5 +29,65 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
 
 
+    def test_runnable_queue_retries_only_postgres_deadlocks(self):
+        class Deadlock(Exception):
+            sqlstate = "40P01"
+
+        class Cursor:
+            def __init__(self, fail):
+                self.fail = fail
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def execute(self, *_args):
+                if self.fail:
+                    raise Deadlock("deadlock detected")
+            def fetchall(self):
+                return [{"id": "task-1"}]
+
+        class Connection:
+            def __init__(self, fail):
+                self.cur = Cursor(fail)
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def cursor(self):
+                return self.cur
+
+        with patch("agent_store.ensure_schema"), \\
+             patch("agent_store._connect", side_effect=[Connection(True), Connection(False)]), \\
+             patch("agent_store.time.sleep") as sleep:
+            self.assertEqual(agent_store.list_runnable_tasks(), ["task-1"])
+            sleep.assert_called_once_with(0.1)
+
+    def test_runnable_queue_does_not_retry_non_deadlock_errors(self):
+        class DatabaseError(Exception):
+            sqlstate = "42501"
+
+        class Cursor:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def execute(self, *_args):
+                raise DatabaseError("permission denied")
+
+        class Connection:
+            def __enter__(self):
+                return self
+            def __exit__(self, *_args):
+                return False
+            def cursor(self):
+                return Cursor()
+
+        with patch("agent_store.ensure_schema"), \\
+             patch("agent_store._connect", return_value=Connection()), \\
+             patch("agent_store.time.sleep") as sleep:
+            with self.assertRaises(DatabaseError):
+                agent_store.list_runnable_tasks()
+            sleep.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()
