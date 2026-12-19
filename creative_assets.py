@@ -175,7 +175,7 @@ def create_generation(character_id, data_url, prompt, provider, model, parameter
     try:
         import visual_memory
         visual_memory.index_asset(character_id or "unlinked", asset_id, raw,
-            {"asset_type": "generated", "description": str(prompt)[:1200], "tags": ["geração", str(provider)]}, "pending")
+            {"asset_type": "generated", "description": str(prompt)[:1200], "tags": ["geração", str(provider)], "attributes": safe_params.get("scene_components", {}) if isinstance(safe_params.get("scene_components", {}), dict) else {}}, "pending")
     except Exception as exc:
         print("[ALEX VISION] Indexação da geração pendente: " + type(exc).__name__, flush=True)
     return generation_id, asset_id
@@ -211,7 +211,7 @@ def provider_references(character_id, limit=5, query=""):
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,asset_type,mime_type,content,label FROM alex_visual_assets
             WHERE owner_id='owner' AND character_id=%s AND deleted_at IS NULL
-            AND asset_type <> 'generated' AND provider_allowed=TRUE
+            AND asset_type <> 'generated' AND provider_allowed=TRUE AND review_status='approved'
             ORDER BY is_primary DESC, CASE asset_type WHEN 'primary' THEN 0 WHEN 'face' THEN 1
             WHEN 'full_body' THEN 2 ELSE 3 END, created_at DESC LIMIT 20""",
             (str(character_id)[:100],))
