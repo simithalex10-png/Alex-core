@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     region: virginia
-    buildCommand: python -m py_compile servidor.py
+    buildCommand: pip install -r requirements.txt && python -m py_compile servidor.py
     startCommand: python servidor.py
     healthCheckPath: /health
     envVars:
@@ -12,3 +12,5 @@ services:
         generateValue: true
       - key: GEMINI_MODEL
         value: gemini-2.5-flash
+      - key: DATABASE_URL
+        sync: false
