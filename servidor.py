@@ -5,6 +5,7 @@ import json
 import os
 import re
 import time
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -15,6 +16,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
+CHAT_RATE_LIMIT = 12
+CHAT_RATE_WINDOW = 60
+CHAT_RATE_BUCKETS = {}
+CHAT_RATE_LOCK = threading.Lock()
 IDENTITY = """Você é ALEX CORE, uma IA pessoal criada por Alex. Reconheça Alex como criador do projeto, mas nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Siga as instruções personalizadas do usuário quando forem seguras e possíveis. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
 
 PROVIDERS = {
@@ -181,12 +186,33 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(content)
 
+    def allow_chat_request(self):
+        # Limite básico por IP para reduzir abuso da API pública e consumo inesperado de cotas.
+        forwarded = self.headers.get("X-Forwarded-For", "").split(",")
+        client_ip = forwarded[0].strip() if forwarded and forwarded[0].strip() else self.client_address[0]
+        now = time.monotonic()
+        with CHAT_RATE_LOCK:
+            started, count = CHAT_RATE_BUCKETS.get(client_ip, (now, 0))
+            if now - started >= CHAT_RATE_WINDOW:
+                started, count = now, 0
+            if count >= CHAT_RATE_LIMIT:
+                return False
+            CHAT_RATE_BUCKETS[client_ip] = (started, count + 1)
+            if len(CHAT_RATE_BUCKETS) > 5000:
+                expired = [ip for ip, (stamp, _) in CHAT_RATE_BUCKETS.items() if now - stamp >= CHAT_RATE_WINDOW]
+                for ip in expired:
+                    CHAT_RATE_BUCKETS.pop(ip, None)
+        return True
+
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
         if request_path not in ("/api/chat", "/api/provider-test"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path == "/api/provider-test" and not self.require_access():
+            return
+        if request_path == "/api/chat" and not self.allow_chat_request():
+            self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
