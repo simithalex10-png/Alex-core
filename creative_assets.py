@@ -243,6 +243,25 @@ def delete_asset(asset_id):
     return deleted
 
 
+def review_asset(asset_id, decision):
+    if decision not in ("approved", "rejected"):
+        raise ValueError("A avaliação deve ser approved ou rejected.")
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_visual_assets SET review_status=%s
+            WHERE owner_id='owner' AND id=%s AND asset_type <> 'generated'
+            AND deleted_at IS NULL RETURNING id""", (decision, str(asset_id)[:100]))
+        row = cur.fetchone()
+    if not row:
+        return False
+    try:
+        import visual_memory
+        visual_memory.set_review_status(asset_id, decision)
+    except Exception as exc:
+        print("[ALEX VISION] Avaliação da memória visual pendente: " + type(exc).__name__, flush=True)
+    return True
+
+
 def review_generation(generation_id, decision):
     if decision not in ("approved", "rejected"):
         raise ValueError("A avaliação deve ser approved ou rejected.")
