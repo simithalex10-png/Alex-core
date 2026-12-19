@@ -123,7 +123,16 @@ def create_asset(character_id, data, mime_type, file_name, asset_type="primary",
             (identifier, character_id, asset_type, label, safe_name, mime_type,
              len(data), digest, bytes(data), bool(provider_allowed), is_primary,
              json.dumps(metadata, ensure_ascii=False)))
-        return cur.fetchone()
+        saved = cur.fetchone()
+    try:
+        import visual_memory
+        visual_memory.index_asset(character_id, identifier, bytes(data),
+            {"asset_type": asset_type, "label": label, "description": label,
+             "tags": metadata.get("tags", []) if isinstance(metadata, dict) else [],
+             "attributes": metadata.get("attributes", {}) if isinstance(metadata, dict) else {}}, "reference")
+    except Exception as exc:
+        print("[ALEX VISION] Indexação visual pendente: " + type(exc).__name__, flush=True)
+    return saved
 
 
 def create_generation(character_id, data_url, prompt, provider, model, parameters=None):
@@ -163,6 +172,12 @@ def create_generation(character_id, data_url, prompt, provider, model, parameter
             VALUES(%s,'owner',%s,%s,%s,%s,%s::jsonb,%s)""",
             (generation_id, character_id, str(prompt)[:5000], str(provider)[:80],
              str(model)[:160], json.dumps(safe_params, ensure_ascii=False), asset_id))
+    try:
+        import visual_memory
+        visual_memory.index_asset(character_id or "unlinked", asset_id, raw,
+            {"asset_type": "generated", "description": str(prompt)[:1200], "tags": ["geração", str(provider)]}, "pending")
+    except Exception as exc:
+        print("[ALEX VISION] Indexação da geração pendente: " + type(exc).__name__, flush=True)
     return generation_id, asset_id
 
 
@@ -218,7 +233,14 @@ def delete_asset(asset_id):
         cur.execute("""DELETE FROM alex_visual_assets
             WHERE owner_id='owner' AND id=%s RETURNING id""",
             (str(asset_id)[:100],))
-        return cur.fetchone() is not None
+        deleted = cur.fetchone() is not None
+    if deleted:
+        try:
+            import visual_memory
+            visual_memory.remove_asset(asset_id)
+        except Exception as exc:
+            print("[ALEX VISION] Limpeza da memória visual pendente: " + type(exc).__name__, flush=True)
+    return deleted
 
 
 def review_generation(generation_id, decision):
@@ -236,7 +258,12 @@ def review_generation(generation_id, decision):
             cur.execute("""UPDATE alex_visual_assets SET review_status=%s
                 WHERE owner_id='owner' AND id=%s AND deleted_at IS NULL""",
                 (decision, row["asset_id"]))
-        return True
+    try:
+        import visual_memory
+        visual_memory.set_review_status(row["asset_id"], decision)
+    except Exception as exc:
+        print("[ALEX VISION] Atualização da memória visual pendente: " + type(exc).__name__, flush=True)
+    return True
 
 
 def list_generations(character_id, limit=50):
