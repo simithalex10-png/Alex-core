@@ -646,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -669,6 +669,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/agents/profile":
+                agent_id = str(data.get("agent_id", "frieren"))[:100]
+                changes = data.get("changes", {})
+                agent = agent_store.update_agent_profile(agent_id, changes)
+                self.send_json(200 if agent else 404, {"ok": bool(agent), "agent": agent} if agent else {"error": "Agente não encontrado."})
                 return
             if request_path == "/api/agents/tool":
                 tool_name = str(data.get("tool", ""))[:80]
