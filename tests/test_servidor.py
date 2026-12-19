@@ -154,6 +154,17 @@ class CoreApiTests(unittest.TestCase):
         save.assert_called_once()
         self.assertEqual(save.call_args.args[0], "admin_creator_chat")
 
+    def test_expensive_private_endpoints_are_rate_limited(self):
+        with patch.object(servidor.Handler, "allow_chat_request", return_value=False):
+            for path, payload in (
+                ("/api/admin/adult/chat", {"message": "Olá"}),
+                ("/api/omnibrain/research", {"question": "IA"}),
+                ("/api/images/generate", {"prompt": "paisagem"}),
+            ):
+                status, body = self.request(path, payload, {"X-Alex-Password": "test-admin-password"})
+                self.assertEqual(status, 429, path)
+                self.assertIn("error", body)
+
     def test_adult_private_chat_requires_admin_authentication(self):
         status, body = self.request("/api/admin/adult/chat", {"message": "Olá"})
         self.assertEqual(status, 401)
