@@ -109,6 +109,15 @@ class GeminiProviderTests(unittest.TestCase):
                     gemini._request("https://example.test", "test-secret")
             self.assertEqual(ctx.exception.category, category)
 
+    def test_http_400_invalid_api_key_is_classified_as_authentication(self):
+        body = json.dumps({"error": {"message": "API key not valid", "status": "INVALID_ARGUMENT"}}).encode()
+        error = urllib.error.HTTPError("https://example.test", 400, "error", {}, io.BytesIO(body))
+        with patch("gemini_provider.urllib.request.urlopen", side_effect=error):
+            with self.assertRaises(gemini.GeminiProviderError) as ctx:
+                gemini._request("https://example.test", "test-secret")
+        self.assertEqual(ctx.exception.category, "invalid_key")
+        self.assertFalse(ctx.exception.authenticated)
+
     def test_timeout(self):
         with patch("gemini_provider.urllib.request.urlopen", side_effect=TimeoutError()):
             with self.assertRaises(gemini.GeminiProviderError) as ctx:
