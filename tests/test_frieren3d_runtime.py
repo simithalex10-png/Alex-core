@@ -25,7 +25,7 @@ class Frieren3DRuntimeContractTests(unittest.TestCase):
         self.assertIn("if (!this.mixer || !clip) return false", self.source)
 
     def test_audio_lipsync_is_not_overclaimed(self):
-        self.assertIn("real externamente", self.source)
+        self.assertIn("real externally", self.source)
         self.assertIn("phoneme-level lip sync", self.docs)
 
     def test_existing_2d_fallback_and_boundaries_are_documented(self):
