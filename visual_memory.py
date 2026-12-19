@@ -241,7 +241,7 @@ def list_history(character_id, asset_id, limit=50):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,asset_id,snapshot,created_at FROM alex_visual_memory_history
-            WHERE owner_id=%s AND character_id=%s AND (%s IS NULL OR asset_id=%s)
+            WHERE owner_id=%s AND character_id=%s AND (%s::text IS NULL OR asset_id=%s)
             ORDER BY created_at DESC LIMIT %s""",
             (OWNER, str(character_id)[:100], str(asset_id)[:100] if asset_id else None,
              str(asset_id)[:100] if asset_id else None, max(1, min(100, int(limit)))))
