@@ -224,23 +224,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Provedor selecionado inválido."})
                 return
             if selected == "auto":
-                available = [name for name, cfg in PROVIDERS.items() if provider_key(cfg)]
-                # Roteamento inicial por intenção, com fallback apenas para provedores configurados.
-                coding = bool(re.search(r"\b(código|codigo|program|debug|bug|refator|arquitet|api|javascript|python|html|css|github)\b", message, re.I))
-                if coding and "anthropic" in available:
-                    selected = "anthropic"
-                elif "gemini" in available:
-                    selected = "gemini"
-                elif "openai" in available:
-                    selected = "openai"
-                elif available:
-                    selected = available[0]
-                else:
-                    selected = "local"
-            if selected in PROVIDERS:
-                answer, model = remote_chat(selected, messages)
-                self.send_json(200, {"reply": answer, "model": model, "provider": selected})
-                return
+                available = [name for name in ("gemini", "openai", "anthropic", "groq", "openrouter", "deepseek", "mistral", "together") if provider_key(PROVIDERS[name])]
+                candidates = available
+            else:
+                candidates = [selected] if selected in PROVIDERS else []
+            provider_errors = []
+            for provider_name in candidates:
+                try:
+                    answer, model = remote_chat(provider_name, messages)
+                    self.send_json(200, {"reply": answer, "model": model, "provider": provider_name})
+                    return
+                except Exception as provider_error:
+                    provider_errors.append(PROVIDERS[provider_name]["label"] + ": " + str(provider_error)[:220])
+                    print("[ALEX CORE] Provedor " + provider_name + " falhou: " + str(provider_error)[:300])
+                    if selected != "auto":
+                        raise
+            if selected == "auto" and provider_errors:
+                print("[ALEX CORE] Todos os provedores online falharam; tentando IA local.")
             try:
                 models = [item.get("name") for item in ollama_request("/api/tags", timeout=5).get("models", []) if item.get("name")]
                 if not models:
@@ -252,7 +252,8 @@ class Handler(BaseHTTPRequestHandler):
                     raise RuntimeError("O modelo local não retornou uma resposta.")
                 self.send_json(200, {"reply": answer, "model": model, "provider": "local"})
             except Exception as exc:
-                raise RuntimeError("IA local indisponível. " + str(exc) + " Configure um provedor online ou inicie Ollama no computador.") from None
+                detail = (" Falhas dos provedores online: " + " | ".join(provider_errors)) if provider_errors else ""
+                raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + " Verifique as chaves, cotas e modelos configurados.") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
         except urllib.error.URLError:
