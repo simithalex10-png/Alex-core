@@ -118,6 +118,21 @@ class CoreApiTests(unittest.TestCase):
         self.assertFalse(body["paused"])
         self.assertFalse(agent_worker.STOP.is_set())
 
+    def test_admin_creator_chat_requires_admin_authentication(self):
+        status, body = self.request("/api/admin/chat", {"message":"Olá"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_admin_creator_chat_uses_persistent_identity(self):
+        with patch("servidor.agent_store.get_agent_profile", return_value={"name":"Frieren","role":"primary_agent","status":"active","personality":"Curiosa.","config":{}}), patch("servidor.agent_store.list_agent_memory", return_value=[{"category":"project","content":"Projeto ALEX CORE com PostgreSQL","importance":5}]), patch("servidor.remote_chat", return_value=("Resposta privada","gemini-test-model")) as mocked:
+            status, body = self.request("/api/admin/chat", {"message":"Como melhorar o projeto?","provider":"gemini","history":[]}, {"X-Alex-Password":"test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["mode"], "creator_private")
+        self.assertEqual(body["provider"], "gemini")
+        self.assertIn("Resposta privada", body["reply"])
+        self.assertIn("MODO CRIADOR PRIVADO", mocked.call_args.args[1][0]["content"])
+        self.assertIn("Projeto ALEX CORE", mocked.call_args.args[1][0]["content"])
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
