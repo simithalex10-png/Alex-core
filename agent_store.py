@@ -84,7 +84,7 @@ def ensure_schema():
             cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
                 WHERE status='running' AND owner_id=%s AND updated_at < NOW() - INTERVAL '5 minutes'""", (OWNER,))
             cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
-                WHERE status='running' AND owner_id=%s AND EXISTS
+                WHERE status='running' AND owner_id=%s AND updated_at < NOW() - INTERVAL '5 minutes' AND EXISTS
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
                  AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""", (OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
