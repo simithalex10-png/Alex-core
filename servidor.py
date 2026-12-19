@@ -1337,7 +1337,7 @@ class Handler(BaseHTTPRequestHandler):
                             self.send_json(404, {"error": "Personagem visual não encontrado."})
                             return
                         character_profile = stored_character.get("profile")
-                        references = creative_assets.provider_references(character_id, limit=5)
+                        references = creative_assets.provider_references(character_id, limit=5, query=prompt)
                     count = max(1, min(4, int(data.get("variation_count", 1))))
                     provider = str(data.get("provider", "auto")).lower()
                     results = []
