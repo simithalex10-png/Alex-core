@@ -1,21 +1,34 @@
 # ALEX CORE · Intelligence System
 
-Versão inicial independente, construída em HTML, CSS e JavaScript puro.
+Projeto pessoal com interface própria e inteligência executada localmente. Não exige chave de API nem assinatura de IA.
 
-## Recursos funcionais
-- Painel inicial com resumo de dados.
-- Finance: registrar entradas e saídas, calcular saldo e excluir movimentações.
-- Studio: criar e excluir projetos.
-- Learning: criar objetivos e marcar conclusão.
-- Business: registrar tarefas, ocorrências e oportunidades.
-- Core Training: salvar instruções e notas locais.
-- CORE AI: comandos locais simples para consultar os registros.
-- Layout responsivo para computador e celular.
+## Preparação
+1. Instale Python 3: https://www.python.org/downloads/
+2. Instale Ollama: https://ollama.com/download
+3. Abra o Ollama.
+4. No terminal, execute: `ollama pull qwen2.5:3b`
+5. Windows: dê dois cliques em `iniciar.bat`.
+6. macOS/Linux: execute `sh iniciar.sh`.
+7. Acesse http://127.0.0.1:8765.
 
-## Limites e privacidade
-O CORE AI ainda não está conectado a um modelo de linguagem. Ele responde a comandos locais predefinidos. Para adicionar IA generativa, implemente um backend que mantenha a chave do provedor em segredo. Nunca coloque uma chave privada neste repositório público.
+O modelo 3B é apenas um ponto de partida. O desempenho e a memória necessária dependem do hardware; se não couber, escolha um modelo menor.
 
-Os dados ficam no armazenamento local do navegador e não sincronizam entre dispositivos. Limpar os dados do navegador pode apagá-los. Não armazene senhas, dados bancários sensíveis ou informações confidenciais da empresa.
+## Online e offline
+- Após baixar o modelo uma vez, a conversa generativa funciona offline no próprio computador.
+- Online, você pode baixar modelos, atualizações e consultar a internet separadamente. O processamento de IA continua local.
+- O GitHub Pages hospeda apenas a interface estática. Para usar o cérebro local, inicie o aplicativo no computador. Um site remoto não pode iniciar programas locais sozinho.
 
-## Publicar
-No GitHub, abra **Settings → Pages**, escolha **Deploy from a branch**, selecione **main** e **/(root)** e salve. Aguarde a publicação.
+## Privacidade
+- O servidor escuta somente em 127.0.0.1 e não fica exposto à rede.
+- Mensagens são enviadas ao Ollama local, não a uma API de IA externa.
+- Os módulos existentes guardam dados no armazenamento do navegador; exporte/registre backups, pois limpar os dados do navegador pode apagá-los.
+- Não armazene informações confidenciais de terceiros ou da empresa sem autorização.
+- A IA não tem acesso automático aos arquivos ou aplicativos do computador. Ferramentas adicionais exigem implementação e permissões explícitas.
+
+## Arquivos
+- `index.html`: interface.
+- `servidor.py`: servidor local e integração com Ollama.
+- `iniciar.bat`: iniciador Windows.
+- `iniciar.sh`: iniciador macOS/Linux.
+
+Software gratuito, sem API paga. Hardware, energia e espaço em disco continuam necessários.
