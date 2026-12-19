@@ -1,5 +1,7 @@
 import unittest
-from unittest.mock import patch
+import sys
+import types
+from unittest.mock import patch, Mock
 from agent_tools import registry, run_tool
 
 
@@ -48,10 +50,14 @@ class AgentToolTests(unittest.TestCase):
 
     def test_database_timeouts_are_bounded(self):
         from agent_tools import _bounded_db_connection
-        with patch("psycopg.connect") as connect:
-            _bounded_db_connection("postgresql://example", 10)
-        self.assertEqual(connect.call_args.kwargs["connect_timeout"],2)
-        self.assertIn("statement_timeout=8000",connect.call_args.kwargs["options"])
+        fake_psycopg=types.ModuleType("psycopg")
+        fake_psycopg.connect=Mock()
+        fake_rows=types.ModuleType("psycopg.rows")
+        fake_rows.dict_row=object()
+        with patch.dict(sys.modules,{"psycopg":fake_psycopg,"psycopg.rows":fake_rows}):
+            _bounded_db_connection("postgresql://example",10)
+        self.assertEqual(fake_psycopg.connect.call_args.kwargs["connect_timeout"],2)
+        self.assertIn("statement_timeout=8000",fake_psycopg.connect.call_args.kwargs["options"])
 
     def test_unknown_tool_is_rejected(self):
         with self.assertRaises(ValueError):
