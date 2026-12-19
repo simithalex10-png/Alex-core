@@ -15,7 +15,8 @@ O modelo 3B é apenas um ponto de partida. O desempenho e a memória necessária
 
 ## Online e offline
 - Após baixar o modelo uma vez, a conversa generativa funciona offline no próprio computador.
-- Online, você pode baixar modelos, atualizações e consultar a internet separadamente. O processamento de IA continua local.
+- Online, o chat pode buscar resultados públicos pela pesquisa DuckDuckGo e entregar os trechos ao modelo local. O processamento de IA continua local, sem API de IA externa.
+- Offline, a pesquisa na internet fica indisponível, mas a conversa com o modelo baixado continua funcionando.
 - O GitHub Pages hospeda apenas a interface estática. Para usar o cérebro local, inicie o aplicativo no computador. Um site remoto não pode iniciar programas locais sozinho.
 
 ## Privacidade
