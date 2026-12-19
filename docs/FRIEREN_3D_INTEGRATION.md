@@ -97,3 +97,12 @@ The local file picker allows a VRM/GLB delivered to the iPhone Files app to be t
 ## Not yet delivered by the current asset package
 
 The supplied six GLB prototypes were audited as having no humanoid skeleton, no animation clips, and no facial morph targets. They are not suitable as the final Frieren avatar or as interchangeable outfits. A production-ready character still requires a properly authored humanoid VRM/GLB, six coordinated fully clothed outfits, expression morphs, and actual animation clips. The viewer is now wired to accept those assets, but those assets are not fabricated by the web runtime.
+
+
+## Delivery boundary and asset handoff
+
+The web integration is an importer/viewer, not a character-authoring tool. It cannot infer a production-quality humanoid from the supplied prototype GLBs. The final asset must be supplied as a valid VRM (preferred) or self-contained GLB with a humanoid skeleton, facial expressions, and authored animation clips. Outfit variants must share a compatible rig or be authored as modular skinned meshes on that rig.
+
+The local importer intentionally does not upload private character files. A user must choose the final asset from the device. The six prototype GLBs remain excluded from production outfit selection because the audit found no skeleton, animation clips, or facial morph targets in them.
+
+A real production acceptance run must verify: iPhone Safari WebGL startup, portrait/landscape resizing, touch orbit/zoom, model load failure fallback, all required expressions, all authored clips, repeated outfit swaps without GPU leaks, speech start/end state, and server-side isolation of the character's chat/memory. Phoneme lip sync requires a separate audio/viseme source and is not accepted as complete based on the browser speech synthesis event alone.
