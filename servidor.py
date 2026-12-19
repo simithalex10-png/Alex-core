@@ -141,14 +141,19 @@ def ensure_db_schema():
                     cur.execute(statement)
         DB_SCHEMA_READY = True
 
-def db_list_memories(character_id):
+def db_list_memories(character_id, search="", category=""):
     ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    category = str(category or "").strip()[:40]
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id, character_id, category, content, importance, is_permanent,
             expires_at, created_at, updated_at FROM alex_memories
             WHERE owner_id=%s AND character_id=%s
             AND (expires_at IS NULL OR expires_at > NOW())
-            ORDER BY is_permanent DESC, importance DESC, updated_at DESC LIMIT 100""", ("owner", character_id))
+            AND (%s = '' OR content ILIKE %s)
+            AND (%s = '' OR category = %s)
+            ORDER BY is_permanent DESC, importance DESC, updated_at DESC LIMIT 100""",
+            ("owner", character_id, search, "%" + search + "%", category, category))
         return cur.fetchall()
 
 def db_save_memory(character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
@@ -180,6 +185,25 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
                 CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END)""",
                 (memory_id, "owner", character_id, category, content, importance, is_permanent, is_permanent, days))
     return memory_id
+
+def db_update_memory(memory_id, character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
+    ensure_db_schema()
+    content = str(content or "").strip()[:2000]
+    if not content:
+        raise ValueError("A memória não pode estar vazia.")
+    category = str(category or "general").strip()[:40] or "general"
+    importance = max(1, min(5, int(importance)))
+    is_permanent = str(memory_type).lower() != "temporary"
+    try:
+        days = max(1, min(365, int(expires_in_days)))
+    except (TypeError, ValueError):
+        days = 30
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_memories SET content=%s, category=%s, importance=%s,
+            is_permanent=%s, expires_at=CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END,
+            updated_at=NOW() WHERE id=%s AND owner_id=%s AND character_id=%s""",
+            (content, category, importance, is_permanent, is_permanent, days, memory_id, "owner", character_id))
+        return cur.rowcount > 0
 
 def db_delete_memories_matching(character_id, phrase):
     ensure_db_schema()
@@ -326,7 +350,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 if path == "/api/memory":
-                    self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100])})
+                    self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
                 elif path == "/api/characters":
                     self.send_json(200, {"characters": db_list_characters()})
                 elif query.get("id"):
@@ -442,6 +466,41 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             print("[ALEX CORE] Falha ao excluir item: " + type(exc).__name__ + ": " + str(exc)[:200])
             self.send_json(503, {"error": "O armazenamento persistente está indisponível."})
+
+    def do_PUT(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path != "/api/memory":
+            self.send_json(404, {"error": "Rota não encontrada."})
+            return
+        if not self.require_access():
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
+            return
+        if length <= 0 or length > MAX_BODY:
+            self.send_json(413 if length > MAX_BODY else 400, {"error": "O conteúdo está vazio ou excede o limite permitido."})
+            return
+        try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
+            if not isinstance(data, dict):
+                self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                return
+            memory_id = str(data.get("id", ""))[:100]
+            if not memory_id:
+                self.send_json(400, {"error": "Informe o identificador da memória."})
+                return
+            updated = db_update_memory(memory_id,
+                str(data.get("character_id") or "frieren-default")[:100], data.get("content", ""),
+                data.get("category", "general"), data.get("importance", 3),
+                data.get("memory_type", "permanent"), data.get("expires_in_days", 30))
+            self.send_json(200 if updated else 404, {"ok": updated})
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
+        except Exception as exc:
+            print("[ALEX CORE] Falha ao editar memória: " + type(exc).__name__ + ": " + str(exc)[:200])
+            self.send_json(503, {"error": "Não foi possível atualizar a memória persistente."})
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
