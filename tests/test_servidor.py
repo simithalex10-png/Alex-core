@@ -141,7 +141,7 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("error", body)
 
     def test_admin_creator_chat_uses_separate_creator_context_and_persists(self):
-        with patch("servidor.remote_chat", return_value=("Resposta privada","gemini-test-model")) as mocked, patch("servidor.save_private_conversation") as save, patch("servidor.agent_store.get_agent_profile") as profile, patch("servidor.agent_store.list_agent_memory") as memory:
+        with patch("servidor.remote_chat", return_value=("Resposta privada","gemini-test-model")) as mocked, patch("servidor.save_private_conversation") as save, patch("servidor.agent_store.get_agent_profile") as profile, patch("servidor.agent_store.list_agent_memory") as memory, patch("servidor.db_list_memories", return_value=[{"category":"preferencias","content":"Projeto privado: manter foco no OMNIBRAIN"}]) as private_memory:
             status, body = self.request("/api/admin/chat", {"message":"Como melhorar o projeto?","provider":"gemini","history":[]}, {"X-Alex-Password":"test-admin-password"})
         self.assertEqual(status, 200)
         self.assertEqual(body["mode"], "creator_private")
@@ -149,6 +149,8 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("Resposta privada", body["reply"])
         self.assertIn("MODO CRIADOR PRIVADO", mocked.call_args.args[1][0]["content"])
         self.assertIn("admin_creator_chat", mocked.call_args.args[1][0]["content"])
+        self.assertIn("Projeto privado: manter foco no OMNIBRAIN", mocked.call_args.args[1][0]["content"])
+        private_memory.assert_called_once_with("admin_creator_chat")
         profile.assert_not_called()
         memory.assert_not_called()
         save.assert_called_once()
@@ -171,7 +173,7 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("error", body)
 
     def test_adult_private_chat_uses_separate_namespace_and_persists(self):
-        with patch("servidor.remote_chat", return_value=("Resposta privada", "test-model")) as mocked, patch("servidor.save_private_conversation") as save:
+        with patch("servidor.remote_chat", return_value=("Resposta privada", "test-model")) as mocked, patch("servidor.save_private_conversation") as save, patch("servidor.db_list_memories", return_value=[{"category":"personagem","content":"Personagem adulto fictício: olhos violeta"}]) as private_memory:
             status, body = self.request(
                 "/api/admin/adult/chat",
                 {"message": "Conversa adulta", "provider": "gemini", "history": []},
@@ -181,6 +183,8 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(body["mode"], "admin_adult_chat")
         self.assertEqual(body["reply"], "Resposta privada")
         self.assertIn("AMBIENTE ADULTO PRIVADO", mocked.call_args.args[1][0]["content"])
+        self.assertIn("Personagem adulto fictício: olhos violeta", mocked.call_args.args[1][0]["content"])
+        private_memory.assert_called_once_with("admin_adult_chat")
         save.assert_called_once()
         self.assertEqual(save.call_args.args[0], "admin_adult_chat")
 
