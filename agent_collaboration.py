@@ -19,7 +19,7 @@ AGENTS = {
     },
     "analyst": {
         "name": "Analista", "role": "analysis",
-        "tools": ["search_memory", "task_history", "compare_tasks", "analyze_text_file"],
+        "tools": ["search_memory", "task_history", "compare_tasks", "analyze_text_file", "generate_report"],
         "instruction": "Analise dados, compare evidências, identifique padrões e separe fatos de hipóteses."
     },
     "auditor": {
