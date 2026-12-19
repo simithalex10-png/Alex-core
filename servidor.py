@@ -717,6 +717,23 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX VISION] Memória visual indisponível: " + type(exc).__name__, flush=True)
                 self.send_json(503, {"error": "Memória visual indisponível."})
             return
+        if path == "/api/creative/visual-memory/history":
+            if not self.require_access():
+                return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de consultas à memória visual atingido. Aguarde um minuto."})
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            character_id = query.get("character_id", [""])[0].strip()
+            asset_id = query.get("asset_id", [""])[0].strip() or None
+            if not character_id:
+                self.send_json(400, {"error": "Informe character_id."})
+                return
+            try:
+                self.send_json(200, {"history": visual_memory.list_history(character_id, asset_id)})
+            except Exception as exc:
+                self.send_json(503, {"error": "Histórico da memória visual indisponível."})
+            return
         if path == "/api/creative/video/providers":
             if not self.require_access():
                 return
