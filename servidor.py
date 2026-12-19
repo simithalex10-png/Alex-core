@@ -32,7 +32,7 @@ def provider_key(cfg):
     # Compatibilidade temporária com a variável já existente no Render.
     names = [cfg["key"]]
     if cfg["key"] == "GEMINI_API_KEY":
-        names.append("Key.grmini")
+        names.extend(["Key.grmini", "gemini.ia"])
     return next((os.environ.get(name, "").strip() for name in names if os.environ.get(name, "").strip()), "")
 
 def configured_providers():
