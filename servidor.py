@@ -498,6 +498,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200 if updated else 404, {"ok": updated})
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)[:160]})
         except Exception as exc:
             print("[ALEX CORE] Falha ao editar memória: " + type(exc).__name__ + ": " + str(exc)[:200])
             self.send_json(503, {"error": "Não foi possível atualizar a memória persistente."})
@@ -596,11 +598,11 @@ class Handler(BaseHTTPRequestHandler):
                             overlap = len(words & tokens)
                             return (overlap, bool(row.get("is_permanent", True)), int(row.get("importance", 3)))
                         ranked = sorted(saved_memories, key=relevance, reverse=True)[:20]
-                        memory_context = "\\n".join(
+                        memory_context = "\n".join(
                             "- [" + row["category"] + (" · temporária" if not row.get("is_permanent", True) else " · permanente") + "] " + row["content"]
                             for row in ranked
                         )
-                        system += "\\n\\nMemórias deste personagem, priorizadas pela relevância (dados privados do administrador):\\n" + memory_context[:8000]
+                        system += "\n\nMemórias deste personagem, priorizadas pela relevância (dados privados do administrador):\n" + memory_context[:8000]
                 except Exception as memory_error:
                     print("[ALEX CORE] Memória indisponível: " + type(memory_error).__name__ + ": " + str(memory_error)[:160])
             messages = [{"role": "system", "content": system}]
