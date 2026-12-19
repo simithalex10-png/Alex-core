@@ -33,6 +33,24 @@ class Frieren3DRuntimeContractTests(unittest.TestCase):
         self.assertIn("existing", self.docs.lower())
         self.assertIn("not implemented", self.docs.lower())
 
+    def test_model_replacement_disposes_previous_resources(self):
+        self.assertIn("VRMUtils", self.source)
+        self.assertIn("deepDispose", self.source)
+        self.assertIn("this.scene.remove(previousRoot)", self.source)
+
+    def test_concurrent_or_late_model_loads_are_discarded(self):
+        self.assertIn("modelLoadToken", self.source)
+        self.assertIn("token !== this.modelLoadToken", self.source)
+        self.assertIn("this.disposed || token", self.source)
+
+    def test_disposal_is_idempotent_and_disconnects_observer(self):
+        self.assertIn("if (this.disposed) return", self.source)
+        self.assertIn("this.resizeObserver?.disconnect()", self.source)
+        self.assertIn("cancelAnimation()", self.source)
+
+    def test_expression_weight_rejects_non_finite_values(self):
+        self.assertIn("Number.isFinite(numericWeight)", self.source)
+
 
 if __name__ == "__main__":
     unittest.main()
