@@ -19,8 +19,13 @@ AGENTS = {
     },
     "analyst": {
         "name": "Analista", "role": "analysis",
-        "tools": ["search_memory", "task_history", "compare_tasks", "analyze_text_file", "generate_report"],
+        "tools": ["search_memory", "task_history", "compare_tasks", "analyze_text_file"],
         "instruction": "Analise dados, compare evidências, identifique padrões e separe fatos de hipóteses."
+    },
+    "creative": {
+        "name": "Creative", "role": "creative",
+        "tools": ["generate_report"],
+        "instruction": "Desenvolva conceitos, narrativas, estruturas e alternativas originais. Preserve o briefing, diferencie proposta de fato e explique escolhas criativas."
     },
     "auditor": {
         "name": "Auditor", "role": "security",
@@ -36,7 +41,7 @@ TOOL_AGENT = {
     "compare_tasks": "analyst",
     "analyze_python": "developer",
     "analyze_text_file": "analyst",
-    "generate_report": "analyst",
+    "generate_report": "creative",
     "plan_task": "frieren",
 }
 
