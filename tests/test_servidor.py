@@ -151,7 +151,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_authenticated_remember_command_saves_character_memory(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
-            with patch("servidor.db_evolve_memory") as evolve_memory, patch("servidor.db_list_memories", return_value=[]):
+            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
                 with patch("servidor.remote_chat", return_value=("Vou guardar isso.", "gemini-test-model")):
                     status, _ = self.request(
                         "/api/chat",
@@ -202,7 +202,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_chat_automatically_saves_explicit_safe_project_fact(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
-            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
+            with patch("servidor.db_evolve_memory") as evolve_memory, patch("servidor.db_list_memories", return_value=[]):
                 with patch("servidor.remote_chat", return_value=("Vou acompanhar o projeto.", "gemini-test-model")):
                     status, _ = self.request(
                         "/api/chat",
