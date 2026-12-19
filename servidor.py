@@ -1150,7 +1150,7 @@ class Handler(BaseHTTPRequestHandler):
                         return
                     result = creative_agents.build_pipeline(
                         data.get("request", ""), profile.get("profile", {}), character_id,
-                        video_engine.provider_capabilities().get("providers", {}).get("vertex_veo", {}))
+                        video_engine.provider_capabilities().get("vertex_veo", {}))
                     project_data = result["project"]
                     project_data["name"] = str(data.get("project_name") or "Projeto criativo")[:120]
                     saved = creative_assets.save_video_project(project_data, data.get("project_id"))
