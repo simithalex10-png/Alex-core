@@ -156,6 +156,49 @@ class CoreApiTests(unittest.TestCase):
         save.assert_called_once()
         self.assertEqual(save.call_args.args[0], "admin_creator_chat")
 
+    def test_visual_character_profiles_require_admin_authentication(self):
+        status, body = self.request("/api/creative/characters")
+        self.assertEqual(status, 401)
+        status, body = self.request("/api/creative/characters", {"profile": {"name": "Frieren"}})
+        self.assertEqual(status, 401)
+
+    def test_visual_character_profile_is_saved_through_private_api(self):
+        profile = {"name": "Frieren", "age": 25, "eye_color": "green"}
+        saved = {"id": "frieren-visual", "profile": profile, "version": 1}
+        with patch("servidor.character_core.save_character", return_value=saved) as save:
+            status, body = self.request(
+                "/api/creative/characters",
+                {"id": "frieren-visual", "profile": profile},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["character"]["id"], "frieren-visual")
+        save.assert_called_once_with(profile, "frieren-visual")
+
+    def test_visual_character_profile_rejects_invalid_data(self):
+        with patch("servidor.character_core.save_character", side_effect=ValueError("Informe o nome")):
+            status, body = self.request(
+                "/api/creative/characters", {"profile": {}},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("nome", body["error"].lower())
+
+    def test_image_generation_uses_selected_visual_character_profile(self):
+        profile = {"name": "Frieren", "age": 25, "eye_color": "green"}
+        with patch("servidor.character_core.get_character", return_value={"profile": profile}) as get_character, patch(
+            "image_engine.generate_image", return_value={"image": "data:image/png;base64,AA==", "provider": "test", "model": "test-model"}
+        ) as generate:
+            status, body = self.request(
+                "/api/images/generate",
+                {"prompt": "Interior noturno", "character_id": "frieren-visual"},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        get_character.assert_called_once_with("frieren-visual")
+        generate.assert_called_once_with("Interior noturno", character_profile=profile)
+
     def test_expensive_private_endpoints_are_rate_limited(self):
         with patch.object(servidor.Handler, "allow_chat_request", return_value=False):
             for path, payload in (
