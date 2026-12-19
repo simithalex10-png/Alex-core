@@ -604,7 +604,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
-        self.wfile.write(body)
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def authorized(self):
         expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
@@ -652,7 +653,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_header("X-Content-Type-Options", "nosniff")
                     self.send_header("Content-Disposition", "inline; filename=reference")
                     self.end_headers()
-                    self.wfile.write(raw)
+                    if self.command != "HEAD":
+                        self.wfile.write(raw)
                 else:
                     character_id = query.get("character_id", [""])[0].strip()
                     if not character_id:
@@ -1031,7 +1033,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
         self.end_headers()
-        self.wfile.write(content)
+        if self.command != "HEAD":
+            self.wfile.write(content)
+
+    def do_HEAD(self):
+        """Implementa HEAD com os mesmos status e cabeçalhos de GET, sem corpo."""
+        self.do_GET()
 
     def allow_chat_request(self):
         # Limite básico por IP para reduzir abuso da API pública e consumo inesperado de cotas.
