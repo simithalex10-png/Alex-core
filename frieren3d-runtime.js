@@ -17,6 +17,8 @@ export class Frieren3DRuntime {
     this.disposed = false;
     this.raf = 0;
     this.resizeObserver = null;
+    this.modelLoadToken = 0;
+    this.VRMUtils = null;
   }
 
   status(state, detail = "") { this.onStatus({ state, detail }); }
@@ -33,6 +35,7 @@ export class Frieren3DRuntime {
       this.THREE = THREE;
       this.GLTFLoader = loaderModule.GLTFLoader;
       this.VRMLoaderPlugin = vrmModule.VRMLoaderPlugin;
+      this.VRMUtils = vrmModule.VRMUtils;
       this.scene = new THREE.Scene();
       this.camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
       this.camera.position.set(0, 1.35, 3.2);
@@ -61,20 +64,33 @@ export class Frieren3DRuntime {
   }
 
   async loadModel(url) {
+    const token = ++this.modelLoadToken;
     const loader = new this.GLTFLoader();
     loader.register(parser => new this.VRMLoaderPlugin(parser));
     const gltf = await loader.loadAsync(url);
     const vrm = gltf.userData.vrm || null;
-    if (url.toLowerCase().split("?")[0].endsWith(".vrm") && !vrm)
+    if (url.toLowerCase().split("?")[0].endsWith(".vrm") && !vrm) {
+      this.VRMUtils?.deepDispose?.(gltf.scene);
       throw new Error("O arquivo tem extensão .vrm, mas não foi reconhecido como VRM válido.");
-    if (this.modelRoot) this.scene.remove(this.modelRoot);
+    }
+    if (this.disposed || token !== this.modelLoadToken) {
+      this.VRMUtils?.deepDispose?.(gltf.scene);
+      return false;
+    }
+    const nextRoot = vrm?.scene || gltf.scene;
+    const previousRoot = this.modelRoot;
+    this.mixer?.stopAllAction();
+    this.scene.add(nextRoot);
+    this.modelRoot = nextRoot;
     this.vrm = vrm;
-    this.modelRoot = vrm?.scene || gltf.scene;
     this.modelRoot.position.set(0, 0, 0);
-    this.scene.add(this.modelRoot);
     this.clips = gltf.animations || [];
     this.mixer = this.clips.length ? new this.THREE.AnimationMixer(this.modelRoot) : null;
     this.camera.lookAt(0, 1.15, 0);
+    if (previousRoot && previousRoot !== nextRoot) {
+      this.scene.remove(previousRoot);
+      this.VRMUtils?.deepDispose?.(previousRoot);
+    }
     this.status("model-loaded", vrm ? "VRM reconhecido." : "GLB carregado; rig e expressões ainda precisam de validação.");
     return { vrm, animations: this.clips };
   }
@@ -101,7 +117,9 @@ export class Frieren3DRuntime {
     const manager = this.vrm?.expressionManager;
     const preset = String(name || "").toLowerCase();
     if (!manager || !PRESETS.has(preset)) return false;
-    try { manager.setValue(preset, Math.max(0, Math.min(1, Number(weight)))); return true; }
+    const numericWeight = Number(weight);
+    if (!Number.isFinite(numericWeight)) return false;
+    try { manager.setValue(preset, Math.max(0, Math.min(1, numericWeight))); return true; }
     catch { return false; }
   }
 
@@ -128,7 +146,8 @@ export class Frieren3DRuntime {
     const url = this.outfitUrls[name];
     if (!url) return false;
     try {
-      await this.loadModel(url);
+      const loaded = await this.loadModel(url);
+      if (!loaded) return false;
       this.currentOutfit = name;
       return true;
     } catch (error) {
@@ -137,7 +156,14 @@ export class Frieren3DRuntime {
     }
   }
 
+  cancelAnimation() {
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+  }
+
   disposeRenderer() {
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     if (!this.renderer) return;
     this.renderer.dispose();
     this.renderer.domElement?.remove();
@@ -145,13 +171,18 @@ export class Frieren3DRuntime {
   }
 
   dispose() {
+    if (this.disposed) return;
     this.disposed = true;
-    cancelAnimationFrame(this.raf);
-    this.resizeObserver?.disconnect();
+    this.modelLoadToken += 1;
+    this.cancelAnimation();
     this.mixer?.stopAllAction();
-    if (this.modelRoot) this.scene?.remove(this.modelRoot);
+    if (this.modelRoot) {
+      this.scene?.remove(this.modelRoot);
+      this.VRMUtils?.deepDispose?.(this.modelRoot);
+    }
     this.disposeRenderer();
     this.scene = this.camera = this.modelRoot = this.mixer = this.vrm = null;
+    this.clips = [];
     this.status("disposed", "Visualizador 3D descarregado.");
   }
 }
