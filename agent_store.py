@@ -190,10 +190,12 @@ def task_action(task_id, action, actor="admin", note=""):
         raise ValueError("Ação de tarefa inválida.")
     allowed, target = transitions[action]
     with _connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
+        cur.execute("SELECT status,risk FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
         current = cur.fetchone()
         if not current:
             return None
+        if action == "approve" and current["risk"] == "critical" and str(note).strip() != "CONFIRMO RISCO CRÍTICO":
+            raise ValueError("Missão crítica exige confirmação adicional: CONFIRMO RISCO CRÍTICO.")
         if current["status"] not in allowed:
             raise ValueError("A tarefa não permite essa ação no estado atual.")
         cur.execute("""UPDATE alex_agent_tasks SET status=%s,
