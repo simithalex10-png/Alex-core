@@ -317,6 +317,20 @@ def save_video_project(project, project_id=None):
         raise ValueError("O projeto excede 100 KB.")
     identifier = str(project_id or uuid.uuid4())[:100]
     character_id = str(project.get("character_id") or "").strip() or None
+    import cinematic_core
+    profile = {}
+    if character_id:
+        import character_core
+        character = character_core.get_character(character_id)
+        if not character:
+            raise ValueError("Personagem vinculado ao projeto não encontrado.")
+        profile = character.get("profile", {})
+    normalized = cinematic_core.build_continuity(project, profile)
+    normalized["name"] = name[:120]
+    for key in ("provider", "notes", "status", "initial_approved_asset_id"):
+        if key in project:
+            normalized[key] = project[key]
+    project = normalized
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""INSERT INTO alex_cinematic_projects(id,owner_id,character_id,project)
