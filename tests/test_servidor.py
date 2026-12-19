@@ -204,6 +204,20 @@ class CoreApiTests(unittest.TestCase):
             "project", 4, "permanent", 30, 0.88, "conversation"
         )
 
+    def test_memory_history_requires_admin_authentication(self):
+        status, _ = self.request("/api/memory/history?character_id=frieren-default")
+        self.assertEqual(status, 401)
+
+    def test_authenticated_memory_history(self):
+        with patch("servidor.db_list_memory_history", return_value=[{"action": "updated", "old_content": "A", "new_content": "B"}]) as history:
+            status, body = self.request(
+                "/api/memory/history?character_id=frieren-default&memory_id=memory-1",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["history"][0]["new_content"], "B")
+        history.assert_called_once_with("frieren-default", "memory-1")
+
     def test_memory_update_requires_admin_authentication(self):
         data = json.dumps({"id": "memory-1", "content": "Atualizada"}).encode("utf-8")
         req = urllib.request.Request(self.base + "/api/memory", data=data, headers={"Content-Type": "application/json"}, method="PUT")
