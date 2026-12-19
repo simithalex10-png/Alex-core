@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import creative_agents
 
 
@@ -22,7 +23,7 @@ class CreativeAgentTests(unittest.TestCase):
 
     def test_full_pipeline_returns_reviewable_project_and_trace(self):
         profile = {"name":"Liora","age":24,"face":"oval","eye_color":"green","hairstyle":"silver braid","immutable_traits":["scar"]}
-        with unittest.mock.patch("creative_agents.visual_memory.search_text", return_value=[]):
+        with patch("creative_agents.visual_memory.search_text", return_value=[]):
             result = creative_agents.build_pipeline("She walks through a rainy medieval city.", profile, "char-1", {"configured":False})
         self.assertEqual(len(result["agents"]), 8)
         self.assertEqual(result["project"]["character_id"], "char-1")
