@@ -189,6 +189,10 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 }
 @media(max-width:390px){.top h1{font-size:21px}.header-actions .admin-entry{font-size:8px}.status-pill{max-width:112px}}
 
+/* Correções de foco e sessão administrativa no Safari/iOS */
+#adminNav[hidden]{display:none!important}
+.auth-input-wrap input{display:block!important;visibility:visible!important;opacity:1!important;position:relative!important;z-index:2!important;pointer-events:auto!important;touch-action:manipulation!important;user-select:text!important;-webkit-user-select:text!important;-webkit-appearance:none!important;appearance:none!important;caret-color:#fff!important}
+.auth-input-wrap{isolation:isolate;position:relative}
 </style>
 </head>
 <body>
@@ -314,11 +318,11 @@ $('accessForm').addEventListener('submit',async e=>{
  const candidate=field.value.trim();if(!candidate){feedback.textContent='Digite sua senha para continuar.';return}
  button.disabled=true;button.textContent='Validando…';feedback.textContent='Verificando credenciais com o servidor…';feedback.className='auth-feedback';
  try{accessPassword=candidate;await requestStatus();field.value='';showPage('admin');toast('Acesso administrativo liberado.')}
- catch(err){accessPassword='';adminAuth=false;lastStatus=null;feedback.textContent=err.message||'Não foi possível validar o acesso.';feedback.className='auth-feedback error';field.focus()}
+ catch(err){accessPassword='';adminAuth=false;lastStatus=null;$('adminNav').hidden=true;feedback.textContent=err.message||'Não foi possível validar o acesso.';feedback.className='auth-feedback error';field.focus()}
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
-$('logoutButton').addEventListener('click',()=>{accessPassword='';adminAuth=false;lastStatus=null;$('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';showPage('adminLogin');toast('Sessão encerrada.')});
+$('logoutButton').addEventListener('click',()=>{accessPassword='';adminAuth=false;lastStatus=null;$('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;showPage('adminLogin');toast('Sessão encerrada.')});
 $('refreshStatus').addEventListener('click',async()=>{try{await requestStatus();toast('Status atualizado.')}catch(e){toast(e.message)}});
 function activeCharacter(){return characters.find(c=>c.id===activeCharacterId)||characters[0]||null}
 function renderCharacters(){
