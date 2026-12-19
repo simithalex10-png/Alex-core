@@ -97,3 +97,27 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 - `app.webmanifest` e `sw.js`: instalação PWA e cache da interface.
 - `render.yaml`: definição do serviço Render.
 - `.github/workflows/validate.yml`: validação automática de sintaxe.
+
+
+## Missão 26: Visual Identity Engine e Creative Studio
+
+O módulo `character_core.py` agora separa características imutáveis, características variáveis e figurinos, além de manter snapshots versionados de cada identidade. A tabela `alex_visual_character_versions` preserva o perfil anterior a cada atualização.
+
+O módulo `creative_assets.py` implementa armazenamento privado de imagens no PostgreSQL:
+- Upload autenticado de PNG, JPEG e WebP, com verificação de assinatura binária e MIME, limite de 8 MB por arquivo e máximo de 20 referências ativas por personagem.
+- Tipos: imagem principal, rosto, corpo inteiro, figurino e estilo artístico.
+- Referências só são encaminhadas aos provedores quando o proprietário marca explicitamente a autorização de processamento externo.
+- Download protegido por sessão administrativa; exclusão lógica e metadados de integridade SHA-256.
+- Histórico de geração com provedor, modelo, prompt, parâmetros e estado pendente/aprovado/rejeitado.
+
+A rota `POST /api/images/generate` aceita até quatro variações por solicitação. O adaptador Gemini encaminha imagens de referência como partes multimodais; OpenAI usa a API de edição quando referências estão disponíveis e geração quando não estão. A seleção de provedores declara explicitamente suporte a texto-para-imagem, imagem-para-imagem e edição. Inpainting, outpainting e vídeo permanecem desabilitados porque não estão implementados por esses adaptadores.
+
+Rotas privadas adicionais:
+- `POST /api/creative/assets`, `GET /api/creative/assets`, `DELETE /api/creative/assets?id=...`.
+- `GET /api/creative/generations` e `POST /api/creative/generations/review`.
+- `GET /api/creative/characters/versions?id=...`.
+- `GET /api/creative/video-projects` e `POST /api/creative/video-projects`.
+
+O Creative Studio inclui upload, consentimento explícito para envio ao provedor, tipos de referência, prompt estruturado, pose, expressão, iluminação, enquadramento, proporção, variações, avaliações e projetos de continuidade cinematográfica. Projetos cinematográficos guardam roteiro, cenas, movimento, câmera, duração, iluminação, proporção e espaço para quadros-chave. Não há geração de vídeo ativa; a interface informa isso e não chama uma sequência de imagens de vídeo.
+
+**Armazenamento e retenção:** os bytes ficam em PostgreSQL, não no disco local do Render. Isso é persistente entre deploys, mas a instância atual do banco gratuito tem expiração prevista; para retenção de longo prazo, migre o banco para plano durável ou configure um bucket privado S3 compatível. Nenhuma credencial S3 é exigida pela implementação atual. O serviço não gera URLs públicas para referências.
