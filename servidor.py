@@ -121,41 +121,41 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             if not self.require_access():
                 return
-            if path == "/api/status":
-                try:
-                    models = [item.get("name") for item in ollama_request("/api/tags", timeout=3).get("models", []) if item.get("name")]
-                    local = True
-                except Exception:
-                    models, local = [], False
-                self.send_json(200, {"ollama": local, "models": models, "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()})
+            try:
+                models = [item.get("name") for item in ollama_request("/api/tags", timeout=3).get("models", []) if item.get("name")]
+                local = True
+            except Exception:
+                models, local = [], False
+            self.send_json(200, {"ollama": local, "models": models, "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()})
+            return
+        if path == "/api/search":
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:300]
+            if not query:
+                self.send_json(400, {"error": "Escreva o que deseja pesquisar."})
                 return
-            if path == "/api/search":
-                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:300]
-                if not query:
-                    self.send_json(400, {"error": "Escreva o que deseja pesquisar."})
-                    return
-                try:
-                    url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
-                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
-                    with urllib.request.urlopen(req, timeout=12) as response:
-                        page = response.read(1_500_000).decode("utf-8", "replace")
-                    links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
-                    snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>', page, re.I | re.S)
-                    results = []
-                    for index, (href, title) in enumerate(links[:6]):
-                        clean = lambda value: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", unescape(value))).strip()
-                        raw_url = unescape(href)
+            try:
+                url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
+                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
+                with urllib.request.urlopen(req, timeout=12) as response:
+                    page = response.read(1_500_000).decode("utf-8", "replace")
+                links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
+                snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>', page, re.I | re.S)
+                results = []
+                for index, (href, title) in enumerate(links[:6]):
+                    clean = lambda value: re.sub(r"\\s+", " ", re.sub(r"<[^>]+>", "", unescape(value))).strip()
+                    raw_url = unescape(href)
+                    parsed = urllib.parse.urlsplit(raw_url)
+                    if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
+                        raw_url = urllib.parse.parse_qs(parsed.query).get("uddg", [raw_url])[0]
                         parsed = urllib.parse.urlsplit(raw_url)
-                        if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
-                            raw_url = urllib.parse.parse_qs(parsed.query).get("uddg", [raw_url])[0]
-                            parsed = urllib.parse.urlsplit(raw_url)
-                        if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                            continue
-                        results.append({"title": clean(title), "url": raw_url, "snippet": clean(snippets[index]) if index < len(snippets) else ""})
-                    self.send_json(200, {"query": query, "results": results})
-                except Exception:
-                    self.send_json(502, {"error": "A pesquisa online está indisponível no momento."})
-                return
+                    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                        continue
+                    results.append({"title": clean(title), "url": raw_url, "snippet": clean(snippets[index]) if index < len(snippets) else ""})
+                self.send_json(200, {"query": query, "results": results})
+            except Exception:
+                self.send_json(502, {"error": "A pesquisa online está indisponível no momento."})
+            return
+        if path.startswith("/api/"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if path in ("/", "/index.html"):
