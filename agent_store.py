@@ -82,13 +82,13 @@ def ensure_schema():
             # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
             # são somente leitura ou geração de texto, então podem ser repetidas.
             cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
-                WHERE status='running' AND owner_id=%s""", (OWNER,))
+                WHERE status='running' AND owner_id=%s AND updated_at < NOW() - INTERVAL '5 minutes'""", (OWNER,))
             cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
                 WHERE status='running' AND owner_id=%s AND EXISTS
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
                  AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""", (OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
-                WHERE status='running' AND owner_id=%s""", (OWNER,))
+                WHERE status='running' AND owner_id=%s AND started_at < NOW() - INTERVAL '5 minutes'""", (OWNER,))
             cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
                 VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
                 ON CONFLICT(owner_id,id) DO NOTHING""",
@@ -426,3 +426,22 @@ def record_activity(task_id, actor, action, detail):
             SELECT id,%s,%s,%s,%s FROM alex_agent_tasks WHERE owner_id=%s AND id=%s""",
             (OWNER,str(actor)[:80],str(action)[:80],str(detail)[:2000],OWNER,task_id))
         return cur.rowcount == 1
+
+
+def record_agent_final(task_id, content):
+    """Grava o resumo final com chave determinística para ser idempotente."""
+    ensure_schema()
+    content=str(content or "").strip()[:5000]
+    if not content:
+        raise ValueError("Resumo final vazio.")
+    result_id="final-"+str(task_id)
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE",(OWNER,task_id))
+        task=cur.fetchone()
+        if not task or task["status"]!="completed":
+            return False
+        cur.execute("""INSERT INTO alex_agent_results(id,task_id,owner_id,result_type,content)
+            VALUES(%s,%s,%s,'agent_final',%s)
+            ON CONFLICT(id) DO UPDATE SET content=EXCLUDED.content""",(result_id,task_id,OWNER,content))
+        cur.execute("UPDATE alex_agent_tasks SET result=%s,updated_at=NOW() WHERE owner_id=%s AND id=%s",(content,OWNER,task_id))
+        return True
