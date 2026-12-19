@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """ALEX CORE local runtime: Python stdlib + Ollama running on this computer."""
-import json, urllib.request, urllib.error
+import json, re, urllib.request, urllib.error
+from html import unescape
+from urllib.parse import quote
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
@@ -14,6 +16,23 @@ class H(SimpleHTTPRequestHandler):
     def json(self,status,obj):
         b=json.dumps(obj,ensure_ascii=False).encode();self.send_response(status);self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
     def do_GET(self):
+        if self.path.startswith("/api/search"):
+            from urllib.parse import urlparse, parse_qs
+            q=parse_qs(urlparse(self.path).query).get("q",[""])[0].strip()[:300]
+            if not q:self.json(400,{"error":"Informe o que pesquisar."});return
+            try:
+                req=urllib.request.Request("https://html.duckduckgo.com/html/?q="+quote(q),headers={"User-Agent":"Mozilla/5.0 ALEX-CORE"})
+                page=urllib.request.urlopen(req,timeout=12).read().decode("utf-8","ignore")
+                links=re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',page,re.I|re.S)
+                snippets=re.findall(r'<a[^>]*class="result__snippet"[^>]*>(.*?)</a>|<td[^>]*class="result__snippet"[^>]*>(.*?)</td>',page,re.I|re.S)
+                items=[]
+                for i,(url,title) in enumerate(links[:6]):
+                    clean=lambda x: re.sub(r"<[^>]+>","",unescape(x)).strip()
+                    snip=clean((snippets[i][0] or snippets[i][1]) if i<len(snippets) else "")
+                    items.append({"title":clean(title),"url":unescape(url),"snippet":snip})
+                self.json(200,{"query":q,"results":items})
+            except Exception as e:self.json(502,{"error":"Pesquisa online indisponível: "+str(e)[:120]})
+            return
         if self.path=="/api/status":
             try:
                 models=[m.get("name") for m in ask("/api/tags",timeout=4).get("models",[])]
