@@ -138,7 +138,7 @@ def chat(messages, model=None):
             if not answer:
                 reason = candidates[0].get("finishReason") if candidates else None
                 category = "blocked" if reason in ("SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT") else "empty_response"
-                raise GeminiProviderError(category, "O Gemini não retornou texto utilizável" + (": " + str(reason) if reason else "."), status, True)
+                raise GeminiProviderError(category, "O Gemini respondeu sem conteúdo de texto utilizável" + (": " + str(reason) if reason else "."), status, True)
             usage = data.get("usageMetadata") or {}
             return answer, model, {
                 "provider": "gemini", "model": model, "http_status": status,
