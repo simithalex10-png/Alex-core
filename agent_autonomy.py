@@ -80,6 +80,7 @@ def build_replan_messages(task, audit):
 
 
 def validate_replan_payload(answer):
+    from agent_orchestrator import validate_plan_steps
     try:
         data=_json_payload(answer)
     except (TypeError,json.JSONDecodeError):
