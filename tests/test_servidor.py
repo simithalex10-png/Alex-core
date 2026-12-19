@@ -103,6 +103,17 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(body["provider"], "gemini")
         mocked.assert_called_once()
 
+    def test_provider_test_classifies_missing_gemini_key(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "", "Key.grmini": "", "gemini.ia": ""}):
+            status, body = self.request(
+                "/api/provider-test", {"provider": "gemini"},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 502)
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["category"], "missing_key")
+        self.assertFalse(body["authenticated"])
+
     def test_provider_test_requires_admin_password(self):
         with patch("servidor.remote_chat", return_value=("ALEX CORE conectado.", "gemini-test-model")):
             status, _ = self.request("/api/provider-test", {"provider": "gemini"})
