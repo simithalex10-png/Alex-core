@@ -8,8 +8,8 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 - Chat com seleção automática ou manual de provedor.
 - Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
-- Personalidade e notas configuráveis, armazenadas no navegador.
-- Histórico de conversa local.
+- Personalidade e notas configuráveis, com sincronização administrativa opcional.
+- Histórico local separado por personagem e APIs protegidas para conversas persistentes.
 - Frieren como companheira visual 2D, com animação e síntese de voz nativa do navegador.
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
@@ -20,7 +20,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 1. Abra o [Blueprint do Render](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Fsimithalex10-png%2FAlex-core).
 2. Autorize o acesso ao repositório `simithalex10-png/Alex-core` e selecione a branch `main`.
 3. O Render lê o arquivo `render.yaml` e cria o serviço.
-4. Em Environment, configure `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey). O servidor também reconhece temporariamente a variável antiga `Key.grmini` para compatibilidade.
+4. Em Environment, configure `DATABASE_URL` com a URL interna do PostgreSQL e `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey). O servidor também reconhece temporariamente a variável antiga `Key.grmini` para compatibilidade.
 5. Configure `ALEX_ACCESS_PASSWORD` com uma senha longa e exclusiva. Não reutilize sua senha de outros serviços.
 6. Salve e faça o deploy. Abra a URL HTTPS que o Render fornecer.
 7. No ALEX CORE, digite a mesma senha privada no campo de acesso e escolha Automático ou Google Gemini.
@@ -38,7 +38,8 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 | `OPENROUTER_API_KEY` | Chave OpenRouter |
 | `MISTRAL_API_KEY` | Chave Mistral |
 | `TOGETHER_API_KEY` | Chave Together AI |
-| `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas (`/api/status` e `/api/provider-test`) |
+| `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas e armazenamento privado |
+| `DATABASE_URL` | URL interna do PostgreSQL para memória, personagens e conversas persistentes |
 | `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | Modelo local preferido |
 
@@ -58,8 +59,9 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 ## Privacidade e limites
 
 - As chaves ficam no ambiente do servidor, não no navegador.
-- A senha protege `/api/status` e `/api/provider-test`. O chat (`/api/chat`) e a pesquisa (`/api/search`) são públicos; o chat possui um limite básico por IP. Não compartilhe o link publicamente se não quiser que terceiros consumam a cota do provedor.
-- O histórico, as notas e a personalidade são armazenados no navegador e não sincronizam automaticamente entre aparelhos.
+- A senha protege `/api/status`, `/api/provider-test`, `/api/memory`, `/api/characters` e `/api/conversations`. O chat (`/api/chat`) e a pesquisa (`/api/search`) continuam públicos; dados privados só são anexados ao chat quando a sessão administrativa válida é enviada.
+- Sem `DATABASE_URL`, memória, personagens e conversas permanecem apenas no navegador. Com PostgreSQL configurado, os endpoints protegidos persistem os dados do administrador. O modelo atual é de proprietário único; contas multiusuário ainda exigem autenticação individual.
+- O serviço PostgreSQL gratuito criado para testes expira em 30 dias. Não o use como armazenamento definitivo sem migrar para uma instância durável.
 - No modo online, o conteúdo enviado é processado pelo provedor selecionado e segue as políticas dele.
 - No modo local, o processamento ocorre no Ollama acessível pela URL definida em `OLLAMA_URL`. No Render, `127.0.0.1` aponta para o próprio contêiner, não para o seu iPhone ou computador pessoal; por padrão, o fallback local não estará disponível na hospedagem.
 - O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
