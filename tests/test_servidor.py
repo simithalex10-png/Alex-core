@@ -40,10 +40,14 @@ class CoreApiTests(unittest.TestCase):
 
     def request(self, path, payload=None, headers=None):
         data = None if payload is None else json.dumps(payload).encode("utf-8")
+        request_headers = {"Content-Type": "application/json", **(headers or {})}
+        if "X-Alex-Password" in request_headers and path.split("?", 1)[0] != "/api/status":
+            password = request_headers.pop("X-Alex-Password")
+            request_headers["X-Alex-Session"] = servidor.create_admin_session_token(password)
         req = urllib.request.Request(
             self.base + path,
             data=data,
-            headers={"Content-Type": "application/json", **(headers or {})},
+            headers=request_headers,
         )
         try:
             with urllib.request.urlopen(req, timeout=5) as response:
@@ -55,6 +59,19 @@ class CoreApiTests(unittest.TestCase):
         status, body = self.request("/health")
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
+
+    def test_admin_session_token_is_signed_and_expires(self):
+        token = servidor.create_admin_session_token("secret", issued_at=1000)
+        self.assertTrue(servidor.validate_admin_session_token(token, "secret", now=2000, ttl_seconds=28800))
+        self.assertFalse(servidor.validate_admin_session_token(token, "wrong", now=2000, ttl_seconds=28800))
+        self.assertFalse(servidor.validate_admin_session_token(token, "secret", now=30000, ttl_seconds=28800))
+
+    def test_status_bootstrap_issues_expiring_admin_session(self):
+        with patch("servidor.ollama_request", side_effect=RuntimeError("offline")):
+            status, body = self.request("/api/status", headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertTrue(servidor.validate_admin_session_token(body["session_token"], "test-admin-password"))
+        self.assertEqual(body["session_expires_in"], 28800)
 
     def test_provider_telemetry_requires_admin_authentication(self):
         status, body = self.request("/api/provider-telemetry")
