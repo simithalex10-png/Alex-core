@@ -55,6 +55,22 @@ class CoreApiTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             return exc.code, json.loads(exc.read().decode("utf-8"))
 
+    def test_visual_storage_schema_is_initialized_on_startup(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}, clear=False), patch(
+            "servidor.character_core.ensure_schema"
+        ) as character_schema, patch("servidor.creative_assets.ensure_schema") as assets_schema:
+            self.assertTrue(servidor.initialize_creative_storage())
+        character_schema.assert_called_once()
+        assets_schema.assert_called_once()
+
+    def test_visual_storage_schema_skips_when_database_is_unconfigured(self):
+        with patch.dict(os.environ, {"DATABASE_URL": ""}, clear=False), patch(
+            "servidor.character_core.ensure_schema"
+        ) as character_schema, patch("servidor.creative_assets.ensure_schema") as assets_schema:
+            self.assertFalse(servidor.initialize_creative_storage())
+        character_schema.assert_not_called()
+        assets_schema.assert_not_called()
+
     def test_health_is_available(self):
         status, body = self.request("/health")
         self.assertEqual(status, 200)
