@@ -141,6 +141,30 @@ class CoreApiTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             self.assertEqual(exc.code, 401)
 
+    def test_authenticated_remember_command_saves_character_memory(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
+            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
+                with patch("servidor.remote_chat", return_value=("Vou guardar isso.", "gemini-test-model")):
+                    status, _ = self.request(
+                        "/api/chat",
+                        {"message": "Lembre que eu gosto de chá", "provider": "gemini", "character_id": "frieren-default"},
+                        {"X-Alex-Password": "test-admin-password"},
+                    )
+        self.assertEqual(status, 200)
+        save_memory.assert_called_once_with("frieren-default", "eu gosto de chá", "user_fact", 4)
+
+    def test_authenticated_forget_command_deletes_matching_memory(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
+            with patch("servidor.db_delete_memories_matching") as delete_memory, patch("servidor.db_list_memories", return_value=[]):
+                with patch("servidor.remote_chat", return_value=("Removi essa lembrança.", "gemini-test-model")):
+                    status, _ = self.request(
+                        "/api/chat",
+                        {"message": "Esqueça que eu gosto de chá", "provider": "gemini", "character_id": "frieren-default"},
+                        {"X-Alex-Password": "test-admin-password"},
+                    )
+        self.assertEqual(status, 200)
+        delete_memory.assert_called_once_with("frieren-default", "eu gosto de chá")
+
     def test_non_object_json_returns_400(self):
         data = b"[]"
         req = urllib.request.Request(
