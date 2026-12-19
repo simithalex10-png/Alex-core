@@ -114,9 +114,12 @@ def ensure_db_schema():
             """CREATE TABLE IF NOT EXISTS alex_memories (
                 id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, character_id TEXT NOT NULL,
                 category TEXT NOT NULL DEFAULT 'general', content TEXT NOT NULL,
-                importance INTEGER NOT NULL DEFAULT 3, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                importance INTEGER NOT NULL DEFAULT 3, is_permanent BOOLEAN NOT NULL DEFAULT TRUE,
+                expires_at TIMESTAMPTZ NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )""",
+            "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS is_permanent BOOLEAN NOT NULL DEFAULT TRUE",
+            "ALTER TABLE alex_memories ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ NULL",
             """CREATE UNIQUE INDEX IF NOT EXISTS alex_memories_dedup
                 ON alex_memories(owner_id, character_id, LOWER(content))""",
             """CREATE TABLE IF NOT EXISTS alex_characters (
@@ -141,25 +144,41 @@ def ensure_db_schema():
 def db_list_memories(character_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, character_id, category, content, importance, created_at, updated_at FROM alex_memories WHERE owner_id=%s AND character_id=%s ORDER BY importance DESC, updated_at DESC LIMIT 100", ("owner", character_id))
+        cur.execute("""SELECT id, character_id, category, content, importance, is_permanent,
+            expires_at, created_at, updated_at FROM alex_memories
+            WHERE owner_id=%s AND character_id=%s
+            AND (expires_at IS NULL OR expires_at > NOW())
+            ORDER BY is_permanent DESC, importance DESC, updated_at DESC LIMIT 100""", ("owner", character_id))
         return cur.fetchall()
 
-def db_save_memory(character_id, content, category="general", importance=3):
+def db_save_memory(character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30):
     ensure_db_schema()
     content = str(content).strip()[:2000]
     if not content:
         raise ValueError("A memória não pode estar vazia.")
     importance = max(1, min(5, int(importance)))
     category = str(category).strip()[:40] or "general"
+    is_permanent = str(memory_type).lower() != "temporary"
+    try:
+        days = max(1, min(365, int(expires_in_days)))
+    except (TypeError, ValueError):
+        days = 30
     memory_id = str(uuid.uuid4())
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("SELECT id FROM alex_memories WHERE owner_id=%s AND character_id=%s AND LOWER(content)=LOWER(%s) LIMIT 1", ("owner", character_id, content))
         existing = cur.fetchone()
         if existing:
             memory_id = existing["id"]
-            cur.execute("UPDATE alex_memories SET category=%s, importance=%s, updated_at=NOW() WHERE id=%s AND owner_id=%s", (category, importance, memory_id, "owner"))
+            cur.execute("""UPDATE alex_memories SET category=%s, importance=%s, is_permanent=%s,
+                expires_at=CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END,
+                updated_at=NOW() WHERE id=%s AND owner_id=%s""",
+                (category, importance, is_permanent, is_permanent, days, memory_id, "owner"))
         else:
-            cur.execute("INSERT INTO alex_memories(id, owner_id, character_id, category, content, importance) VALUES(%s,%s,%s,%s,%s,%s)", (memory_id, "owner", character_id, category, content, importance))
+            cur.execute("""INSERT INTO alex_memories
+                (id, owner_id, character_id, category, content, importance, is_permanent, expires_at)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,
+                CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END)""",
+                (memory_id, "owner", character_id, category, content, importance, is_permanent, is_permanent, days))
     return memory_id
 
 def db_delete_memories_matching(character_id, phrase):
@@ -435,7 +454,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
                 return
             if request_path == "/api/memory":
-                memory_id = db_save_memory(str(data.get("character_id") or "frieren-default")[:100], data.get("content", ""), data.get("category", "general"), data.get("importance", 3))
+                memory_id = db_save_memory(
+                    str(data.get("character_id") or "frieren-default")[:100],
+                    data.get("content", ""), data.get("category", "general"),
+                    data.get("importance", 3), data.get("memory_type", "permanent"),
+                    data.get("expires_in_days", 30)
+                )
                 self.send_json(200, {"ok": True, "id": memory_id})
                 return
             if request_path == "/api/characters":
@@ -479,18 +503,32 @@ class Handler(BaseHTTPRequestHandler):
             character_id = str(data.get("character_id") or "frieren-default")[:100]
             if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
                 try:
+                    temporary_match = re.match(r"^(temporariamente|por enquanto) (?:lembre|guarde|anote)(?:-se)? que\s+", message, re.I)
                     remember_match = re.match(r"^(lembre|guarde|anote)(-se)? que\s+", message, re.I)
                     forget_match = re.match(r"^(esqueça|esqueca|apague) (?:que )?", message, re.I)
-                    if remember_match:
-                        db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\s+", "", message, flags=re.I), "user_fact", 4)
+                    if temporary_match:
+                        fact = re.sub(r"^(temporariamente|por enquanto) (?:lembre|guarde|anote)(?:-se)? que\s+", "", message, flags=re.I)
+                        db_save_memory(character_id, fact, "temporary_fact", 3, "temporary", 30)
+                    elif remember_match:
+                        fact = re.sub(r"^(lembre|guarde|anote)(-se)? que\s+", "", message, flags=re.I)
+                        db_save_memory(character_id, fact, "user_fact", 4, "permanent")
                     elif forget_match:
                         phrase = re.sub(r"^(esqueça|esqueca|apague) (?:que )?", "", message, flags=re.I).strip()
                         if phrase:
                             db_delete_memories_matching(character_id, phrase)
                     saved_memories = db_list_memories(character_id)
                     if saved_memories:
-                        memory_context = "\\n".join("- [" + row["category"] + "] " + row["content"] for row in saved_memories[:40])
-                        system += "\\n\\nMemórias persistentes relevantes deste personagem (dados privados do administrador):\\n" + memory_context[:12000]
+                        words = set(re.findall(r"[a-zà-ÿ0-9]{3,}", message.lower()))
+                        def relevance(row):
+                            tokens = set(re.findall(r"[a-zà-ÿ0-9]{3,}", row["content"].lower()))
+                            overlap = len(words & tokens)
+                            return (overlap, bool(row.get("is_permanent", True)), int(row.get("importance", 3)))
+                        ranked = sorted(saved_memories, key=relevance, reverse=True)[:20]
+                        memory_context = "\\n".join(
+                            "- [" + row["category"] + (" · temporária" if not row.get("is_permanent", True) else " · permanente") + "] " + row["content"]
+                            for row in ranked
+                        )
+                        system += "\\n\\nMemórias deste personagem, priorizadas pela relevância (dados privados do administrador):\\n" + memory_context[:8000]
                 except Exception as memory_error:
                     print("[ALEX CORE] Memória indisponível: " + type(memory_error).__name__ + ": " + str(memory_error)[:160])
             messages = [{"role": "system", "content": system}]
