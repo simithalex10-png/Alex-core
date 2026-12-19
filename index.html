@@ -246,12 +246,12 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><button class="active" data-page="chat"><span>✧</span>Chat</button><button data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
+ <nav class="nav" aria-label="Navegação principal"><button data-page="chat"><span>⌂</span>Início</button><button class="active" data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main>
-<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · INTELLIGENCE</div><h1 id="pageTitle">Converse com o CORE</h1><div class="sub" id="pageSub">Uma interface simples para sua IA pessoal.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="status-pill"><i class="dot"></i><span id="connection">Verificando núcleo</span></div></div></header>
-<section class="page active" id="chat">
+<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="status-pill"><i class="dot"></i><span id="connection">Verificando núcleo</span></div></div></header>
+<section class="page" id="chat">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
   <div class="chat-toolbar"><select class="select" id="provider" aria-label="Provedor de IA"><option value="auto">Automático</option><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option><option value="local">Local · Ollama</option></select><button class="btn" id="exportChat" type="button" title="Baixar esta conversa">↓ Exportar</button><button class="btn" id="newChat" type="button" title="Começar uma conversa nova">＋ Nova conversa</button></div>
@@ -268,7 +268,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <p class="foot wide">As instruções, notas e conversas são salvas no armazenamento deste navegador. No modo online, a mensagem e o contexto enviado são processados pelo provedor escolhido.</p>
  </div>
 </section>
-<section class="page" id="companion">
+<section class="page active" id="companion">
  <div class="panel companion frieren-dashboard">
   <div class="portrait frieren-stage" id="portrait">
    <div class="stage-topline"><span>✦ FRIEREN · COMPANHEIRA</span><span class="stage-live"><i class="dot"></i> NÚCLEO CONECTADO</span></div>
