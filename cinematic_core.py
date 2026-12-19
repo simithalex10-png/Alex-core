@@ -33,7 +33,7 @@ def normalize_project(project):
         clean["scenes"].append({
             "id": str(scene.get("id") or uuid.uuid4())[:100],
             "order": index + 1,
-            "title": str(scene.get("title") or f"Cena {index+1}")[:120],
+            "title": str(scene.get("title") or scene.get("name") or f"Cena {index+1}")[:120],
             "description": str(scene.get("description", ""))[:3000],
             "keyframes": scene.get("keyframes", [])[:20] if isinstance(scene.get("keyframes", []), list) else [],
             "pose": str(scene.get("pose", ""))[:500],
