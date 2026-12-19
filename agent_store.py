@@ -216,6 +216,9 @@ def advance_task(task_id, actor="admin"):
             return None
         if task["status"] not in ("approved","running"):
             raise ValueError("A tarefa precisa estar aprovada e não pausada.")
+        cur.execute("SELECT COUNT(*) AS active FROM alex_agent_steps WHERE owner_id=%s AND task_id=%s AND status='running'", (OWNER,task_id))
+        if cur.fetchone()["active"]:
+            raise ValueError("Já existe uma etapa desta tarefa em execução.")
         cur.execute("""SELECT id,step_key,title,detail FROM alex_agent_steps
             WHERE owner_id=%s AND task_id=%s AND status='pending'
             ORDER BY position LIMIT 1 FOR UPDATE""", (OWNER,task_id))
@@ -242,6 +245,14 @@ def advance_task(task_id, actor="admin"):
         fail_task(task_id, type(exc).__name__+": "+str(exc)[:800], actor="executor")
         raise RuntimeError("A ferramenta da etapa falhou: "+type(exc).__name__+": "+str(exc)[:180]) from None
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
+        current = cur.fetchone()
+        if not current or current["status"] not in ("approved","running"):
+            interrupted = "cancelled" if current and current["status"] == "cancelled" else "pending"
+            cur.execute("UPDATE alex_agent_steps SET status=%s,updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='running'", (interrupted,step["id"],OWNER))
+            cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
+                VALUES(%s,%s,'executor','step_interrupted',%s)""", (task_id,OWNER,"Resultado descartado porque a tarefa foi pausada ou cancelada durante a etapa."))
+            return _task(cur,task_id)
         cur.execute("""UPDATE alex_agent_steps SET status='completed',result=%s,updated_at=NOW()
             WHERE id=%s AND owner_id=%s AND status='running'""", (result_text,step["id"],OWNER))
         if cur.rowcount != 1:
