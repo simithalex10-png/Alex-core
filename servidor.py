@@ -246,7 +246,7 @@ class Handler(BaseHTTPRequestHandler):
         print("[ALEX CORE] " + (fmt % args))
 
     def send_json(self, status, payload):
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -479,10 +479,10 @@ class Handler(BaseHTTPRequestHandler):
             character_id = str(data.get("character_id") or "frieren-default")[:100]
             if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
                 try:
-                    remember_match = re.match(r"^(lembre|guarde|anote)(-se)? que\\s+", message, re.I)
+                    remember_match = re.match(r"^(lembre|guarde|anote)(-se)? que\s+", message, re.I)
                     forget_match = re.match(r"^(esqueça|esqueca|apague) (?:que )?", message, re.I)
                     if remember_match:
-                        db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\\s+", "", message, flags=re.I), "user_fact", 4)
+                        db_save_memory(character_id, re.sub(r"^(lembre|guarde|anote)(-se)? que\s+", "", message, flags=re.I), "user_fact", 4)
                     elif forget_match:
                         phrase = re.sub(r"^(esqueça|esqueca|apague) (?:que )?", "", message, flags=re.I).strip()
                         if phrase:
