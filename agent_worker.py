@@ -73,17 +73,21 @@ def _audit_and_finish(task):
     cycle=int(task.get("autonomy_cycle") or 0)
     existing=agent_store.list_agent_reviews(task_id,100)
     prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
-    if prior:
-        return {"status":"audit_already_recorded","decision":prior.get("decision")}
     try:
-        audit_raw,audit_model=remote_chat("gemini",build_audit_messages(task))
-        completed_keys=[str(s.get("step_key") or "") for s in task.get("steps",[]) if s.get("status")=="completed"]
-        audit=parse_audit_decision(audit_raw,completed_keys)
-        agent_store.record_agent_review(task_id,cycle,"__mission__","auditor","audit",audit["decision"],{**audit,"model":audit_model})
-        agent_store.record_agent_message(task_id,"auditor","frieren","review",
-            "Auditoria do ciclo "+str(cycle)+": "+json.dumps(audit,ensure_ascii=False)[:3000])
-        agent_store.record_activity(task_id,"auditor","mission_audited",
-            "Modelo "+audit_model+"; decisão "+audit["decision"]+": "+audit["reason"])
+        if prior:
+            audit=prior.get("content") or {}
+            if isinstance(audit,str):
+                audit=json.loads(audit)
+            audit_model=str(audit.get("model") or "Gemini (veredito persistido)")
+        else:
+            audit_raw,audit_model=remote_chat("gemini",build_audit_messages(task))
+            completed_keys=[str(s.get("step_key") or "") for s in task.get("steps",[]) if s.get("status")=="completed"]
+            audit=parse_audit_decision(audit_raw,completed_keys)
+            agent_store.record_agent_review(task_id,cycle,"__mission__","auditor","audit",audit["decision"],{**audit,"model":audit_model})
+            agent_store.record_agent_message(task_id,"auditor","frieren","review",
+                "Auditoria do ciclo "+str(cycle)+": "+json.dumps(audit,ensure_ascii=False)[:3000])
+            agent_store.record_activity(task_id,"auditor","mission_audited",
+                "Modelo "+audit_model+"; decisão "+audit["decision"]+": "+audit["reason"])
     except Exception as exc:
         agent_store.hold_task_for_audit(task_id,"Auditoria independente indisponível ou inválida: "+type(exc).__name__)
         agent_store.record_activity(task_id,"frieren","audit_unavailable",
@@ -153,6 +157,14 @@ def process_task_once(task_id):
     return {"status":task.get("status"),"progress":task.get("progress",0)}
 
 
+def process_audit_once(task_id):
+    """Retoma aplicação de vereditos persistidos após reinicialização do worker."""
+    task=agent_store.get_task(task_id)
+    if not task or task.get("status")!="completed":
+        return {"status":"missing_or_not_completed"}
+    return _audit_and_finish(task)
+
+
 def run_worker(poll_seconds=None):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     poll = float(poll_seconds if poll_seconds is not None else os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))
@@ -193,6 +205,15 @@ def run_worker(poll_seconds=None):
                             in_flight[pool.submit(process_task_once, task_id)] = task_id
                             active_ids.add(task_id)
                             slots -= 1
+                        if slots > 0 and not STOP.is_set():
+                            for task_id in agent_store.list_pending_audit_tasks(limit=3):
+                                if slots <= 0:
+                                    break
+                                if task_id in active_ids:
+                                    continue
+                                in_flight[pool.submit(process_audit_once, task_id)] = task_id
+                                active_ids.add(task_id)
+                                slots -= 1
                     if not in_flight:
                         STOP.wait(poll)
                     else:
