@@ -4,8 +4,13 @@ services:
     runtime: python
     plan: free
     region: virginia
-    buildCommand: pip install -r requirements.txt && python -m unittest discover -s tests -v && python -m py_compile servidor.py
+    buildCommand: pip install -r requirements.txt && python -m unittest discover -s tests -v && python -m py_compile servidor.py agent_core.py agent_store.py agent_tools.py agent_engine.py agent_worker.py
     startCommand: python servidor.py
+    envVars:
+      - key: AGENT_WORKER_ENABLED
+        value: "true"
+      - key: AGENT_WORKER_POLL_SECONDS
+        value: "3"
     healthCheckPath: /health
     envVars:
       - key: ALEX_ACCESS_PASSWORD
