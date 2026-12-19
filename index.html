@@ -304,6 +304,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <textarea id="visionPipelineRequest" maxlength="5000" placeholder="Ex.: A personagem caminha por uma cidade medieval sob chuva, encontra uma antiga torre e observa as luzes ao longe."></textarea>
     <div class="settings-actions"><button class="btn primary" id="visionPipelinePlan" type="button">Planejar sequência com agentes</button></div>
     <div id="visionPipelineOutput" class="provider-list" aria-live="polite">Nenhum planejamento criado.</div>
+    <div id="visionSceneEditor" class="provider-list"></div>
     <div class="divider"></div>
     <div class="panel-head"><h3>Geração de vídeo real</h3><span class="tag" id="visionVideoProviderStatus">VERIFICANDO</span></div>
     <p class="foot" id="visionVideoProviderDetails">Consultando provedores configurados no servidor…</p>
@@ -485,6 +486,40 @@ async function loadVideoCapabilities(){
   $('visionVideoProviderDetails').textContent=veo.configured?'Google Vertex AI · '+(veo.models||[]).join(', ')+' · texto para vídeo e imagem para vídeo.':'Veo 3.1 está implementado, mas requer '+(veo.requirements||[]).join(', ')+'. O ALEX CORE não usa Sora, cuja API foi encerrada.';
  }catch(error){$('visionVideoProviderStatus').textContent='INDISPONÍVEL';$('visionVideoProviderDetails').textContent=error.message}
 }
+function renderCinematicSceneEditor(project){
+ const box=$('visionSceneEditor');box.replaceChildren();
+ if(!project||!Array.isArray(project.scenes))return;
+ const heading=document.createElement('strong');heading.textContent='Editor de cenas · '+project.scenes.length+' cenas';box.appendChild(heading);
+ const fields=[['title','Título','input'],['description','Descrição','textarea'],['pose','Pose','input'],['expression','Expressão','input'],['movement','Movimento','input'],['camera','Câmera','input'],['lighting','Iluminação','input'],['duration_seconds','Duração em segundos','number']];
+ project.scenes.forEach((scene,index)=>{
+  const card=document.createElement('div');card.className='provider-row';
+  const title=document.createElement('strong');title.textContent='Cena '+(index+1);card.appendChild(title);
+  fields.forEach(([key,label,type])=>{
+   const wrap=document.createElement('div');wrap.className='field-wrap';
+   const caption=document.createElement('label');caption.textContent=label;
+   const input=document.createElement(type==='textarea'?'textarea':'input');
+   if(type==='number'){input.type='number';input.min='1';input.max='600'}else if(type!=='textarea'){input.type='text'}
+   input.value=scene[key]??(type==='number'?6:'');input.maxLength=type==='textarea'?3000:500;
+   input.addEventListener('input',()=>{scene[key]=type==='number'?Number(input.value):input.value});
+   wrap.append(caption,input);card.appendChild(wrap);
+  });
+  const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover cena';
+  remove.addEventListener('click',()=>{project.scenes.splice(index,1);project.scenes.forEach((item,i)=>item.order=i+1);renderCinematicSceneEditor(project)});
+  card.appendChild(remove);box.appendChild(card);
+ });
+ const actions=document.createElement('div');actions.className='settings-actions';
+ const add=document.createElement('button');add.type='button';add.className='btn';add.textContent='Adicionar cena';
+ add.addEventListener('click',()=>{project.scenes.push({title:'Nova cena',description:'',duration_seconds:6,keyframes:[]});renderCinematicSceneEditor(project)});
+ const save=document.createElement('button');save.type='button';save.className='btn primary';save.textContent='Salvar cenas editadas';
+ save.addEventListener('click',async()=>{
+  save.disabled=true;
+  try{const result=await adminRequest('/api/creative/video-projects',{method:'POST',body:JSON.stringify({id:project.id,project})});
+   const stored=result.project.project||result.project;window.visionCurrentProject=stored;renderCinematicSceneEditor(stored);toast('Cenas e continuidade salvas no PostgreSQL.');
+  }catch(error){toast('Falha ao salvar cenas: '+error.message)}
+  finally{save.disabled=false}
+ });
+ actions.append(add,save);box.appendChild(actions);
+}
 $('visionPipelinePlan').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
  if(!characterId){toast('Selecione um personagem visual salvo.');return}
@@ -493,6 +528,7 @@ $('visionPipelinePlan').addEventListener('click',async()=>{
  try{
   const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,project_name:$('visionFilmName').value||'Projeto criativo'})});
   const pipeline=data.pipeline,project=pipeline.project.project||pipeline.project;
+  window.visionCurrentProject=project;
   const summary=document.createElement('div');summary.className='provider-row';
   const heading=document.createElement('strong');heading.textContent='Plano criado · '+(project.scenes||[]).length+' cenas · '+(project.total_duration_seconds||0)+' segundos';
   const details=document.createElement('p');details.className='foot';details.textContent='Agentes executados: '+pipeline.agents.map(x=>x.agent).join(' → ')+'. Aprovação humana necessária antes de gerar ativos.';
@@ -500,6 +536,7 @@ $('visionPipelinePlan').addEventListener('click',async()=>{
   const sceneList=document.createElement('ol');
   (project.scenes||[]).forEach(scene=>{const li=document.createElement('li');li.textContent=scene.title+': '+scene.description+' · '+scene.duration_seconds+'s';sceneList.appendChild(li)});
   $('visionPipelineOutput').replaceChildren(summary,sceneList);
+  renderCinematicSceneEditor(project);
   $('visionFilmName').value=project.name||$('visionFilmName').value;
   $('visionFilmScript').value=project.script||request;
   toast('Pipeline criativo planejado e salvo no PostgreSQL.');
