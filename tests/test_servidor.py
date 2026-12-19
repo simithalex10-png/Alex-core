@@ -173,6 +173,31 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         save_memory.assert_called_once_with("frieren-default", "estou viajando", "temporary_fact", 3, "temporary", 30)
 
+    def test_memory_update_requires_admin_authentication(self):
+        data = json.dumps({"id": "memory-1", "content": "Atualizada"}).encode("utf-8")
+        req = urllib.request.Request(self.base + "/api/memory", data=data, headers={"Content-Type": "application/json"}, method="PUT")
+        try:
+            urllib.request.urlopen(req, timeout=5)
+            self.fail("Expected HTTP 401")
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 401)
+
+    def test_authenticated_memory_update(self):
+        data = json.dumps({
+            "id": "memory-1", "character_id": "frieren-default",
+            "content": "Nova informação", "category": "user_fact",
+            "importance": 4, "memory_type": "permanent"
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            self.base + "/api/memory", data=data, method="PUT",
+            headers={"Content-Type": "application/json", "X-Alex-Password": "test-admin-password"},
+        )
+        with patch("servidor.db_update_memory", return_value=True) as update:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        self.assertTrue(body["ok"])
+        update.assert_called_once_with("memory-1", "frieren-default", "Nova informação", "user_fact", 4, "permanent", 30)
+
     def test_memory_endpoint_accepts_temporary_expiration(self):
         with patch("servidor.db_save_memory", return_value="memory-123") as save_memory:
             status, body = self.request(
