@@ -42,6 +42,9 @@ class H(SimpleHTTPRequestHandler):
         b=json.dumps(obj,ensure_ascii=False).encode();self.send_response(status);self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("Content-Length",str(len(b)));self.end_headers();self.wfile.write(b)
     def do_GET(self):
         if self.path.startswith("/api/search"):
+            access=os.environ.get("ALEX_ACCESS_PASSWORD","")
+            if access and self.headers.get("X-Alex-Password","")!=access:
+                self.json(401,{"error":"Acesso protegido. Informe a senha privada do ALEX CORE."});return
             from urllib.parse import urlparse, parse_qs
             q=parse_qs(urlparse(self.path).query).get("q",[""])[0].strip()[:300]
             if not q:self.json(400,{"error":"Informe o que pesquisar."});return
