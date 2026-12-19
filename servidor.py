@@ -252,13 +252,55 @@ def ensure_db_schema():
                 new_content TEXT NULL, source TEXT NOT NULL DEFAULT 'system',
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_memory_history_recent ON alex_memory_history(owner_id, character_id, created_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_memory_history_recent ON alex_memory_history(owner_id, character_id, created_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_private_conversations (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, environment TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT 'Conversa privada', messages JSONB NOT NULL DEFAULT '[]'::jsonb,
+                provider TEXT NOT NULL DEFAULT 'gemini', model TEXT NOT NULL DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, environment, id),
+                CHECK (environment IN ('admin_adult_chat', 'admin_creator_chat'))
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_private_conversations_recent ON alex_private_conversations(owner_id, environment, updated_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
                 for statement in statements:
                     cur.execute(statement)
         DB_SCHEMA_READY = True
+
+def save_private_conversation(environment, conversation_id, messages, provider="gemini", model=""):
+    if environment not in ("admin_adult_chat", "admin_creator_chat"):
+        raise ValueError("Ambiente privado inválido.")
+    ensure_db_schema()
+    conversation_id = str(conversation_id or environment)[:100]
+    clean = []
+    for item in (messages if isinstance(messages, list) else [])[-80:]:
+        if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
+            clean.append({"role": item["role"], "content": item["content"][:5000]})
+    title = next((item["content"][:100] for item in clean if item["role"] == "user"), "Conversa privada")
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_private_conversations
+            (id, owner_id, environment, title, messages, provider, model)
+            VALUES(%s,%s,%s,%s,%s::jsonb,%s,%s)
+            ON CONFLICT(owner_id,environment,id) DO UPDATE SET
+            title=EXCLUDED.title, messages=EXCLUDED.messages, provider=EXCLUDED.provider,
+            model=EXCLUDED.model, updated_at=NOW()""",
+            (conversation_id, "owner", environment, title, json.dumps(clean, ensure_ascii=False),
+             str(provider or "unknown")[:40], str(model or "")[:120]))
+    return conversation_id
+
+
+def get_private_conversation(environment):
+    if environment not in ("admin_adult_chat", "admin_creator_chat"):
+        raise ValueError("Ambiente privado inválido.")
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, environment, title, messages, provider, model, updated_at
+            FROM alex_private_conversations WHERE owner_id=%s AND environment=%s
+            ORDER BY updated_at DESC LIMIT 1""", ("owner", environment))
+        return cur.fetchone()
+
 
 def db_list_memories(character_id, search="", category=""):
     ensure_db_schema()
@@ -498,6 +540,21 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
+            return
+        if path == "/api/admin/private/conversation":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            environment = query.get("environment", [""])[0]
+            if environment not in ("admin_adult_chat", "admin_creator_chat"):
+                self.send_json(400, {"error": "Ambiente privado inválido."})
+                return
+            try:
+                item = get_private_conversation(environment)
+                self.send_json(200, {"ok": True, "conversation": item})
+            except Exception as exc:
+                print("[ALEX CORE] Histórico privado indisponível: " + type(exc).__name__)
+                self.send_json(503, {"ok": False, "error": "Histórico privado indisponível."})
             return
         if path == "/api/provider-telemetry":
             if not self.require_access():
@@ -785,7 +842,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -809,6 +866,44 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
                 return
+            if request_path == "/api/admin/adult/chat":
+                message = str(data.get("message", "")).strip()[:5000]
+                if not message:
+                    self.send_json(400, {"error": "Escreva uma mensagem para iniciar a conversa adulta privada."})
+                    return
+                provider_name = str(data.get("provider", "gemini")).lower()
+                if provider_name not in PROVIDERS:
+                    self.send_json(400, {"error": "Selecione um provedor válido."})
+                    return
+                if not provider_key(PROVIDERS[provider_name]) and provider_name != "gemini":
+                    self.send_json(400, {"error": "O provedor selecionado não está configurado."})
+                    return
+                history = data.get("history", [])
+                clean_history = []
+                if isinstance(history, list):
+                    for item in history[-30:]:
+                        if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
+                            clean_history.append({"role": item["role"], "content": item["content"][:5000]})
+                adult_system = IDENTITY + "\n\nAMBIENTE ADULTO PRIVADO: namespace admin_adult_chat, separado de Frieren, personagens e chat público. "
+                adult_system += "Converse sobre temas adultos entre adultos, erotismo ficcional consensual e nudez artística adulta quando permitido pelo provedor e pela legislação. "
+                adult_system += "Todos os participantes devem ser adultos; não produza conteúdo sexual envolvendo menores, coerção, exploração ou pessoas reais sem consentimento. "
+                adult_system += "Não alegue capacidades que o provedor não oferece. Não acesse credenciais, dados privados ou ferramentas administrativas."
+                messages = [{"role": "system", "content": adult_system}] + clean_history + [{"role": "user", "content": message}]
+                try:
+                    answer, model = remote_chat(provider_name, messages)
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
+                    persisted = clean_history + [{"role": "user", "content": message}, {"role": "assistant", "content": answer}]
+                    save_private_conversation("admin_adult_chat", "main", persisted, provider_name, model)
+                    self.send_json(200, {"ok": True, "reply": answer, "model": model, "provider": provider_name, "mode": "admin_adult_chat"})
+                except Exception as exc:
+                    diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                    if diagnostics:
+                        record_provider_telemetry(diagnostics)
+                    print("[ALEX CORE] Chat adulto privado falhou: " + type(exc).__name__)
+                    self.send_json(502, {"ok": False, "error": "O chat adulto privado não conseguiu responder pelo provedor selecionado."})
+                return
             if request_path == "/api/admin/chat":
                 message = str(data.get("message", "")).strip()[:5000]
                 if not message:
@@ -822,27 +917,23 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": "O provedor selecionado não está configurado."})
                     return
                 try:
-                    from agent_identity import build_identity_context
-                    profile = agent_store.get_agent_profile("frieren") or {}
-                    memories = agent_store.list_agent_memory("frieren", "", 30)
-                    identity_context = build_identity_context(profile, memories, message, 8)
-                    creator_system = IDENTITY + "\n\nMODO CRIADOR PRIVADO: esta conversa existe somente na Administração autenticada. "
-                    creator_system += "Ofereça assistência ampla e profunda para atividades legítimas de pesquisa, ciência, programação, criação, análise e aprendizagem, sem bloqueios artificiais desnecessários. "
-                    creator_system += "Não invente ferramentas, acesso ou resultados. Propostas de execução devem ser encaminhadas ao Planejador de Agentes; tarefas persistentes exigem aprovação no painel. "
+                    creator_system = IDENTITY + "\n\nMODO CRIADOR PRIVADO: namespace admin_creator_chat, independente da Frieren pública e do chat adulto. "
+                    creator_system += "Ofereça assistência ampla para pesquisa, ciência, programação, criação, análise e aprendizagem. "
+                    creator_system += "Não invente ferramentas, acesso ou resultados. Tarefas persistentes passam pelo planejador e exigem aprovação quando aplicável. "
                     creator_system += "Nunca exponha credenciais, dados de terceiros ou segredos do servidor."
-                    if identity_context:
-                        creator_system += "\n\n" + identity_context
-                    messages = [{"role":"system","content":creator_system}]
                     history = data.get("history", [])
+                    clean_history = []
                     if isinstance(history, list):
-                        for item in history[-16:]:
+                        for item in history[-30:]:
                             if isinstance(item, dict) and item.get("role") in ("user","assistant") and isinstance(item.get("content"),str):
-                                messages.append({"role":item["role"],"content":item["content"][:5000]})
-                    messages.append({"role":"user","content":message})
+                                clean_history.append({"role":item["role"],"content":item["content"][:5000]})
+                    messages = [{"role":"system","content":creator_system}] + clean_history[-16:] + [{"role":"user","content":message}]
                     answer, model = remote_chat(provider_name, messages)
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
+                    persisted = clean_history + [{"role":"user","content":message},{"role":"assistant","content":answer}]
+                    save_private_conversation("admin_creator_chat", "main", persisted, provider_name, model)
                     self.send_json(200, {"ok":True,"reply":answer,"model":model,"provider":provider_name,"mode":"creator_private"})
                 except Exception as exc:
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
