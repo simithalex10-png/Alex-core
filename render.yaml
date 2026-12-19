@@ -8,8 +8,6 @@ services:
     startCommand: python servidor.py
     healthCheckPath: /health
     envVars:
-      - key: GEMINI_API_KEY
-        sync: false
       - key: ALEX_ACCESS_PASSWORD
         generateValue: true
       - key: GEMINI_MODEL
