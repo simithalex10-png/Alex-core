@@ -262,7 +262,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
   <div class="admin-integrations memory-manager">
    <div class="admin-section-title"><div><h3>Memória persistente</h3><p>Pesquise, revise, edite ou remova lembranças salvas no PostgreSQL para o personagem ativo.</p></div><button class="btn" id="refreshMemories" type="button">Atualizar</button></div>
-   <div class="memory-toolbar"><input id="memorySearch" type="search" placeholder="Pesquisar nas memórias..." aria-label="Pesquisar memórias"><select id="memoryCategory" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option><option value="user_fact">Informações do usuário</option><option value="temporary_fact">Temporárias</option><option value="notes">Notas</option><option value="general">Geral</option></select></div>
+   <div class="memory-toolbar"><input id="memorySearch" type="search" placeholder="Pesquisar nas memórias..." aria-label="Pesquisar memórias"><select id="memoryCategory" aria-label="Filtrar por categoria"><option value="">Todas as categorias</option><option value="user_fact">Informações do usuário</option><option value="temporary_fact">Temporárias</option><option value="notes">Notas</option><option value="project">Projetos</option><option value="work">Trabalho</option><option value="preference">Preferências</option><option value="goal">Objetivos</option><option value="general">Geral</option></select></div>
+   <div id="memoryDuplicateNotice" class="memory-empty" hidden></div>
    <div id="adminMemoryList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as memórias.</div></div>
   </div>
   <div class="admin-grid">
@@ -323,6 +324,10 @@ function renderAdminMemories(){
  const term=($('memorySearch')?.value||'').trim().toLocaleLowerCase('pt-BR');
  const category=$('memoryCategory')?.value||'';
  const rows=adminMemories.filter(item=>(!category||item.category===category)&&(!term||String(item.content||'').toLocaleLowerCase('pt-BR').includes(term)));
+ const tokenSet=value=>new Set(String(value||'').toLocaleLowerCase('pt-BR').match(/[a-zà-ÿ0-9]{3,}/g)||[]);
+ const duplicates=new Set();
+ adminMemories.forEach((a,i)=>adminMemories.slice(i+1).forEach(b=>{const aa=tokenSet(a.content),bb=tokenSet(b.content);if(!aa.size||!bb.size)return;const intersection=[...aa].filter(x=>bb.has(x)).length;const similarity=intersection/Math.min(aa.size,bb.size);if(similarity>=0.85){duplicates.add(a.id);duplicates.add(b.id)}}));
+ const warning=$('memoryDuplicateNotice');if(warning){warning.textContent=duplicates.size?duplicates.size+' memórias possivelmente duplicadas. Revise antes de excluir.':'';warning.hidden=!duplicates.size;}
  if(!rows.length){const empty=document.createElement('div');empty.className='memory-empty';empty.textContent=adminMemories.length?'Nenhuma memória corresponde à pesquisa.':'Nenhuma memória persistente encontrada para este personagem.';box.appendChild(empty);return}
  rows.forEach(item=>{
   const card=document.createElement('article');card.className='memory-item';
@@ -330,7 +335,9 @@ function renderAdminMemories(){
   const type=document.createElement('span');type.className='memory-badge';type.textContent=item.is_permanent?'Permanente':'Temporária';
   const cat=document.createElement('span');cat.textContent='Categoria: '+(item.category||'geral');
   const importance=document.createElement('span');importance.textContent='Importância: '+(item.importance||3)+'/5';
-  meta.append(type,cat,importance);const content=document.createElement('p');content.textContent=item.content||'';body.append(meta,content);
+  const confidence=document.createElement('span');confidence.textContent='Confiança: '+Math.round(Number(item.confidence??0.75)*100)+'%';
+  const source=document.createElement('span');source.textContent='Origem: '+(item.source||'manual');
+  meta.append(type,cat,importance,confidence,source);const content=document.createElement('p');content.textContent=item.content||'';body.append(meta,content);
   const actions=document.createElement('div');actions.className='memory-actions';
   const edit=document.createElement('button');edit.type='button';edit.className='btn';edit.textContent='Editar';edit.addEventListener('click',async()=>{
    const next=window.prompt('Edite o conteúdo desta memória:',item.content||'');if(next===null)return;
