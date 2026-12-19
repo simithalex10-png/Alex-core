@@ -151,7 +151,30 @@ class CoreApiTests(unittest.TestCase):
                         {"X-Alex-Password": "test-admin-password"},
                     )
         self.assertEqual(status, 200)
-        save_memory.assert_called_once_with("frieren-default", "eu gosto de chá", "user_fact", 4)
+        save_memory.assert_called_once_with("frieren-default", "eu gosto de chá", "user_fact", 4, "permanent")
+
+    def test_temporary_memory_command_saves_with_expiration(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
+            with patch("servidor.db_save_memory") as save_memory, patch("servidor.db_list_memories", return_value=[]):
+                with patch("servidor.remote_chat", return_value=("Vou lembrar por enquanto.", "gemini-test-model")):
+                    status, _ = self.request(
+                        "/api/chat",
+                        {"message": "Temporariamente lembre que estou viajando", "provider": "gemini", "character_id": "frieren-default"},
+                        {"X-Alex-Password": "test-admin-password"},
+                    )
+        self.assertEqual(status, 200)
+        save_memory.assert_called_once_with("frieren-default", "estou viajando", "temporary_fact", 3, "temporary", 30)
+
+    def test_memory_endpoint_accepts_temporary_expiration(self):
+        with patch("servidor.db_save_memory", return_value="memory-123") as save_memory:
+            status, body = self.request(
+                "/api/memory",
+                {"character_id": "frieren-default", "content": "Viagem nesta semana", "memory_type": "temporary", "expires_in_days": 7},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["id"], "memory-123")
+        save_memory.assert_called_once_with("frieren-default", "Viagem nesta semana", "general", 3, "temporary", 7)
 
     def test_authenticated_forget_command_deletes_matching_memory(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
