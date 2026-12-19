@@ -47,3 +47,31 @@ def build_plan(title, description):
             "O plano pode ser revisado ou descartado pelo administrador.",
         ],
     }
+
+
+
+TASK_TRANSITIONS = {
+    ("pending_approval", "approve"): "approved",
+    ("proposed", "approve"): "approved",
+    ("pending_approval", "reject"): "cancelled",
+    ("proposed", "reject"): "cancelled",
+    ("approved", "pause"): "paused",
+    ("running", "pause"): "paused",
+    ("paused", "resume"): "approved",
+    ("pending_approval", "cancel"): "cancelled",
+    ("proposed", "cancel"): "cancelled",
+    ("approved", "cancel"): "cancelled",
+    ("running", "cancel"): "cancelled",
+    ("paused", "cancel"): "cancelled",
+}
+
+
+def next_task_state(current, action):
+    try:
+        return TASK_TRANSITIONS[(str(current), str(action))]
+    except KeyError:
+        raise ValueError("Transição de tarefa não permitida.") from None
+
+
+def available_task_actions():
+    return ["approve", "reject", "pause", "resume", "cancel", "advance"]
