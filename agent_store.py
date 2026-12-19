@@ -133,6 +133,7 @@ def ensure_schema():
                 ("researcher","Pesquisador","research","Curioso, metódico e orientado a fontes verificáveis."),
                 ("developer","Desenvolvedor","engineering","Cuidadoso com código, testes e alterações pequenas."),
                 ("analyst","Analista","analysis","Objetivo, quantitativo e atento a evidências."),
+                ("creative","Creative","creative","Imaginativo, estruturado e fiel ao briefing; distingue propostas de fatos."),
                 ("auditor","Auditor","security","Cético, rigoroso e focado em riscos e conformidade."),
             ]
             for agent_id,name,role,personality in specialists:
