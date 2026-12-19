@@ -305,7 +305,20 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 models, local = [], False
             database_configured = bool(os.environ.get("DATABASE_URL", "").strip())
-            self.send_json(200, {"ollama": local, "models": models, "database": database_configured, "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()})
+            database_connected = False
+            if database_configured:
+                try:
+                    ensure_db_schema()
+                    with db_connect() as conn, conn.cursor() as cur:
+                        cur.execute("SELECT 1")
+                        database_connected = cur.fetchone() is not None
+                except Exception as db_error:
+                    print("[ALEX CORE] Verificação PostgreSQL falhou: " + type(db_error).__name__)
+            self.send_json(200, {
+                "ollama": local, "models": models,
+                "database": database_connected, "database_configured": database_configured,
+                "providers": [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
+            })
             return
         if path in ("/api/memory", "/api/characters", "/api/conversations"):
             if not self.require_access():
