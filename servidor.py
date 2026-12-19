@@ -34,6 +34,7 @@ import visual_memory
 import cinematic_core
 import creative_agents
 import video_engine
+import asset_storage
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
@@ -733,6 +734,13 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"history": visual_memory.list_history(character_id, asset_id)})
             except Exception as exc:
                 self.send_json(503, {"error": "Histórico da memória visual indisponível."})
+            return
+        if path == "/api/creative/storage":
+            if not self.require_access():
+                return
+            self.send_json(200, {"storage": asset_storage.status(),
+                "postgres_fallback_limit_bytes": 128 * 1024 * 1024,
+                "private_objects_only": True})
             return
         if path == "/api/creative/video/providers":
             if not self.require_access():
