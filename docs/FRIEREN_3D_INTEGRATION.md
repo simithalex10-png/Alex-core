@@ -65,3 +65,15 @@ The existing `#companion` page and `talk(message, 'companion')` flow remain the 
 ## Validation status
 
 Static source checks are possible in CI. Browser/WebGL rendering, iPhone performance, real VRM expression playback, animation playback, and audio-driven lip sync must be tested with the actual model files on target browsers. They are not declared passed by this branch.
+
+
+## Runtime lifecycle hardening
+
+The runtime now:
+- Rejects stale model-load completions when a newer outfit/model request supersedes them.
+- Disposes the previous scene graph through the three-vrm `VRMUtils.deepDispose` helper after a successful replacement.
+- Disposes a newly loaded scene if the runtime was closed while the request was in flight.
+- Disconnects the resize observer and cancels the animation frame during teardown.
+- Makes `dispose()` idempotent and rejects non-finite expression weights.
+
+These safeguards reduce GPU/resource leaks and race conditions during repeated outfit changes or page teardown. They do not replace browser testing with a real VRM asset.
