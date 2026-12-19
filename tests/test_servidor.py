@@ -58,10 +58,14 @@ class CoreApiTests(unittest.TestCase):
     def test_visual_storage_schema_is_initialized_on_startup(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}, clear=False), patch(
             "servidor.character_core.ensure_schema"
-        ) as character_schema, patch("servidor.creative_assets.ensure_schema") as assets_schema:
+        ) as character_schema, patch("servidor.creative_assets.ensure_schema") as assets_schema, patch(
+            "servidor.visual_memory.ensure_schema"
+        ) as memory_schema, patch("servidor.video_engine.ensure_schema") as video_schema:
             self.assertTrue(servidor.initialize_creative_storage())
         character_schema.assert_called_once()
         assets_schema.assert_called_once()
+        memory_schema.assert_called_once()
+        video_schema.assert_called_once()
 
     def test_visual_storage_schema_skips_when_database_is_unconfigured(self):
         with patch.dict(os.environ, {"DATABASE_URL": ""}, clear=False), patch(
