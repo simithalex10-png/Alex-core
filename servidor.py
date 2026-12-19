@@ -15,6 +15,8 @@ from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from agent_core import build_plan
+
 ROOT = Path(__file__).resolve().parent
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
@@ -619,7 +621,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations"):
+        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if request_path != "/api/chat" and not self.require_access():
@@ -639,6 +641,10 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/agents/plan":
+                plan = build_plan(data.get("title", ""), data.get("description", ""))
+                self.send_json(200, {"ok": True, "plan": plan})
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(
