@@ -345,6 +345,10 @@ function renderAdminMemories(){
    const nextCategory=window.prompt('Categoria (user_fact, temporary_fact, notes ou general):',item.category||'general');if(nextCategory===null)return;
    try{await adminRequest('/api/memory',{method:'PUT',body:JSON.stringify({id:item.id,character_id:item.character_id,content:next,category:nextCategory,importance:item.importance||3,memory_type:item.is_permanent?'permanent':'temporary',expires_in_days:30})});toast('Memória atualizada.');await loadMemoryManager()}catch(error){toast('Não foi possível editar: '+error.message)}
   });
+  const historyButton=document.createElement('button');historyButton.type='button';historyButton.className='btn';historyButton.textContent='Histórico';historyButton.addEventListener('click',async()=>{
+   try{const result=await adminRequest('/api/memory/history?character_id='+encodeURIComponent(item.character_id)+'&memory_id='+encodeURIComponent(item.id));const entries=result.history||[];if(!entries.length){toast('Ainda não há alterações registradas para esta memória.');return}const lines=entries.map(entry=>new Date(entry.created_at).toLocaleString('pt-BR')+' | '+entry.action+'\nAntes: '+(entry.old_content||'—')+'\nDepois: '+(entry.new_content||'—'));window.alert(lines.join('\n\n'))}catch(error){toast('Não foi possível carregar o histórico: '+error.message)}
+  });
+  actions.append(historyButton);
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Excluir';remove.addEventListener('click',async()=>{
    if(!window.confirm('Excluir esta memória permanentemente?'))return;
    try{await adminRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});toast('Memória excluída.');await loadMemoryManager()}catch(error){toast('Não foi possível excluir: '+error.message)}
