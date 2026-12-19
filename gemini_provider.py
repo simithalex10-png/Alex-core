@@ -33,8 +33,8 @@ def _error_from_http(status, body):
         status_text = str(parsed.get("error", {}).get("status", "")).upper()
     except (ValueError, AttributeError):
         detail, status_text = "", ""
-    if status in (401, 403):
-        return GeminiProviderError("invalid_key", "O Gemini recusou a autenticação. Confira a chave e as permissões no Google AI Studio.", status, False)
+    if status in (401, 403) or (status == 400 and ("api key" in detail.lower() or "api_key_invalid" in status_text)):
+        return GeminiProviderError("invalid_key", "O Gemini recusou a chave ou as permissões. Confira a credencial no Google AI Studio.", status, False)
     if status == 429:
         return GeminiProviderError("rate_limit", "O Gemini aplicou limite de requisições ou cota. Aguarde e verifique a cota do projeto.", status, True)
     if status == 400:
