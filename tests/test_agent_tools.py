@@ -120,7 +120,7 @@ class AgentToolTests(unittest.TestCase):
 
     def test_github_path_blocks_traversal_and_secret_material(self):
         from agent_tools import _github_safe_path
-        for path in ("../servidor.py", "/etc/passwd", ".env", "config/service-account.json", "keys/private.pem"):
+        for path in ("../servidor.py", "/etc/passwd", ".env", "config/service-account.json", "keys/private.pem", ".env/notes.txt", "secrets/notes.txt"):
             with self.subTest(path=path):
                 with self.assertRaises((ValueError, PermissionError)):
                     _github_safe_path(path)
