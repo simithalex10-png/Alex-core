@@ -14,7 +14,7 @@ AGENTS = {
     },
     "developer": {
         "name": "Desenvolvedor", "role": "engineering",
-        "tools": ["analyze_python", "analyze_text_file", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file"],
+        "tools": ["analyze_python", "analyze_text_file", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request"],
         "instruction": "Analise código e documentos tecnicamente. Não execute código nem proponha publicação sem aprovação."
     },
     "analyst": {
@@ -43,6 +43,7 @@ TOOL_AGENT = {
     "github_read_file": "developer",
     "github_create_branch": "developer",
     "github_commit_file": "developer",
+    "github_open_pull_request": "developer",
     "github_create_branch": "developer",
     "github_commit_file": "developer",
     "analyze_python": "developer",
