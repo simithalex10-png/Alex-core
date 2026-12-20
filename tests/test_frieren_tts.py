@@ -82,7 +82,8 @@ class FrierenTtsTests(unittest.TestCase):
             with patch.object(frieren_tts, "_voice_api_request", return_value=existing) as request:
                 self.assertEqual(frieren_tts._resolve_voice("token", "project"), "voice_abcdef123")
         request.assert_called_once()
-        self.assertEqual(request.call_args.kwargs["method"], "GET")
+        self.assertEqual(request.call_args.kwargs["query"], [("type", "prompted"), ("type", "replicated")])
+        self.assertNotIn("payload", request.call_args.kwargs)
 
     def test_custom_voice_id_env_skips_voice_api(self):
         with patch.dict("os.environ", {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}):
