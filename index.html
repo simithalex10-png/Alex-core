@@ -434,7 +434,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="panel">
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
-  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
+  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div><div class="admin-section-title" style="margin-top:18px"><div><h3>Roteamento inteligente</h3><p>Escolha automática por saúde e latência, com failover e cooldown temporário.</p></div><button class="btn" id="refreshGatewayStatus" type="button">Atualizar roteamento</button></div><div id="gatewayRoutingList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
   <div class="admin-integrations">
   <div class="admin-integrations"><div class="admin-section-title"><div><h3>Private Studio · Editor 3D</h3><p>Editor independente, protegido por sessão administrativa. Modelos e configurações ficam no aparelho.</p></div><a class="btn primary" href="/private-character-editor.html" target="_blank" rel="noopener">Abrir Editor 3D privado ↗</a></div></div>
    <div class="admin-section-title"><div><h3>Frieren · Modo Criador Privado</h3><p>Conversa exclusiva da Administração autenticada. O chat público e a personagem pública não recebem este contexto.</p></div><span class="tag">PRIVADO</span></div>
@@ -928,6 +928,31 @@ $('creatorChatForm')?.addEventListener('submit',async event=>{
  }catch(error){creatorHistory.push({role:'assistant',content:'Falha: '+error.message});renderCreatorHistory();$('creatorStatus').textContent='A solicitação não foi concluída.'}
  finally{button.disabled=false;$('creatorPrompt').focus()}
 });
+async function refreshGatewayRouting(){
+ const box=$('gatewayRoutingList');if(!box||!accessPassword)return;
+ box.replaceChildren();
+ try{
+  const data=await adminRequest('/api/provider-routing');
+  const heading=document.createElement('div');heading.className='provider-row';
+  const title=document.createElement('strong');title.textContent='Estratégia: '+(data.strategy||'automática');
+  const detail=document.createElement('span');detail.textContent='Cooldown '+(data.cooldown_seconds||45)+' s · métricas desta instância';
+  heading.append(title,detail);box.appendChild(heading);
+  if(!data.providers?.length){const empty=document.createElement('div');empty.className='provider-row';empty.textContent='Nenhum provedor online configurado.';box.appendChild(empty);return}
+  data.providers.forEach(item=>{
+   const row=document.createElement('div');row.className='provider-row';
+   const name=document.createElement('strong');name.textContent=item.provider;
+   const details=document.createElement('span');details.textContent=[
+    item.cooling_down?'EM COOLDOWN ('+item.cooldown_remaining_seconds+' s)':String(item.last_result||'sem chamadas').toUpperCase(),
+    item.latency_ms!=null?item.latency_ms+' ms':'latência pendente',
+    '✓ '+item.successes+' · ✕ '+item.failures,
+    item.last_error||null
+   ].filter(Boolean).join(' · ');
+   const state=document.createElement('i');state.className='provider-state '+(item.cooling_down?'offline':item.last_result==='success'?'online':'pending');
+   row.append(name,details,state);box.appendChild(row);
+  });
+ }catch(error){const row=document.createElement('div');row.className='provider-row';row.textContent='Roteamento indisponível: '+error.message;box.appendChild(row)}
+}
+$('refreshGatewayStatus')?.addEventListener('click',refreshGatewayRouting);
 async function refreshProviderTelemetry(){
  const box=$('providerTelemetryList');if(!box||!accessPassword)return;
  box.replaceChildren();
@@ -1066,7 +1091,7 @@ async function requestStatus(){
  const data=await r.json().catch(()=>({error:'Resposta inválida do servidor.'}));
  if(!r.ok)throw Error(data.error||('Falha de acesso HTTP '+r.status));
  if(data.session_token){accessPassword=data.session_token;try{sessionStorage.setItem('alex_admin_session',accessPassword)}catch{}}
- adminLoginPassword='';lastStatus=data;adminAuth=true;refreshAgentTasks().catch(()=>{});
+ adminLoginPassword='';lastStatus=data;adminAuth=true;refreshAgentTasks().catch(()=>{});refreshGatewayRouting().catch(()=>{});
  $('adminNav').hidden=false;
  const online=(data.providers||[]).filter(p=>p.id!=='local'&&p.configured),local=!!data.ollama&&(data.models||[]).length>0;
  $('connection').textContent=online.length?'Chave de IA detectada':local?'IA local detectada':'Núcleo conectado';

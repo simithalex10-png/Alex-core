@@ -23,6 +23,7 @@ import agent_store
 import agent_tools
 import gemini_provider
 import model_hub
+import provider_gateway
 import creative_core
 import creator_core
 import research_core
@@ -883,6 +884,12 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX CORE] Pesquisa no conhecimento falhou: " + type(exc).__name__)
                 self.send_json(503, {"error": "Base de conhecimento indisponível."})
             return
+        if path == "/api/provider-routing":
+            if not self.require_access():
+                return
+            configured = [name for name in PROVIDERS if provider_key(PROVIDERS[name])]
+            self.send_json(200, provider_gateway.snapshot(configured))
+            return
         if path == "/api/provider-telemetry":
             if not self.require_access():
                 return
@@ -1738,7 +1745,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if selected == "auto":
                 available = [name for name in ("gemini", "openai", "anthropic", "groq", "openrouter", "deepseek", "mistral", "together") if provider_key(PROVIDERS[name])]
-                candidates = available
+                candidates = provider_gateway.rank_providers(available)
             else:
                 candidates = [selected] if selected in PROVIDERS else []
             provider_errors = []
@@ -1748,12 +1755,14 @@ class Handler(BaseHTTPRequestHandler):
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
+                    provider_gateway.record_result(provider_name, True, (diagnostics or {}).get("duration_ms"))
                     self.send_json(200, {"reply": answer, "model": model, "provider": provider_name})
                     return
                 except Exception as provider_error:
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
+                    provider_gateway.record_result(provider_name, False, (diagnostics or {}).get("duration_ms"), getattr(provider_error, "category", type(provider_error).__name__))
                     provider_errors.append(PROVIDERS[provider_name]["label"] + ": " + str(provider_error)[:220])
                     if isinstance(provider_error, gemini_provider.GeminiProviderError):
                         print("[ALEX CORE] Gemini falhou: " + provider_error.category + " (HTTP " + str(provider_error.http_status or "-") + ")")
