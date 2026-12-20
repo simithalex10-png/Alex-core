@@ -10,7 +10,7 @@ page.on("pageerror", error => pageErrors.push(error.message));
 try {
   const response = await page.goto(baseURL, { waitUntil: "domcontentloaded" });
   assert.equal(response?.status(), 200, "homepage must load");
-  await page.locator("#chat").waitFor({ state: "visible" });
+  await page.locator(".page.active").first().waitFor({ state: "visible" });
 
   for (const tab of ["chat", "companion", "characters", "vision"]) {
     await page.locator('.nav button[data-page="' + tab + '"]').click();
