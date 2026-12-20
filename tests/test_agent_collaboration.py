@@ -15,6 +15,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertTrue(allowed_tool("developer", "github_create_branch"))
         self.assertTrue(allowed_tool("developer", "github_commit_file"))
         self.assertTrue(allowed_tool("developer", "github_open_pull_request"))
+        self.assertTrue(allowed_tool("developer", "github_check_ci"))
         self.assertFalse(allowed_tool("analyst", "github_commit_file"))
 
     def test_auditor_is_reserved_for_independent_reviews(self):
