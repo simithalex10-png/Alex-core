@@ -50,6 +50,8 @@ def resolve_static_asset(path):
     """Resolve only public web assets inside the repository root."""
     if path in ("/", "/index.html"):
         return ROOT / "index.html"
+    if path == "/private-character-editor.html":
+        return ROOT / "private-character-editor.html"
     try:
         candidate = (ROOT / urllib.parse.unquote(path).lstrip("/")).resolve()
         if not candidate.is_relative_to(ROOT):
