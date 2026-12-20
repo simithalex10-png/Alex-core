@@ -988,6 +988,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
             return
         if path == "/api/search":
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de pesquisas atingido. Aguarde um minuto antes de tentar novamente."})
+                return
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query).get("q", [""])[0].strip()[:300]
             if not query:
                 self.send_json(400, {"error": "Escreva o que deseja pesquisar."})
