@@ -1,5 +1,11 @@
 """Registro de ferramentas seguras e explicitamente permitidas para agentes."""
 import re
+import os
+import json
+import base64
+import urllib.parse
+import urllib.request
+import urllib.error
 from agent_core import build_plan
 
 PRIVATE_MEMORY_NAMESPACES = frozenset({"admin_adult_chat", "admin_creator_chat"})
@@ -14,6 +20,8 @@ TOOL_SPECS = [
     {"name":"analyze_text_file","description":"Analisa texto de arquivo fornecido explicitamente pelo administrador.","parameters":{"filename":"string","content":"string"},"permissions":["agent:file_read"],"risk":"medium","max_input_chars":20000},
     {"name":"task_history","description":"Lista tarefas anteriores do agente.","parameters":{"limit":"integer"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":20},
     {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
+    {"name":"github_list_files","description":"Lista arquivos e diretórios do repositório ALEX CORE configurado, em modo somente leitura.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
+    {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório ALEX CORE configurado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
 ]
 
 
@@ -31,6 +39,8 @@ TOOL_ARGUMENTS = {
     "analyze_text_file": ({"content"},{"filename","content"}),
     "task_history": (set(),{"limit"}),
     "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
+    "github_list_files": (set(),{"path","ref"}),
+    "github_read_file": ({"path"},{"path","ref"}),
 }
 
 
@@ -71,9 +81,130 @@ def _bounded_db_connection(url, timeout_seconds):
         options="-c statement_timeout="+str(statement_ms),row_factory=dict_row)
 
 
+
+GITHUB_DEFAULT_REPO = "simithalex10-png/Alex-core"
+GITHUB_MAX_FILE_CHARS = 16000
+GITHUB_BLOCKED_NAMES = {
+    ".env", ".env.local", ".env.production", "credentials.json",
+    "service-account.json", "id_rsa", "id_ed25519",
+}
+
+
+def _github_repo():
+    repo = os.environ.get("ALEX_AUTOPILOT_GITHUB_REPO", GITHUB_DEFAULT_REPO).strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo):
+        raise ValueError("Repositório GitHub configurado inválido.")
+    if repo.casefold() != GITHUB_DEFAULT_REPO.casefold():
+        raise PermissionError("O Autopilot só pode ler o repositório ALEX CORE autorizado.")
+    return repo
+
+
+def _github_safe_path(path, allow_root=False):
+    value = str(path or "").strip().replace("\\\\", "/")
+    if not value and allow_root:
+        return ""
+    if (not value or value.startswith("/") or len(value) > 240
+            or any(part in ("", ".", "..") for part in value.split("/"))
+            or any(ord(char) < 32 for char in value)):
+        raise ValueError("Caminho de repositório inválido.")
+    parts = value.split("/")
+    lowered = [part.casefold() for part in parts]
+    basename = lowered[-1]
+    if any(part in (".git", ".ssh") for part in lowered):
+        raise PermissionError("Este caminho não está disponível para o Autopilot.")
+    if (basename in GITHUB_BLOCKED_NAMES or basename.startswith(".env")
+            or any(term in basename for term in ("secret", "credential", "private_key", "token")) 
+            or basename.endswith((".pem", ".key", ".p12", ".pfx"))):
+        raise PermissionError("Arquivos de credenciais e segredos não podem ser lidos.")
+    return value
+
+
+def _github_api(path, timeout_seconds=15):
+    repo = _github_repo()
+    url = "https://api.github.com/repos/" + repo + "/contents/" + urllib.parse.quote(path, safe="/")
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ALEX-CORE-Autopilot/1.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
+            raw = response.read(1_000_000)
+        return json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise ValueError("Caminho ou referência não encontrado no repositório.") from None
+        if exc.code == 403 or exc.code == 429:
+            raise RuntimeError("GitHub limitou a leitura; tente novamente mais tarde.") from None
+        raise RuntimeError("Falha ao consultar GitHub (HTTP " + str(exc.code) + ").") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RuntimeError("GitHub está indisponível ou excedeu o tempo de resposta.") from None
+
+
+def _github_ref_url(ref):
+    if ref:
+        ref = str(ref).strip()
+        if len(ref) > 120 or not re.fullmatch(r"[A-Za-z0-9._/-]+", ref) or ".." in ref:
+            raise ValueError("Referência Git inválida.")
+        return ref
+    return None
+
+
+def github_list_files(path="", ref="", timeout_seconds=15):
+    safe_path = _github_safe_path(path, allow_root=True)
+    data = _github_api(safe_path, timeout_seconds)
+    if not isinstance(data, list):
+        raise ValueError("O caminho informado é um arquivo, não um diretório.")
+    items = []
+    for entry in data[:100]:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "")
+        try:
+            _github_safe_path((safe_path + "/" if safe_path else "") + name)
+        except (ValueError, PermissionError):
+            continue
+        items.append({
+            "name": name[:180],
+            "type": "directory" if entry.get("type") == "dir" else "file",
+            "path": str(entry.get("path") or "")[:240],
+            "size": min(10_000_000, max(0, int(entry.get("size") or 0))),
+        })
+    return {"repository": _github_repo(), "path": safe_path or "/", "items": items,
+            "count": len(items), "truncated": len(data) > 100, "read_only": True}
+
+
+def github_read_file(path, ref="", timeout_seconds=15):
+    safe_path = _github_safe_path(path)
+    data = _github_api(safe_path, timeout_seconds)
+    if not isinstance(data, dict) or data.get("type") != "file":
+        raise ValueError("O caminho informado não é um arquivo de texto.")
+    if int(data.get("size") or 0) > 200_000:
+        raise ValueError("Arquivo excede o limite de leitura de 200 KB.")
+    encoded = data.get("content") or ""
+    if not encoded:
+        raise ValueError("GitHub não retornou conteúdo para este arquivo.")
+    try:
+        content = base64.b64decode(encoded, validate=False).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("O arquivo não é texto UTF-8 legível.") from None
+    return {
+        "repository": _github_repo(), "path": safe_path,
+        "content": content[:GITHUB_MAX_FILE_CHARS],
+        "characters_returned": min(len(content), GITHUB_MAX_FILE_CHARS),
+        "total_characters": len(content),
+        "truncated": len(content) > GITHUB_MAX_FILE_CHARS,
+        "read_only": True,
+    }
+
+
 def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
     timeout_seconds=max(10,min(120,int(timeout_seconds)))
+    if name == "github_list_files":
+        return github_list_files(args.get("path", ""), args.get("ref", ""), timeout_seconds)
+    if name == "github_read_file":
+        return github_read_file(args["path"], args.get("ref", ""), timeout_seconds)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
