@@ -5,7 +5,6 @@ import os
 import re
 import urllib.error
 import urllib.parse
-import urllib.parse
 import urllib.request
 
 BASE_URL = "https://aiplatform.googleapis.com/v1"
@@ -131,8 +130,8 @@ def _request_json(path, access_token, method="GET", payload=None, timeout=30):
 def _resolve_voice(key):
     """Use an explicitly provisioned custom voice, otherwise a supported prebuilt voice.
 
-    Gemini 3.8 TTS uses the Gemini platform API endpoint. A Gemini TTS API key
-    (GEMINI_TTS_API_KEY) can be configured separately from the chat provider key.
+    Gemini 3.8 TTS uses the project-scoped Gemini Platform API with OAuth.
+    Custom designed voices are selected only when their voice ID is provisioned.
     """
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
