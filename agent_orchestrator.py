@@ -8,7 +8,7 @@ TOOL_OWNERS = {
     "analyze_python": "developer", "analyze_text_file": "analyst",
     "github_list_files": "developer", "github_read_file": "developer",
     "github_create_branch": "developer", "github_commit_file": "developer",
-    "github_create_branch": "developer", "github_write_file": "developer",
+    "github_create_branch": "developer", "github_commit_file": "developer",
     "generate_report": "analyst", "creative_ideation": "creative", "plan_task": "frieren",
 }
 
