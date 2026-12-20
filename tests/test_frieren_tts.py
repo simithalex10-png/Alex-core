@@ -17,7 +17,7 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_custom_voice_id_is_passed_to_tts(self):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
-        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "voice_abcdef123")
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
 
     def test_voice_resolution_uses_explicit_custom_id_or_prebuilt_fallback(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -28,9 +28,8 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_voice_resolution_does_not_call_unavailable_developer_api_voice_route(self):
         with patch.dict("os.environ", {}, clear=True):
-            with patch.object(frieren_tts, "_cached_voice_id", None):
-                with patch.object(frieren_tts, "_request_json") as request:
-                    self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
+            with patch.object(frieren_tts, "_request_json") as request:
+                self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
         request.assert_not_called()
 
     def test_empty_text_is_rejected(self):
