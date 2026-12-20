@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -251,6 +251,42 @@ class AgentToolTests(unittest.TestCase):
         self.assertFalse(result["created"])
         self.assertEqual(result["number"], 91)
         self.assertEqual(api.call_count, 2)
+
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_check_ci_summarizes_successful_workflows(self, open_url):
+        import json
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = json.dumps({"workflow_runs":[
+            {"id":7,"name":"Validate","status":"completed","conclusion":"success",
+             "event":"pull_request","html_url":"https://github.com/example/run/7"}
+        ]}).encode()
+        from agent_tools import github_check_ci
+        result = github_check_ci("a" * 40)
+        self.assertEqual(result["overall"], "success")
+        self.assertEqual(result["workflow_runs"][0]["id"], 7)
+        self.assertTrue(result["read_only"])
+        self.assertIn("head_sha=" + "a" * 40, open_url.call_args.args[0].full_url)
+
+    def test_github_check_ci_rejects_incomplete_or_injected_sha(self):
+        from agent_tools import github_check_ci
+        for sha in ("abc", "a" * 39 + "g", "a" * 40 + "&per_page=100"):
+            with self.subTest(sha=sha):
+                with self.assertRaises(ValueError):
+                    github_check_ci(sha)
+
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_check_ci_reports_pending_and_failure(self, open_url):
+        import json
+        response = open_url.return_value.__enter__.return_value
+        from agent_tools import github_check_ci
+        response.read.return_value = json.dumps({"workflow_runs":[
+            {"id":1,"status":"in_progress","conclusion":None}
+        ]}).encode()
+        self.assertEqual(github_check_ci("b" * 40)["overall"], "pending")
+        response.read.return_value = json.dumps({"workflow_runs":[
+            {"id":2,"status":"completed","conclusion":"failure"}
+        ]}).encode()
+        self.assertEqual(github_check_ci("c" * 40)["overall"], "failure")
 
     def test_github_open_pull_request_rejects_non_autopilot_branch(self):
         from agent_tools import github_open_pull_request
