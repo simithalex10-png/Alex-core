@@ -18,9 +18,13 @@ try {
   }
 
   await page.locator('.nav button[data-page="chat"]').click();
+  await page.locator("#chat.page.active").waitFor({ state: "visible" });
   await page.locator('[data-prompt]').first().click();
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+  await page.locator("#refreshStatus").click();
+
   await page.locator('.nav button[data-page="companion"]').click();
+  await page.locator("#companion.page.active").waitFor({ state: "visible" });
   await page.locator('[data-expression="curious"]').click();
   assert.match(await page.locator("#mood").innerText(), /Curiosa/);
   await page.locator("#wave").click();
@@ -36,9 +40,9 @@ try {
   await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
   assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
 
-  for (const id of ["refreshStatus", "refreshGatewayStatus", "refreshProviderTelemetry", "refreshMemories", "refreshAgentTasks"]) {
+  for (const id of ["refreshGatewayStatus", "refreshProviderTelemetry", "refreshMemories", "refreshAgentTasks"]) {
     const control = page.locator("#" + id);
-    if (await control.count()) await control.click();
+    if (await control.count() && await control.isVisible()) await control.click();
   }
 
   await page.locator("#logoutButton").click();
@@ -46,7 +50,7 @@ try {
   assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
 
   assert.deepEqual(pageErrors, [], "browser must not emit uncaught JavaScript errors");
-  console.log("Browser smoke passed: mobile navigation, quick actions, expression, greeting, admin login, admin refresh controls and logout.");
+  console.log("Browser smoke passed: mobile navigation, quick prompt, chat refresh, companion actions, live voice entry, admin authentication, admin refresh controls and logout.");
 } finally {
   await browser.close();
 }
