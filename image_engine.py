@@ -164,6 +164,3 @@ def generate_image(prompt, character_profile=None, references=None, provider="au
     )
     import creative_orchestrator
     return creative_orchestrator.generate(__import__(__name__), creative_prompt, refs)
-
-        raise RuntimeError("Configure GEMINI_API_KEY ou OPENAI_API_KEY nas variáveis privadas do Render.")
-    raise RuntimeError("Nenhum provedor compatível concluiu a tarefa. " + " | ".join(errors))
