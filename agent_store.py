@@ -629,6 +629,9 @@ def list_pending_audit_tasks(limit=3):
             WHERE t.owner_id=%s AND t.status='completed'
             AND NOT EXISTS (SELECT 1 FROM alex_agent_results r
                 WHERE r.owner_id=t.owner_id AND r.task_id=t.id AND r.result_type='agent_final')
+            AND NOT EXISTS (SELECT 1 FROM alex_agent_activity a
+                WHERE a.owner_id=t.owner_id AND a.task_id=t.id AND a.action='ci_waiting'
+                AND a.created_at > NOW() - INTERVAL '15 seconds')
             ORDER BY t.updated_at ASC LIMIT %s""",(OWNER,limit))
         return [row["id"] for row in cur.fetchall()]
 
