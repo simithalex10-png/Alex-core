@@ -310,11 +310,11 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-control-block frieren-model-block">
     <div class="frieren-section-label"><span>◈</span> Modelo 3D e movimento</div>
     <div class="frieren-3d-tools" aria-label="Controles do avatar 3D">
-     <button class="btn primary" id="frieren3dLoad" type="button">Carregar / substituir modelo 3D</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button>
+     <button class="btn primary" id="frieren3dLoad" type="button">Carregar / substituir modelo 3D</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button><button class="btn" id="frieren3dForget" type="button">Remover modelo salvo</button>
      <input id="frieren3dFile" type="file" accept=".vrm,.glb,.gltf,model/gltf-binary,model/gltf+json">
      <label class="frieren-3d-light" for="frieren3dLight"><span>Iluminação</span><input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
      <div class="frieren-animation-row"><label for="frieren3dAnimation">Animação disponível no arquivo</label><select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></div>
-     <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido para ativar a visualização 3D. O arquivo permanece neste navegador. Expressões e animações dependem dos recursos reais do modelo; a fala atual usa movimento genérico de boca, não sincronização labial por fonemas.</div>
+     <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido uma vez para ativar a visualização 3D. O modelo será salvo neste aparelho e restaurado automaticamente nas próximas visitas. Expressões e animações dependem dos recursos reais do arquivo.</div>
     </div>
    </div>
    <form class="composer frieren-composer" id="companionForm"><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para a Frieren"><button class="btn primary" type="submit">Enviar ↗</button></form>
@@ -487,7 +487,40 @@ let history=store.get('history',[]),persona=store.get('persona',''),memory=store
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
-async function loadFrieren3DFile(file){
+const FRIEREN_ASSET_DB='alex-core-frieren-assets';
+function openFrierenAssetDB(){
+ return new Promise((resolve,reject)=>{
+  if(!('indexedDB'in window)){reject(new Error('Este navegador não oferece armazenamento local persistente.'));return}
+  const request=indexedDB.open(FRIEREN_ASSET_DB,1);
+  request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains('models'))request.result.createObjectStore('models')};
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error('Falha ao abrir armazenamento local.'));
+ });
+}
+async function saveFrierenAsset(file){
+ const db=await openFrierenAssetDB();
+ await new Promise((resolve,reject)=>{const tx=db.transaction('models','readwrite');tx.objectStore('models').put({blob:file,name:file.name,type:file.type||'model/gltf-binary',savedAt:Date.now()},'active');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error('Falha ao salvar modelo.'));});
+ db.close();
+}
+async function readFrierenAsset(){
+ const db=await openFrierenAssetDB();
+ const value=await new Promise((resolve,reject)=>{const request=db.transaction('models','readonly').objectStore('models').get('active');request.onsuccess=()=>resolve(request.result||null);request.onerror=()=>reject(request.error);});
+ db.close();return value;
+}
+async function deleteFrierenAsset(){
+ const db=await openFrierenAssetDB();
+ await new Promise((resolve,reject)=>{const tx=db.transaction('models','readwrite');tx.objectStore('models').delete('active');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});
+ db.close();
+}
+async function restoreFrieren3DModel(){
+ try{
+  const saved=await readFrierenAsset();
+  if(!saved?.blob)return;
+  const file=new File([saved.blob],saved.name||'frieren.glb',{type:saved.type||'model/gltf-binary'});
+  await loadFrieren3DFile(file,{persist:false});
+  setFrieren3DStatus('Modelo 3D restaurado do armazenamento deste aparelho: '+file.name+'.');
+ }catch(error){setFrieren3DStatus('Não foi possível restaurar o modelo salvo: '+(error.message||'erro desconhecido')+'. Você pode importá-lo novamente.');}
+}
+async function loadFrieren3DFile(file,options={}){
  if(!file)return;
  const extension=(file.name.split('.').pop()||'').toLowerCase();
  if(!['vrm','glb','gltf'].includes(extension)){setFrieren3DStatus('Formato não suportado. Escolha um arquivo .vrm, .glb ou .gltf.');return}
@@ -504,6 +537,9 @@ async function loadFrieren3DFile(file){
    if(!loaded)throw Error('O arquivo não pôde ser carregado.');
   }
   refreshFrieren3DAssetControls();
+  if(options.persist!==false){
+   try{await saveFrierenAsset(file);}catch(storageError){setFrieren3DStatus('Modelo carregado, mas não pôde ser salvo para próximas visitas: '+storageError.message);}
+  }
   const previousUrl=frieren3dObjectUrl;frieren3dObjectUrl=nextUrl;
   if(previousUrl)URL.revokeObjectURL(previousUrl);
   frieren3dActive=true;$('portrait').classList.add('three-d-active');$('frieren3dFallback').hidden=false;
@@ -530,6 +566,11 @@ function refreshFrieren3DAssetControls(){
 }
 $('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimation').value;if(!name){setFrieren3DStatus('Este arquivo não contém clipes de animação para reproduzir.');return}if(!frieren3dRuntime?.playAnimation(name))setFrieren3DStatus('Não foi possível reproduzir o clipe '+name+'.');});
 $('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
+$('frieren3dForget').addEventListener('click',async()=>{
+ try{await deleteFrierenAsset();if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}frieren3dRuntime?.dispose();frieren3dRuntime=null;frieren3dActive=false;$('portrait').classList.remove('three-d-active');$('frieren3dFallback').hidden=true;setFrieren3DStatus('Modelo salvo removido deste aparelho. O retrato 2D está ativo.');toast('Modelo 3D removido do armazenamento local.');}
+ catch(error){setFrieren3DStatus('Não foi possível remover o modelo salvo: '+error.message);}
+});
+restoreFrieren3DModel();
 
 document.addEventListener('visibilitychange',()=>frieren3dRuntime?.setActive(!document.hidden&&frieren3dActive&&$('companion').classList.contains('active')));
 async function mountAvatar(){const mount=$('avatarMount');if(!mount)return;const image=document.createElement('img');image.src='/assets/frieren-2d.jpg';image.alt='Frieren, maga élfica de cabelos prateados e olhos verdes, em sua roupa clássica branca e dourada';image.decoding='async';image.fetchPriority='high';image.className='frieren-2d-portrait';image.addEventListener('load',()=>{$('portrait').classList.add('avatar-ready')},{once:true});image.addEventListener('error',()=>{mount.textContent='Não foi possível carregar o retrato 2D da Frieren.'},{once:true});mount.replaceChildren(image)}
