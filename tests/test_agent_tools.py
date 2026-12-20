@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci", "github_ci_details"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -365,6 +365,36 @@ class AgentToolTests(unittest.TestCase):
             with self.subTest(run_id=value):
                 with self.assertRaises(ValueError):
                     github_ci_details(value)
+
+    def test_github_ci_details_validates_run_id(self):
+        from agent_tools import validate_tool_arguments
+        for value in (0, -1, True, "123"):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    validate_tool_arguments("github_ci_details", {"run_id": value})
+
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_ci_details_returns_failed_job_steps(self, open_url):
+        import json
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = json.dumps({"jobs":[
+            {"id":55,"name":"validate","status":"completed","conclusion":"failure",
+             "html_url":"https://github.com/example/job/55","steps":[
+                 {"name":"Install dependencies","number":1,"status":"completed","conclusion":"success"},
+                 {"name":"Run browser tests","number":2,"status":"completed","conclusion":"failure"}
+             ]}
+        ]}).encode()
+        from agent_tools import github_ci_details, run_tool
+        result = github_ci_details(123)
+        self.assertEqual(result["failure_count"], 1)
+        self.assertEqual(result["failures"][0]["name"], "Run browser tests")
+        self.assertTrue(result["read_only"])
+        self.assertIn("/actions/runs/123/jobs?", open_url.call_args.args[0].full_url)
+        open_url.reset_mock()
+        open_url.return_value.__enter__.return_value.read.return_value = json.dumps({"jobs":[]}).encode()
+        dispatched = run_tool("github_ci_details", {"run_id":123})
+        self.assertEqual(dispatched["job_count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
