@@ -25,6 +25,7 @@ TOOL_SPECS = [
     {"name":"github_create_branch","description":"Cria branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
     {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
     {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
+    {"name":"github_check_ci","description":"Consulta execuções recentes do GitHub Actions para um commit e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":40},
 ]
 
 
@@ -47,6 +48,7 @@ TOOL_ARGUMENTS = {
     "github_create_branch": ({"branch_name"},{"branch_name"}),
     "github_commit_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message","expected_sha"}),
     "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
+    "github_check_ci": ({"commit_sha"},{"commit_sha"}),
 }
 
 
@@ -338,6 +340,62 @@ def github_open_pull_request(head, title, body):
         "created": True, "merged": False,
     }
 
+def github_check_ci(commit_sha, timeout_seconds=15):
+    """Consulta somente leitura dos checks Actions associados a um SHA completo."""
+    sha = str(commit_sha or "").strip()
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+        raise ValueError("Informe um SHA de commit completo com 40 caracteres hexadecimais.")
+    repo = _github_repo()
+    query = urllib.parse.urlencode({"head_sha": sha, "per_page": 10})
+    url = "https://api.github.com/repos/" + repo + "/actions/runs?" + query
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ALEX-CORE-Autopilot/1.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
+            raw = response.read(1_000_000)
+        payload = json.loads(raw.decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise ValueError("Commit ou execuções Actions não encontrados.") from None
+        if exc.code in (403, 429):
+            raise RuntimeError("GitHub limitou a consulta de CI; tente mais tarde.") from None
+        raise RuntimeError("Falha ao consultar CI no GitHub (HTTP " + str(exc.code) + ").") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RuntimeError("GitHub está indisponível ou excedeu o tempo de resposta.") from None
+    runs = payload.get("workflow_runs") if isinstance(payload, dict) else None
+    if not isinstance(runs, list):
+        raise RuntimeError("GitHub retornou um resultado de CI inválido.")
+    summaries = []
+    for run in runs[:10]:
+        if not isinstance(run, dict):
+            continue
+        summaries.append({
+            "id": run.get("id"), "name": str(run.get("name") or "")[:120],
+            "status": str(run.get("status") or "")[:40],
+            "conclusion": str(run.get("conclusion") or "")[:40],
+            "event": str(run.get("event") or "")[:40],
+            "html_url": str(run.get("html_url") or "")[:500],
+            "created_at": str(run.get("created_at") or "")[:40],
+            "updated_at": str(run.get("updated_at") or "")[:40],
+        })
+    completed = [item for item in summaries if item["status"] == "completed"]
+    if not summaries:
+        overall = "not_found"
+    elif any(item["status"] != "completed" for item in summaries):
+        overall = "pending"
+    elif any(item["conclusion"] in ("failure", "cancelled", "timed_out", "action_required") for item in completed):
+        overall = "failure"
+    elif all(item["conclusion"] == "success" for item in completed):
+        overall = "success"
+    else:
+        overall = "neutral"
+    return {"repository": repo, "commit_sha": sha, "overall": overall,
+            "workflow_runs": summaries, "count": len(summaries), "read_only": True}
+
+
 def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
     timeout_seconds=max(10,min(120,int(timeout_seconds)))
@@ -351,6 +409,8 @@ def run_tool(name, args, timeout_seconds=60):
         return github_commit_file(args["path"], args["branch_name"], args["content"], args["message"], args.get("expected_sha"), timeout_seconds)
     if name == "github_open_pull_request":
         return github_open_pull_request(args["head"], args["title"], args["body"])
+    if name == "github_check_ci":
+        return github_check_ci(args["commit_sha"], timeout_seconds)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
