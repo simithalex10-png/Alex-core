@@ -85,7 +85,7 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
         except Exception:
             detail = ""
         if exc.code in (401, 403):
-            message = "A chave Gemini não tem autorização para usar o serviço de voz."
+            message = "A chave não tem acesso ao Gemini Platform TTS. Configure GEMINI_TTS_API_KEY com uma chave do Gemini Platform (Express mode) ou uma chave autorizada do projeto Vertex AI."
         elif exc.code == 429:
             message = "A cota de síntese de voz Gemini foi atingida."
         elif exc.code == 404:
