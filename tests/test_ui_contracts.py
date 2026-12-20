@@ -84,5 +84,14 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("google-auth[requests]>=2.40,<3.0", requirements)
 
 
+    def test_frieren_tts_frontend_sends_admin_session_token(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        start = html.index("async function speak(text)")
+        end = html.index("\\n function startVoiceListening", start)
+        flow = html[start:end]
+        self.assertIn("'X-Alex-Session':accessPassword", flow)
+        self.assertIn("!accessPassword||!adminAuth", flow)
+
+
 if __name__ == "__main__":
     unittest.main()
