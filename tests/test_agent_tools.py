@@ -283,6 +283,34 @@ class AgentToolTests(unittest.TestCase):
         self.assertEqual(result["latest_count"], 1)
         self.assertEqual(result["latest_workflow_runs"][0]["id"], 9)
 
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_check_ci_resolves_autopilot_branch_before_checking_runs(self, open_url):
+        import json
+        branch_response = Mock()
+        branch_response.__enter__ = Mock(return_value=branch_response)
+        branch_response.__exit__ = Mock(return_value=False)
+        branch_response.read.return_value = json.dumps({"commit":{"sha":"e"*40}}).encode()
+        runs_response = Mock()
+        runs_response.__enter__ = Mock(return_value=runs_response)
+        runs_response.__exit__ = Mock(return_value=False)
+        runs_response.read.return_value = json.dumps({"workflow_runs":[
+            {"id":10,"workflow_id":3,"name":"Validate","status":"completed","conclusion":"success"}
+        ]}).encode()
+        open_url.side_effect = [branch_response, runs_response]
+        from agent_tools import github_check_ci
+        result = github_check_ci(branch_name="autopilot/feature-check")
+        self.assertEqual(result["commit_sha"], "e"*40)
+        self.assertEqual(result["overall"], "success")
+        self.assertIn("/branches/autopilot%2Ffeature-check", open_url.call_args_list[0].args[0].full_url)
+
+    def test_github_check_ci_requires_exactly_one_reference(self):
+        from agent_tools import github_check_ci
+        for kwargs in ({}, {"commit_sha":"a"*40,"branch_name":"autopilot/x"},
+                       {"branch_name":"main"}, {"branch_name":"autopilot/../main"}):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    github_check_ci(**kwargs)
+
     def test_github_check_ci_rejects_incomplete_or_injected_sha(self):
         from agent_tools import github_check_ci
         for sha in ("abc", "a" * 39 + "g", "a" * 40 + "&per_page=100"):
