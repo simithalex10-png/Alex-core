@@ -11,7 +11,7 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(payload["generationConfig"]["responseModalities"], ["AUDIO"])
         self.assertEqual(payload["contents"][0]["parts"][0]["speechMetadata"]["style"], frieren_tts.VOICE_STYLE)
         self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
-        self.assertIn("Portuguese", payload["contents"][0]["parts"][0]["speechMetadata"]["style"])
+        self.assertIn("Brazilian Portuguese", frieren_tts.VOICE_DESIGN_PROMPT)
         self.assertEqual(payload["contents"][0]["parts"][0]["text"], "Olá, tudo bem?")
 
 
@@ -22,6 +22,7 @@ class FrierenTtsTests(unittest.TestCase):
     def test_request_uses_project_scoped_gemini_platform_oauth_endpoint(self):
         with patch.dict("os.environ", {"GOOGLE_CLOUD_LOCATION": "global"}, clear=True):
             with patch.object(frieren_tts, "_google_access", return_value=("test-oauth-token", "alex-project")):
+                with patch.object(frieren_tts, "_resolve_voice", return_value="voice_abcdef123"):
                 with patch.object(frieren_tts, "_request_json", return_value={"candidates": []}) as request:
                     frieren_tts._request("Teste")
         args = request.call_args
@@ -31,6 +32,7 @@ class FrierenTtsTests(unittest.TestCase):
         )
         self.assertEqual(args.args[1], "test-oauth-token")
         self.assertEqual(args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
+        self.assertEqual(args.kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
 
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
