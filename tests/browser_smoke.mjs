@@ -17,8 +17,10 @@ try {
     await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
   }
 
+  await page.locator('.nav button[data-page="chat"]').click();
   await page.locator('[data-prompt]').first().click();
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+  await page.locator('.nav button[data-page="companion"]').click();
   await page.locator('[data-expression="curious"]').click();
   assert.match(await page.locator("#mood").innerText(), /Curiosa/);
   await page.locator("#wave").click();
