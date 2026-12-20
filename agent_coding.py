@@ -10,7 +10,8 @@ MAX_FILES = 5
 MAX_FILE_CHARS = 50000
 MAX_TOTAL_CHARS = 100000
 ALLOWED_SUFFIXES = {".py", ".js", ".mjs", ".cjs", ".html", ".css", ".json", ".md", ".yml", ".yaml", ".txt"}
-BLOCKED_PREFIXES = (".git/", ".github/workflows/", "secrets/", "credentials/")
+BLOCKED_PREFIXES = (".git/", ".github/", "secrets/", "credentials/")
+BLOCKED_FILES = {"render.yaml", "requirements.txt", "procfile", "dockerfile"}
 SECRET_PATTERNS = (
     re.compile(r"(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*['\"][^'\"]{8,}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
@@ -24,9 +25,9 @@ def validate_relative_path(path):
     parts = value.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise ValueError("Caminho fora do repositório ou ambíguo.")
-    if any(value.startswith(prefix) for prefix in BLOCKED_PREFIXES):
+    if any(value.casefold().startswith(prefix.casefold()) for prefix in BLOCKED_PREFIXES):
         raise ValueError("Caminho protegido não pode ser alterado pelo agente.")
-    if value.split("/")[-1].startswith(".env"):
+    if value.split("/")[-1].casefold().startswith(".env") or value.casefold() in BLOCKED_FILES:
         raise ValueError("Arquivos de ambiente e segredos são protegidos.")
     import os
     suffix = os.path.splitext(value)[1].lower()
