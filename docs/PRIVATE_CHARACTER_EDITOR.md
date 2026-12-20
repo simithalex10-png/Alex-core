@@ -12,7 +12,7 @@
 3. Dê nomes descritivos às malhas. Exemplos: `Top_Blouse`, `Skirt_Long`, `Boot_Left`, `Hair_Main`, `Accessory_Earring`.
 4. Importe o arquivo pelo botão **Importar modelo GLB/GLTF**.
 
-O editor classifica nomes de malha por palavras-chave e oferece controles de visibilidade por malha, rotação/zoom de câmera, reprodução do primeiro clipe, alteração de cor/metalness/roughness e snapshots locais de aparência.
+O editor classifica nomes de malha por palavras-chave e oferece controles de visibilidade por malha e por categoria, rotação/zoom de câmera, reprodução do primeiro clipe, alteração de cor/metalness/roughness e conjuntos de aparência nomeados. Os conjuntos e a aparência rápida são armazenados localmente no navegador. Cada conjunto registra uma assinatura da estrutura do modelo (nomes e ordem das malhas) e é recusado quando a estrutura importada não corresponde, evitando aplicar estados em peças erradas.
 
 ## Limitações técnicas atuais
 - Não há catálogo de roupas nem modelos adicionais incluídos automaticamente. É necessário importar um GLB que contenha malhas independentes.
@@ -21,7 +21,8 @@ O editor classifica nomes de malha por palavras-chave e oferece controles de vis
 - Troca de roupa entre modelos exige mesmo rig/esqueleto, pesos compatíveis e pontos de encaixe definidos. O editor inicial não faz retargeting nem fitting automático.
 - Materiais PBR são editados apenas quando o material importado expõe as propriedades correspondentes.
 - A lista de categorias depende dos nomes das malhas; revise a nomenclatura dos arquivos.
-- Os snapshots são guardados no localStorage do navegador e são vinculados à ordem/nome das malhas do modelo. Para melhor estabilidade, mantenha nomes únicos.
+- Os conjuntos nomeados e a aparência rápida são guardados no localStorage do navegador, não no servidor nem sincronizados entre dispositivos. A aplicação valida a assinatura de nomes e ordem das malhas; renomear ou reordenar objetos exige salvar novos conjuntos.
+- Os controles de categoria mostram/ocultam todas as malhas classificadas naquela categoria; a classificação continua dependente dos nomes e pode exigir nomenclatura consistente.
 - A página usa Three.js 0.170.0 por CDN; requer conexão à internet para baixar os módulos.
 
 ## Preparação profissional no Blender
