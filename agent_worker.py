@@ -21,6 +21,8 @@ TOOL_AGENT = {
     "github_list_files": ("developer", "Desenvolvedor"),
     "github_read_file": ("developer", "Desenvolvedor"),
     "github_create_branch": ("developer", "Desenvolvedor"),
+    "github_commit_file": ("developer", "Desenvolvedor"),
+    "github_create_branch": ("developer", "Desenvolvedor"),
     "github_write_file": ("developer", "Desenvolvedor"),
     "analyze_text_file": ("analyst", "Analista"),
     "generate_report": ("analyst", "Analista"),
