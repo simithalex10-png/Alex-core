@@ -84,6 +84,23 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             with self.assertRaises(DatabaseError):
                 agent_store.list_runnable_tasks()
             sleep.assert_not_called()
+    def test_creative_specialist_can_record_its_own_step_review(self):
+        class Cursor:
+            rowcount = 1
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, *_args): pass
+        class Connection:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return Cursor()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=Connection()):
+            result = agent_store.record_agent_review(
+                "task-1", 0, "creative-step", "creative", "step", "reviewed",
+                {"review": "O conceito atende ao briefing."}
+            )
+        self.assertTrue(result)
+
 
 if __name__ == "__main__":
     unittest.main()

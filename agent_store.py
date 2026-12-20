@@ -394,7 +394,7 @@ def record_agent_review(task_id, cycle, step_key, reviewer_agent_id, review_type
     kind = str(review_type)[:40]
     if kind == "audit" and reviewer != "auditor":
         raise PermissionError("Somente o Auditor pode registrar uma auditoria.")
-    if kind == "step" and reviewer not in ("researcher","developer","analyst","auditor","frieren"):
+    if kind == "step" and reviewer not in ("researcher","developer","analyst","creative","auditor","frieren"):
         raise ValueError("Revisor inválido.")
     if decision not in ("reviewed","approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
         raise ValueError("Decisão de revisão inválida.")
