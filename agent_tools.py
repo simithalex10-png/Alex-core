@@ -22,8 +22,8 @@ TOOL_SPECS = [
     {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
     {"name":"github_list_files","description":"Lista arquivos e diretórios do repositório ALEX CORE configurado, em modo somente leitura.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
     {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório ALEX CORE configurado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
-    {"name":"github_create_branch","description":"Cria branch isolada autopilot/* a partir de base permitida; nunca altera main.","parameters":{"branch":"string","base_ref":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":120},
-    {"name":"github_write_file","description":"Cria ou atualiza arquivo permitido somente em branch autopilot/*; exige token GitHub no servidor.","parameters":{"path":"string","content":"string","branch":"string","message":"string","sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
+    {"name":"github_create_branch","description":"Cria branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
+    {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
 ]
 
 
@@ -43,8 +43,8 @@ TOOL_ARGUMENTS = {
     "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
     "github_list_files": (set(),{"path","ref"}),
     "github_read_file": ({"path"},{"path","ref"}),
-    "github_create_branch": ({"branch","base_ref"},{"branch","base_ref"}),
-    "github_write_file": ({"path","content","branch","message"},{"path","content","branch","message","sha"}),
+    "github_create_branch": ({"branch_name"},{"branch_name"}),
+    "github_commit_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message","expected_sha"}),
 }
 
 
@@ -211,7 +211,7 @@ GITHUB_AUTOPILOT_BRANCH = re.compile(r"^autopilot/[a-z0-9][a-z0-9._-]{1,70}$")
 def _github_write_request(method, api_path, payload=None, timeout_seconds=20):
     token = os.environ.get("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()
     if not token:
-        raise RuntimeError("Integração de escrita GitHub não configurada: falta ALEX_AUTOPILOT_GITHUB_TOKEN.")
+        raise PermissionError("Integração de escrita GitHub não configurada: falta ALEX_AUTOPILOT_GITHUB_TOKEN.")
     url = "https://api.github.com/repos/" + _github_repo() + api_path
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
     request = urllib.request.Request(url, data=body, method=method, headers={
@@ -240,33 +240,57 @@ def _github_autopilot_branch(branch):
     return value
 
 
-def github_create_branch(branch, base_ref, timeout_seconds=20):
-    branch=_github_autopilot_branch(branch)
-    base_ref=str(base_ref or "").strip()
-    if base_ref not in ("main","audit/full-ui-browser-smoke"):
-        raise PermissionError("A branch-base não está na lista explicitamente permitida.")
-    base=_github_write_request("GET","/git/ref/heads/"+urllib.parse.quote(base_ref,safe="/"),timeout_seconds=timeout_seconds)
-    sha=str((base.get("object") or {}).get("sha") or "")
-    if not re.fullmatch(r"[0-9a-fA-F]{40}",sha):
-        raise RuntimeError("GitHub não retornou um SHA válido para a branch-base.")
-    created=_github_write_request("POST","/git/refs",{"ref":"refs/heads/"+branch,"sha":sha},timeout_seconds)
-    return {"branch":branch,"base_ref":base_ref,"base_sha":sha,"created":bool(created.get("ref")),"merge_or_deploy":False}
+
+def _github_write_api(method, api_path, payload=None, timeout_seconds=20):
+    return _github_write_request(method, api_path, payload, timeout_seconds)
 
 
-def github_write_file(path, content, branch, message, sha="", timeout_seconds=20):
-    path=_github_safe_path(path)
-    branch=_github_autopilot_branch(branch)
-    content=str(content or "")
-    message=re.sub(r"\\s+"," ",str(message or "")).strip()[:120]
-    sha=str(sha or "").strip()
-    if not content or len(content)>16000: raise ValueError("O arquivo deve conter entre 1 e 16000 caracteres.")
-    if not message: raise ValueError("Informe uma mensagem de commit.")
-    if sha and not re.fullmatch(r"[0-9a-fA-F]{40}",sha): raise ValueError("SHA do arquivo inválido.")
-    payload={"message":message,"content":base64.b64encode(content.encode("utf-8")).decode("ascii"),"branch":branch}
-    if sha: payload["sha"]=sha
-    result=_github_write_request("PUT","/contents/"+urllib.parse.quote(path,safe="/"),payload,timeout_seconds)
-    commit=result.get("commit") if isinstance(result.get("commit"),dict) else {}
-    return {"path":path,"branch":branch,"commit_sha":commit.get("sha"),"written":bool(commit.get("sha")),"merge_or_deploy":False}
+def github_create_branch(branch_name, timeout_seconds=20):
+    branch = _github_autopilot_branch(branch_name)
+    base = _github_write_api("GET", "/git/ref/heads/main", timeout_seconds=timeout_seconds)
+    sha = str((base.get("object") or {}).get("sha") or "")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+        raise RuntimeError("GitHub não retornou um SHA válido para main.")
+    created = _github_write_api("POST", "/git/refs",
+        {"ref":"refs/heads/" + branch, "sha":sha}, timeout_seconds)
+    return {"branch":branch,"base_sha":sha,"created":bool(created.get("ref")),"production_changed":False}
+
+
+GITHUB_WRITE_ALLOWED_PATHS = {
+    "agent_tools.py", "agent_collaboration.py", "agent_engine.py",
+    "agent_worker.py", "agent_orchestrator.py",
+}
+def _github_write_path(path):
+    safe = _github_safe_path(path)
+    if safe not in GITHUB_WRITE_ALLOWED_PATHS and not safe.startswith(("tests/","docs/")):
+        raise PermissionError("O Autopilot não tem permissão para alterar este caminho.")
+    return safe
+
+
+def github_commit_file(path, branch_name, content, message, expected_sha=None, timeout_seconds=20):
+    path = _github_write_path(path)
+    branch = _github_autopilot_branch(branch_name)
+    content = str(content or "")
+    message = re.sub(r"\\s+", " ", str(message or "")).strip()[:120]
+    if not content or len(content) > 16000:
+        raise ValueError("O arquivo deve conter entre 1 e 16000 caracteres.")
+    if not message:
+        raise ValueError("Informe uma mensagem de commit.")
+    _github_write_api("GET", "/git/ref/heads/" + urllib.parse.quote(branch, safe="/"), timeout_seconds=timeout_seconds)
+    current = _github_write_api("GET", "/contents/" + urllib.parse.quote(path, safe="/") + "?" + urllib.parse.urlencode({"ref":branch}), timeout_seconds=timeout_seconds)
+    current_sha = str(current.get("sha") or "")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", current_sha):
+        raise ValueError("GitHub não retornou um SHA válido do arquivo.")
+    if not expected_sha:
+        raise ValueError("Atualizações exigem expected_sha do arquivo atual.")
+    if str(expected_sha).strip() != current_sha:
+        raise ValueError("Conflito otimista: o arquivo mudou desde a última leitura.")
+    payload = {"message":message,"content":base64.b64encode(content.encode("utf-8")).decode("ascii"),
+               "branch":branch,"sha":current_sha}
+    result = _github_write_api("PUT", "/contents/" + urllib.parse.quote(path, safe="/"), payload, timeout_seconds)
+    commit = result.get("commit") if isinstance(result.get("commit"),dict) else {}
+    return {"path":path,"branch":branch,"commit_sha":commit.get("sha"),
+            "content_sha":(result.get("content") or {}).get("sha"),"production_changed":False}
 
 
 def run_tool(name, args, timeout_seconds=60):
@@ -281,9 +305,9 @@ def run_tool(name, args, timeout_seconds=60):
     if name == "github_commit_file":
         return github_commit_file(args["path"], args["branch"], args["content"], args["message"], args.get("expected_sha", ""))
     if name == "github_create_branch":
-        return github_create_branch(args["branch"], args["base_ref"], timeout_seconds)
-    if name == "github_write_file":
-        return github_write_file(args["path"], args["content"], args["branch"], args["message"], args.get("sha", ""), timeout_seconds)
+        return github_create_branch(args["branch_name"], timeout_seconds)
+    if name == "github_commit_file":
+        return github_commit_file(args["path"], args["branch_name"], args["content"], args["message"], args.get("expected_sha"), timeout_seconds)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
