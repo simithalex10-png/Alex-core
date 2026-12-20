@@ -82,6 +82,16 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():', server)
 
 
+    def test_autopilot_admin_status_displays_worker_count_and_heartbeat_freshness(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        store = (ROOT / "agent_store.py").read_text(encoding="utf-8")
+        self.assertIn("workerData.worker_count", html)
+        self.assertIn("último sinal:", html)
+        self.assertIn("sinais expirados:", html)
+        self.assertIn("list_worker_heartbeats(stale_after_seconds=45", server)
+        self.assertIn("updated_at > NOW()", store)
+
     def test_google_oauth_transport_dependency_is_installed_for_render_tts(self):
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
         self.assertIn("google-auth[requests]>=2.40,<3.0", requirements)
