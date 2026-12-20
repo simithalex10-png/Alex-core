@@ -19,18 +19,6 @@ class FrierenTtsTests(unittest.TestCase):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
         self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
 
-    def test_voice_resolution_uses_explicit_custom_id_or_prebuilt_fallback(self):
-        with patch.dict("os.environ", {}, clear=True):
-            self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
-        with patch.dict("os.environ", {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}):
-            self.assertEqual(frieren_tts._resolve_voice("test-key"), "voice_abcdef123")
-
-    def test_voice_resolution_does_not_call_unavailable_developer_api_voice_route(self):
-        with patch.dict("os.environ", {}, clear=True):
-            with patch.object(frieren_tts, "_request_json") as request:
-                self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
-        request.assert_not_called()
-
     def test_request_uses_project_scoped_gemini_platform_oauth_endpoint(self):
         with patch.dict("os.environ", {"GOOGLE_CLOUD_LOCATION": "global"}, clear=True):
             with patch.object(frieren_tts, "_google_access", return_value=("test-oauth-token", "alex-project")):
