@@ -15,7 +15,7 @@ class FrierenVoiceDirectionTests(unittest.TestCase):
         self.assertIn("neutralidade tranquila", instruction)
         self.assertIn("ironia seca", instruction)
         self.assertIn("nostalgia", instruction)
-        self.assertIn("velocidade moderada e fluida", instruction)
+        self.assertIn("velocidade conversacional moderada, fluida", instruction)
         self.assertIn("identidade vocal original", instruction)
         self.assertIn("não tente reproduzir a voz", instruction.lower())
 
