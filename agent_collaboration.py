@@ -14,7 +14,7 @@ AGENTS = {
     },
     "developer": {
         "name": "Desenvolvedor", "role": "engineering",
-        "tools": ["analyze_python", "analyze_text_file"],
+        "tools": ["analyze_python", "analyze_text_file", "draft_code_change"],
         "instruction": "Analise código e documentos tecnicamente. Não execute código nem proponha publicação sem aprovação."
     },
     "analyst": {
@@ -40,6 +40,7 @@ TOOL_AGENT = {
     "task_history": "analyst",
     "compare_tasks": "analyst",
     "analyze_python": "developer",
+    "draft_code_change": "developer",
     "analyze_text_file": "analyst",
     "generate_report": "analyst",
     "creative_ideation": "creative",
