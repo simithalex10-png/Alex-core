@@ -26,6 +26,7 @@ TOOL_SPECS = [
     {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
     {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
     {"name":"github_check_ci","description":"Consulta o CI pelo SHA completo ou pela branch autopilot/* e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
+    {"name":"github_ci_details","description":"Inspeciona jobs e etapas de uma execução Actions e identifica etapas que falharam; somente leitura.","parameters":{"run_id":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":20},
     {"name":"github_ci_details","description":"Lê jobs e etapas de uma execução Actions e identifica quais etapas falharam; somente leitura.","parameters":{"run_id":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":24},
 ]
 
@@ -51,6 +52,7 @@ TOOL_ARGUMENTS = {
     "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
     "github_check_ci": (set(),{"commit_sha","branch_name"}),
     "github_ci_details": ({"run_id"},{"run_id"}),
+    "github_ci_details": ({"run_id"},{"run_id"}),
 }
 
 
@@ -64,8 +66,8 @@ def validate_tool_arguments(name, args):
         raise ValueError("Parâmetros ausentes ou não autorizados para "+name+".")
     for key,value in args.items():
         if key == "limit":
-            if isinstance(value,bool) or not isinstance(value,int):
-                raise ValueError("O limite deve ser um número inteiro.")
+            if isinstance(value,bool) or not isinstance(value,int) or (key == "run_id" and value < 1):
+                raise ValueError("O limite ou identificador deve ser um inteiro positivo.")
         elif not isinstance(value,str):
             raise ValueError("O parâmetro "+key+" deve ser texto.")
         elif len(value)>20000:
