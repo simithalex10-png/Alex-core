@@ -119,9 +119,12 @@ def _github_safe_path(path, allow_root=False):
     return value
 
 
-def _github_api(path, timeout_seconds=15):
+def _github_api(path, timeout_seconds=15, ref=""):
     repo = _github_repo()
     url = "https://api.github.com/repos/" + repo + "/contents/" + urllib.parse.quote(path, safe="/")
+    safe_ref = _github_ref_url(ref)
+    if safe_ref:
+        url += "?" + urllib.parse.urlencode({"ref": safe_ref})
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json",
         "User-Agent": "ALEX-CORE-Autopilot/1.0",
@@ -152,7 +155,7 @@ def _github_ref_url(ref):
 
 def github_list_files(path="", ref="", timeout_seconds=15):
     safe_path = _github_safe_path(path, allow_root=True)
-    data = _github_api(safe_path, timeout_seconds)
+    data = _github_api(safe_path, timeout_seconds, ref)
     if not isinstance(data, list):
         raise ValueError("O caminho informado é um arquivo, não um diretório.")
     items = []
@@ -176,7 +179,7 @@ def github_list_files(path="", ref="", timeout_seconds=15):
 
 def github_read_file(path, ref="", timeout_seconds=15):
     safe_path = _github_safe_path(path)
-    data = _github_api(safe_path, timeout_seconds)
+    data = _github_api(safe_path, timeout_seconds, ref)
     if not isinstance(data, dict) or data.get("type") != "file":
         raise ValueError("O caminho informado não é um arquivo de texto.")
     if int(data.get("size") or 0) > 200_000:
