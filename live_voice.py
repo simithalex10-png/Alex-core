@@ -78,8 +78,8 @@ def build_interaction_payload(voice="Aoede", persona=""):
     voice = str(voice or "Aoede").strip()
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,160}", voice):
         raise LiveVoiceError("Identificador de voz inválido.", 400)
-    model = os.environ.get("GEMINI_LIVE_MODEL", "gemini-live-duplex-1").strip()
-    thinking_level = "low" if model == "gemini-live-duplex-1" else "minimal"
+    model = str(os.environ.get("GEMINI_LIVE_MODEL") or "gemini-live-1").strip()
+    thinking_level = "minimal" if model == "gemini-live-1" else "low"
     return {
         "model": model,
         "store": False,

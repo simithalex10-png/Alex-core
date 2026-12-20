@@ -6,15 +6,22 @@ import live_voice
 
 class LiveVoiceTests(unittest.TestCase):
     def test_interaction_payload_is_private_and_uses_brazilian_audio(self):
-        with patch.dict("os.environ", {"GEMINI_LIVE_MODEL": "gemini-live-duplex-1"}):
+        with patch.dict("os.environ", {"GEMINI_LIVE_MODEL": "gemini-live-1"}):
             payload = live_voice.build_interaction_payload("Aoede", "Tom mais descontraído")
         self.assertFalse(payload["store"])
-        self.assertEqual(payload["model"], "gemini-live-duplex-1")
-        self.assertEqual(payload["generation_config"]["thinking_level"], "low")
+        self.assertEqual(payload["model"], "gemini-live-1")
+        self.assertEqual(payload["generation_config"]["thinking_level"], "minimal")
         self.assertEqual(payload["generation_config"]["speech_config"][0]["language"], "pt-BR")
         self.assertEqual(payload["generation_config"]["speech_config"][0]["voice"], "Aoede")
         self.assertIn("português brasileiro", payload["system_instruction"])
         self.assertIn("Tom mais descontraído", payload["system_instruction"])
+
+    def test_default_live_model_supports_multilingual_portuguese_sessions(self):
+        with patch.dict("os.environ", {"GEMINI_LIVE_MODEL": ""}):
+            payload = live_voice.build_interaction_payload("Aoede")
+        self.assertEqual(payload["model"], "gemini-live-1")
+        self.assertEqual(payload["generation_config"]["thinking_level"], "minimal")
+        self.assertEqual(payload["generation_config"]["speech_config"][0]["language"], "pt-BR")
 
     def test_invalid_voice_id_is_rejected(self):
         with self.assertRaises(live_voice.LiveVoiceError):
