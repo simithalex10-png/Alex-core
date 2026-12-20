@@ -980,9 +980,24 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 import agent_worker
-                self.send_json(200, {"running": agent_worker.RUNNING.is_set(), "paused": agent_worker.PAUSED.is_set(), "queue": "postgresql", "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))), "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))))})
-            except Exception:
-                self.send_json(503, {"running": False, "queue": "postgresql"})
+                workers = agent_store.list_worker_heartbeats(stale_after_seconds=45, limit=20)
+                active_workers = [worker for worker in workers if worker.get("alive")]
+                local_running = agent_worker.RUNNING.is_set()
+                running = bool(active_workers) or (local_running and not workers)
+                paused = bool(active_workers) and all(worker.get("status") == "paused" for worker in active_workers)
+                if not active_workers and local_running:
+                    paused = agent_worker.PAUSED.is_set()
+                self.send_json(200, {
+                    "running": running, "paused": paused, "queue": "postgresql",
+                    "worker_count": len(active_workers),
+                    "workers": workers,
+                    "heartbeat_stale_after_seconds": 45,
+                    "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))),
+                    "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))))
+                })
+            except Exception as exc:
+                print("[ALEX CORE] Status do worker indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"running": False, "queue": "postgresql", "error": "Não foi possível verificar os heartbeats do worker."})
             return
         if path == "/api/agents/messages":
             if not self.require_access():
