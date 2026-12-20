@@ -221,6 +221,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
 
 #portrait.expression-happy #avatarMount img{transform:translateY(-3px) scale(1.015);filter:drop-shadow(0 0 24px #e5c5ff88)}#portrait.expression-curious #avatarMount img{transform:rotate(-1.5deg) scale(1.01);filter:drop-shadow(0 0 20px #b9a0ff88)}#portrait.expression-sleepy #avatarMount img{filter:brightness(.82) saturate(.78);transform:translateY(4px)}#avatarMount img{transition:transform .28s ease,filter .28s ease;cursor:pointer}@media(prefers-reduced-motion:reduce){#avatarMount img{transition:none}}
+.live-voice-preferences small{font-size:10px;line-height:1.45;color:#9f91b3}.live-voice-preferences select:disabled{opacity:.65;cursor:not-allowed}
 .voice-preferences{display:grid;grid-template-columns:1fr;gap:7px;margin-top:10px;padding:12px;border:1px solid #a88bd933;border-radius:13px;background:#100d19}.voice-preferences label{font-size:11px;color:#cfc2e8}.voice-preferences select,.voice-preferences input{width:100%;min-height:40px;border:1px solid #6f5a8c66;border-radius:9px;background:#0b0913;color:#f4efff;padding:8px 10px}.voice-preferences input[type=range]{accent-color:#b99aff;min-height:24px;padding:0}@media(max-width:520px){.voice-preferences{margin-bottom:8px}}
 /* Frieren companion: visual fiel às pranchas do documento mestre */
 .frieren-dashboard{grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr);align-items:stretch;min-height:760px;overflow:hidden;background:linear-gradient(145deg,#100d1a,#171126 55%,#0d0b15)}
@@ -287,8 +288,9 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-section-label"><span>✧</span> Conversa</div>
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
-   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz</button></div>
-   <div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.92"></div>
+   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz local</button></div>
+   <div class="voice-preferences live-voice-preferences"><label for="liveVoiceSelect">Voz feminina da conversa em tempo real</label><select id="liveVoiceSelect" aria-label="Selecionar voz feminina do Gemini Live"><option value="Aoede">Aoede · leve e descontraída</option></select><small>Vozes reais do catálogo Gemini. A escolha é aplicada ao iniciar uma nova conversa ao vivo.</small></div>
+<div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.92"></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -1064,7 +1066,39 @@ document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click'
 $('saveSettings').addEventListener('click',async()=>{persona=$('persona').value;memory=$('memory').value;store.set('persona',persona);store.set('memory',memory);if(accessPassword&&lastStatus?.database&&memory.trim()){try{await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4,memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value)||30})});toast('Instruções e memória salvas no servidor.')}catch(error){toast('Salvo localmente; servidor: '+error.message)}}else toast('Salvo neste aparelho. Para sincronizar, conecte o banco e entre como administrador.')});
 function resetConversation(){history=[];conversationId='conv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);persistLocalHistory();renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if('speechSynthesis'in window)speechSynthesis.cancel();toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
-async function talk(message,target='chat'){if(working||!message.trim())return;const text=message.trim();$('prompt').value='';$('companionPrompt').value='';history.push({role:'user',content:text});history=history.slice(-80);persistLocalHistory();if(target==='chat')addMessage(text,'user');else $('speech').textContent='Estou pensando...';setBusy(true);const pending=target==='chat'?addMessage('Conectando ao núcleo…','ai'):null;if(target==='companion'){$('portrait').classList.add('talking');$('mood').textContent='● Pensando'}try{let research=[];if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url);}catch{research=[];}}const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\nDescrição: '+activeCharacter().description+'\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\n\n'),knowledge:[...(memory?[memory]:[]),...research]})});const data=await response.json();if(!response.ok)throw Error(data.error||'O servidor não conseguiu responder.');const answer=String(data.reply||'O provedor não retornou texto.');history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();if(accessPassword&&lastStatus?.database){adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message))}const meta=[data.model,data.provider].filter(Boolean).join(' · ');if(target==='chat'){pending.textContent=answer;if(meta){const small=document.createElement('small');small.textContent=meta;pending.appendChild(small)}}else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)} }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}}
+async function talk(message,target='chat'){
+ if(working||!message.trim())return;
+ const text=message.trim();$('prompt').value='';$('companionPrompt').value='';
+ if(target==='companion'&&liveSession){
+  setBusy(true);
+  try{
+   await liveSession.send({event_type:'input',text});
+   history.push({role:'user',content:text});history=history.slice(-80);persistLocalHistory();
+   $('voiceStatus').textContent='Mensagem enviada à Frieren. Pode continuar falando ou escrever.';
+  }catch(error){$('speech').textContent='Não consegui enviar a mensagem pela sessão ao vivo: '+(error.message||'falha de conexão');}
+  finally{setBusy(false)}
+  return;
+ }
+ history.push({role:'user',content:text});history=history.slice(-80);persistLocalHistory();
+ if(target==='chat')addMessage(text,'user');else $('speech').textContent='Estou pensando...';
+ setBusy(true);const pending=target==='chat'?addMessage('Conectando ao núcleo…','ai'):null;
+ if(target==='companion'){$('portrait').classList.add('talking');$('mood').textContent='● Pensando'}
+ try{
+  let research=[];
+  if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
+   try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
+  }
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research]})});
+  const data=await response.json();if(!response.ok)throw Error(data.error||'O servidor não conseguiu responder.');
+  const answer=String(data.reply||'O provedor não retornou texto.');
+  history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
+  if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
+  const meta=[data.model,data.provider].filter(Boolean).join(' · ');
+  if(target==='chat'){pending.textContent=answer;if(meta){const small=document.createElement('small');small.textContent=meta;pending.appendChild(small)}}
+  else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)}
+ }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
+ finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
+}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
 function loadVoices(){
  if(!('speechSynthesis'in window)){$('voiceStatus').textContent='Este navegador não oferece síntese de voz.';return}
@@ -1097,33 +1131,124 @@ function startVoiceListening(){
  try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}
  catch(error){if(error.name!=='InvalidStateError')$('voiceStatus').textContent='Não consegui iniciar o microfone. Verifique a permissão do navegador.'}
 }
-function stopVoiceMode(){
- voiceModeActive=false;clearTimeout(voiceRestartTimer);
- if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop()}catch{}}
- if('speechSynthesis'in window)speechSynthesis.cancel();
- $('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
- $('voiceModeButton').textContent='🎙 Conversar por voz';$('mood').textContent='● Tranquila';$('voiceStatus').textContent='Conversa por voz pausada.';
+let liveSession=null,liveClient=null,liveTransport=null,liveMediaStream=null,liveAudioElement=null,liveInteractionId=null,liveReceiveTask=null;
+let liveTranscriptBuffers={};
+async function loadLiveVoices(){
+ const select=$('liveVoiceSelect');if(!select)return;
+ try{
+  const response=await fetch('/api/live/voices');const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Catálogo indisponível');
+  const list=Array.isArray(data.voices)?data.voices:[];
+  if(!list.length)throw Error('Nenhuma voz feminina retornada pelo provedor');
+  const previous=store.get('frierenLiveVoice','Aoede');
+  select.replaceChildren();
+  list.forEach(item=>{
+   const option=document.createElement('option');option.value=item.id;
+   option.textContent=item.id+' · '+(item.description||'Voz feminina')+(item.language?' · '+item.language:'');
+   select.appendChild(option);
+  });
+  select.value=list.some(item=>item.id===previous)?previous:list[0].id;
+  store.set('frierenLiveVoice',select.value);
+  $('voiceStatus').textContent=list.length+' vozes femininas disponíveis no Gemini Live.';
+ }catch(error){
+  $('voiceStatus').textContent='Catálogo remoto indisponível; usando vozes femininas principais verificadas. '+(error.message||'');
+ }
 }
-function toggleVoiceMode(){
- if(voiceModeActive){stopVoiceMode();return}
- const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
- if(!SpeechRecognition){$('voiceStatus').textContent='Este navegador não disponibiliza reconhecimento de fala nesta página. No iPhone, a compatibilidade do Safari pode variar.';toast('Reconhecimento de voz indisponível neste navegador.');return}
- voiceRecognition=new SpeechRecognition();voiceRecognition.lang='pt-BR';voiceRecognition.continuous=false;voiceRecognition.interimResults=true;voiceRecognition.maxAlternatives=1;
- voiceRecognition.onresult=event=>{
-  let spoken='';
-  for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)spoken+=event.results[i][0].transcript+' '}
-  spoken=spoken.trim();
-  if(spoken){$('speech').textContent='Você: '+spoken;voiceRecognition.stop();talk(spoken,'companion')}
- };
- voiceRecognition.onerror=event=>{
-  if(event.error==='not-allowed'||event.error==='service-not-allowed'){$('voiceStatus').textContent='Permissão do microfone negada. Autorize o microfone nas configurações do navegador.';stopVoiceMode()}
-  else if(event.error!=='no-speech'&&event.error!=='aborted')$('voiceStatus').textContent='Falha no reconhecimento de voz: '+event.error;
- };
- voiceRecognition.onend=()=>{if(voiceModeActive&&!working&&!(('speechSynthesis'in window)&&speechSynthesis.speaking))voiceRestartTimer=setTimeout(startVoiceListening,500)};
- voiceModeActive=true;$('voiceModeButton').textContent='■ Encerrar conversa por voz';$('voiceStatus').textContent='Preparando microfone…';loadVoices();startVoiceListening();
- if(!voiceOn){voiceOn=true;$('voiceToggle').textContent='Desativar leitura em voz alta'}
+$('liveVoiceSelect')?.addEventListener('change',()=>store.set('frierenLiveVoice',$('liveVoiceSelect').value));
+function livePersona(){
+ const character=activeCharacter();
+ const recent=history.slice(-12).map(item=>(item.role==='user'?'Alex':'Frieren')+': '+String(item.content||'').slice(0,900)).join('\\n');
+ return [persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
 }
+async function stopLiveVoiceMode(){
+ const session=liveSession;liveSession=null;voiceModeActive=false;
+ $('voiceModeButton').textContent='🎙 Conversar por voz ao vivo';$('liveVoiceSelect').disabled=false;
+ $('mood').textContent='● Tranquila';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
+ try{if(session?.complete)await session.complete()}catch{}
+ try{if(session?.detach)session.detach()}catch{}
+ if(liveMediaStream){liveMediaStream.getTracks().forEach(track=>track.stop());liveMediaStream=null}
+ if(liveAudioElement){liveAudioElement.pause();liveAudioElement.srcObject=null;liveAudioElement.remove();liveAudioElement=null}
+ liveClient=null;liveTransport=null;liveInteractionId=null;liveReceiveTask=null;liveTranscriptBuffers={};
+ $('voiceStatus').textContent='Conversa por voz em tempo real encerrada.';
+}
+async function consumeLiveEvents(session){
+ try{
+  for await(const event of session.receive()){
+   if(!liveSession)return;
+   if(event.event_type==='interaction.connected'){$('voiceStatus').textContent='Conectada. Estou ouvindo você.';$('mood').textContent='● Ouvindo'}
+   if(event.event_type==='interaction.status_update'){
+    const status=event.status||event.status_update?.status;
+    if(status==='in_progress'){$('mood').textContent='● Pensando';$('portrait').classList.add('talking')}
+    if(status==='idle'){$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking')}
+   }
+   if(event.event_type==='output.transcript.start'){
+    liveTranscriptBuffers[event.transcript_id||'current']={source:event.source||'model',text:''};
+    if(event.source==='model')$('mood').textContent='● Falando';
+   }
+   if(event.event_type==='output.transcript.delta'){
+    const id=event.transcript_id||'current';const entry=liveTranscriptBuffers[id]||(liveTranscriptBuffers[id]={source:event.source||'model',text:''});
+    entry.text+=String(event.text||'');
+    if(entry.source==='user')$('voiceStatus').textContent='Você: '+entry.text;
+    else $('speech').textContent=entry.text;
+   }
+   if(event.event_type==='output.transcript.stop'){
+    const id=event.transcript_id||'current';const entry=liveTranscriptBuffers[id];
+    if(entry?.text){
+     const role=entry.source==='user'?'user':'assistant';
+     history.push({role,content:entry.text});history=history.slice(-80);persistLocalHistory();
+     if(role==='assistant'){$('speech').textContent=entry.text;setExpression('calm','Ouvindo')}
+     else $('voiceStatus').textContent='Você: '+entry.text;
+    }
+    delete liveTranscriptBuffers[id];
+   }
+   if(event.event_type==='output.interrupted'){$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking')}
+   if(event.event_type==='interaction.requires_reconnection'){
+    $('voiceStatus').textContent='Reconectando à conversa…';
+    try{
+     session.detach();
+     const next=await liveClient.interactions.connect(liveInteractionId,{transport:liveTransport,api_version:'v1beta'},{timeout_ms:30000});
+     liveSession=next;liveReceiveTask=consumeLiveEvents(next);return;
+    }catch(error){$('voiceStatus').textContent='A reconexão falhou: '+(error.message||'erro de conexão');await stopLiveVoiceMode();return}
+   }
+   if(event.event_type==='error')$('voiceStatus').textContent='Gemini Live: '+(event.error?.message||event.message||'erro do provedor');
+   if(event.event_type==='interaction.completed'||event.event_type==='interaction.cancelled')$('mood').textContent='● Tranquila';
+  }
+ }catch(error){if(liveSession){$('voiceStatus').textContent='A conexão de voz foi interrompida: '+(error.message||'erro desconhecido');await stopLiveVoiceMode()}}
+}
+async function startLiveVoiceMode(){
+ if(liveSession){await stopLiveVoiceMode();return}
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){$('voiceStatus').textContent='O Safari precisa estar em HTTPS e permitir acesso ao microfone.';toast('Microfone indisponível neste navegador.');return}
+ const accepted=window.confirm('A conversa ao vivo usa Gemini Live, exige uma chave Google de plano pago e pode gerar cobranças por áudio. Referência publicada: cerca de US$ 0,005/min de áudio recebido + US$ 0,018/min de áudio gerado, além de texto/tokens; valores podem mudar. Continuar?');
+ if(!accepted)return;
+ const button=$('voiceModeButton');button.disabled=true;button.textContent='Conectando…';$('voiceStatus').textContent='Preparando microfone e conexão segura…';
+ try{
+  const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
+  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  liveMediaStream=stream;
+  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:$('liveVoiceSelect')?.value||'Aoede',persona:livePersona()})});
+  const credentials=await response.json();
+  if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
+  const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.setAttribute('playsinline','');audio.style.cssText='position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;bottom:0;left:0';document.body.appendChild(audio);
+  liveAudioElement=audio;liveInteractionId=credentials.interactionId;
+  liveClient=new sdk.GoogleGenAI({apiKey:credentials.authToken,apiVersion:'v1beta'});
+  liveTransport=new sdk.InteractionWebRTCTransport({mediaStream:stream,audioElement:audio});
+  const session=await liveClient.interactions.connect(credentials.interactionId,{transport:liveTransport,api_version:'v1beta'},{timeout_ms:30000});
+  liveSession=session;voiceModeActive=true;$('liveVoiceSelect').disabled=true;
+  button.textContent='■ Encerrar conversa ao vivo';$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Conectada ao Gemini Live. Fale naturalmente; você pode interromper a Frieren.';
+  try{await audio.play()}catch{}
+  liveReceiveTask=consumeLiveEvents(session);
+ }catch(error){
+  if(liveMediaStream){liveMediaStream.getTracks().forEach(track=>track.stop());liveMediaStream=null}
+  if(liveAudioElement){liveAudioElement.remove();liveAudioElement=null}
+  liveSession=null;liveClient=null;liveTransport=null;liveInteractionId=null;
+  $('voiceStatus').textContent=error.message||'Não foi possível iniciar a conversa ao vivo.';
+  $('mood').textContent='● Aguardando';toast(error.message||'Falha ao conectar voz em tempo real.');
+ }finally{button.disabled=false;if(!liveSession)button.textContent='🎙 Conversar por voz ao vivo'}
+}
+function stopVoiceMode(){return stopLiveVoiceMode()}
+function toggleVoiceMode(){return startLiveVoiceMode()}
 if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
+loadLiveVoices();
 $('voiceSelect')?.addEventListener('change',()=>{
  selectedVoice=voices.find(v=>v.name===$('voiceSelect').value)||null;
  if(selectedVoice){store.set('frierenVoiceName',selectedVoice.name);$('voiceStatus').textContent='Voz selecionada: '+selectedVoice.name+' · '+selectedVoice.lang}
