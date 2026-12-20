@@ -16,7 +16,8 @@ def _read_error(exc):
     try:
         raw = exc.read(1800).decode("utf-8", "replace")
         data = json.loads(raw)
-        return str(data.get("error", {}).get("message") or data.get("message") or raw)[:500]
+        detail = str(data.get("error", {}).get("message") or data.get("message") or raw)[:450]
+        return "HTTP " + str(getattr(exc, "code", "desconhecido")) + ": " + detail
     except Exception:
         return "HTTP " + str(getattr(exc, "code", "desconhecido"))
 
@@ -64,13 +65,7 @@ def _refs(references):
     return clean
 
 
-def _gemini_image(prompt, references=None):
-    key = (os.environ.get("GEMINI_API_KEY", "").strip()
-           or os.environ.get("Key.grmini", "").strip()
-           or os.environ.get("gemini.ia", "").strip())
-    if not key:
-        raise RuntimeError("Chave Gemini não configurada.")
-    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip()
+def _gemini_image_once(prompt, references, key, model):
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            + urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
     parts = []
@@ -92,8 +87,37 @@ def _gemini_image(prompt, references=None):
                         "task": "image_to_image" if references else "text_to_image"}
     feedback = data.get("promptFeedback", {}).get("blockReason")
     if feedback:
-        raise RuntimeError("O provedor não gerou a imagem para esta solicitação: " + str(feedback))
-    raise RuntimeError("Gemini respondeu sem dados de imagem. Verifique se o modelo de imagem está habilitado para sua chave.")
+        raise RuntimeError("O provedor bloqueou a solicitação de imagem: " + str(feedback))
+    raise RuntimeError("Gemini respondeu sem dados de imagem. Verifique o acesso ao modelo de imagem.")
+
+
+def _gemini_image(prompt, references=None):
+    key = (os.environ.get("GEMINI_API_KEY", "").strip()
+           or os.environ.get("Key.grmini", "").strip()
+           or os.environ.get("gemini.ia", "").strip())
+    if not key:
+        raise RuntimeError("Chave Gemini não configurada.")
+    primary = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
+    models = [primary]
+    if primary != "gemini-2.5-flash-image":
+        models.append("gemini-2.5-flash-image")
+    errors = []
+    for model in models:
+        try:
+            return _gemini_image_once(prompt, references, key, model)
+        except RuntimeError as exc:
+            detail = str(exc)
+            lowered = detail.lower()
+            if "429" in lowered or "resource_exhausted" in lowered or "quota" in lowered or "rate limit" in lowered:
+                raise RuntimeError(
+                    "A cota de geração de imagens Gemini foi atingida (HTTP 429). "
+                    "Aguarde a renovação da cota ou conecte outro provedor de imagens. Detalhe: " + detail[:220]
+                ) from None
+            errors.append(model + ": " + detail[:180])
+            unavailable = any(term in lowered for term in ("404", "not found", "model_not_found", "not supported", "model unavailable"))
+            if not unavailable:
+                raise
+    raise RuntimeError("Nenhum modelo Gemini de imagem está disponível para esta chave. " + " | ".join(errors))
 
 
 def _openai_request_multipart(url, fields, files, key, timeout=180):
