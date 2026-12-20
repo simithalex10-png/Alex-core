@@ -119,6 +119,8 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         task_alter = next(i for i, sql in enumerate(connection.cur.statements) if sql.startswith("ALTER TABLE alex_agent_tasks"))
         step_alter = next(i for i, sql in enumerate(connection.cur.statements) if sql.startswith("ALTER TABLE alex_agent_steps"))
         self.assertLess(task_alter, step_alter)
+        self.assertTrue(any("CREATE TABLE IF NOT EXISTS alex_agent_worker_heartbeats" in sql
+                            for sql in connection.cur.statements))
 
     def test_worker_heartbeat_upserts_only_bounded_operational_metadata(self):
         class Cursor:
