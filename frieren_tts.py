@@ -8,8 +8,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
+BASE_URL = "https://aiplatform.googleapis.com/v1/publishers/google"
+DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
 VOICE_DISPLAY_NAME = "ALEX CORE Frieren"
 VOICE_DESIGN_PROMPT = (
@@ -32,7 +32,7 @@ class SpeechSynthesisError(RuntimeError):
 
 
 def _api_key():
-    for name in ("GEMINI_API_KEY", "Key.grmini", "gemini.ia"):
+    for name in ("GEMINI_TTS_API_KEY", "GEMINI_API_KEY", "Key.grmini", "gemini.ia"):
         value = os.environ.get(name, "").strip()
         if value:
             return value
@@ -58,15 +58,15 @@ def build_tts_payload(text, voice=FALLBACK_VOICE):
     return {
         "contents": [{
             "role": "user",
-            "parts": [{"text": VOICE_STYLE + "\\n\\n" + text}],
+            "parts": [{
+                "text": text,
+                "speechMetadata": {"style": VOICE_STYLE},
+            }],
         }],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {
-                "languageCode": "pt-BR",
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": voice},
-                },
+                "voiceConfig": {"voice": voice},
             },
         },
     }
@@ -106,8 +106,7 @@ def _resolve_voice(key):
     """Use an explicitly provisioned custom voice, otherwise a supported prebuilt voice.
 
     Voice Design is a Vertex AI feature (v1beta1, project/location + OAuth), not
-    the Gemini Developer API key used for Interactions. Do not call the unrelated
-    /voices path on generativelanguage.googleapis.com or stall every speech request.
+    the Gemini Developer API. Gemini 3.8 TTS runs on the Gemini platform endpoint.
     """
     global _cached_voice_id
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
@@ -163,7 +162,9 @@ def synthesize(text):
             raise SpeechSynthesisError("O áudio gerado está vazio ou excede o limite permitido.", 502)
         if audio.startswith(b"RIFF") and b"WAVE" in audio[:16]:
             return audio
-        if "pcm" in mime or "l16" in mime or mime == "audio/wav":
+        if "pcm" in mime or "l16" in mime:
             return _pcm_to_wav(audio)
+        if mime in ("audio/wav", "audio/x-wav"):
+            raise SpeechSynthesisError("O Gemini indicou WAV, mas os bytes recebidos não têm cabeçalho WAV válido.", 502)
         raise SpeechSynthesisError("O Gemini retornou áudio em formato não suportado: " + mime, 502)
     raise SpeechSynthesisError("O Gemini TTS não retornou uma faixa de áudio reproduzível.", 502)
