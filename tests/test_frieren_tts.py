@@ -40,7 +40,7 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(len(payload["contents"][0]["parts"][0]["text"]), 3500)
 
     def test_synthesize_extracts_pcm_audio_from_generate_content_response(self):
-        pcm = b"\\x00\\x00" * 240
+        pcm = bytes(480)
         response = {"candidates": [{"content": {"parts": [{
             "inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000",
                            "data": base64.b64encode(pcm).decode("ascii")}
