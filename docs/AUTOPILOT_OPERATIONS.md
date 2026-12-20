@@ -81,7 +81,7 @@ Para operação dedicada, o comando de start de um serviço de background worker
 
 1. Criar integração GitHub com OAuth/App e permissões mínimas, usando credenciais armazenadas como segredos no servidor.
 2. Implementar ferramentas read-only para listar branches, ler arquivos, issues, PRs e checks.
-3. Implementar alterações em branch isolada, com allowlist de caminhos e limite de diff.
+3. Implementado parcialmente: criação de branches isoladas `autopilot/*` e escrita de arquivos com allowlist de caminhos; ainda faltam limite agregado de diff, testes isolados e abertura automatizada de PR.
 4. Executar testes em ambiente isolado e efêmero, sem credenciais de produção.
 5. Abrir PRs e registrar evidências de CI.
 6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
