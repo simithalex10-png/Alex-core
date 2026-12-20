@@ -342,3 +342,129 @@ main{max-width:1600px;padding:34px clamp(18px,3.2vw,54px) 48px}
  .frieren-dashboard .frieren-model-block .frieren-3d-tools{grid-template-columns:1fr auto}
  .chat-panel{height:calc(100dvh - 185px);min-height:420px}
 }
+
+
+/* ALEX CORE · Aurora polish (presentation only) */
+:root{
+  --bg:#070b12;--panel:#101927;--panel2:#152235;
+  --line:rgba(151,190,218,.18);--text:#f1f7fc;--muted:#9aafc3;
+  --violet:#a8c8ff;--mint:#8cebd2;--glow:rgba(87,171,204,.22);
+}
+html,body{background:#070b12;color:#f1f7fc}
+body{
+ background:
+  radial-gradient(ellipse 58rem 42rem at 76% 8%,rgba(63,112,161,.22),transparent 70%),
+  radial-gradient(ellipse 42rem 34rem at 4% 82%,rgba(42,129,132,.13),transparent 72%),
+  linear-gradient(145deg,#070b12,#0a111d 55%,#080d16);
+}
+body:before{
+ opacity:.14;
+ background-image:linear-gradient(rgba(170,211,236,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(170,211,236,.035) 1px,transparent 1px);
+}
+aside{
+ background:rgba(7,12,20,.95);
+ border-right-color:rgba(124,178,211,.18);
+ box-shadow:12px 0 55px rgba(0,0,0,.35);
+}
+.brand-mark{
+ background:linear-gradient(145deg,#e3f7ff,#8dc9e8 48%,#777fd0);
+ color:#07121d;
+ box-shadow:0 0 0 1px rgba(206,239,255,.42),0 0 30px rgba(105,190,220,.3);
+}
+.nav button span{color:#9bd9e8}
+.nav button.active{
+ background:linear-gradient(100deg,rgba(55,130,159,.25),rgba(47,66,111,.15));
+ border-color:rgba(129,195,218,.32);
+ box-shadow:inset 3px 0 #8de0df,0 8px 26px #0005;
+}
+.nav button:hover{background:rgba(100,173,195,.1)}
+.top{border-color:rgba(140,190,215,.18)}
+.top:after{background:linear-gradient(90deg,#9be5e2,transparent);box-shadow:0 0 16px #74d7d3}
+.eyebrow{color:#a8dce9}
+.status-pill,.admin-entry{
+ background:rgba(13,24,37,.9);
+ border-color:rgba(139,190,216,.23);
+ color:#c6d9e8;
+}
+.dot{background:#83e8c8;box-shadow:0 0 13px #83e8c888}
+.panel{
+ background:linear-gradient(145deg,rgba(18,31,47,.97),rgba(9,17,28,.99));
+ border-color:rgba(133,182,209,.2);
+ box-shadow:0 22px 75px #0008,inset 0 1px #fff0a;
+}
+.tag{
+ color:#c8eff1;background:rgba(43,115,128,.2);
+ border-color:rgba(116,207,205,.3);
+}
+.btn{
+ background:linear-gradient(145deg,#172638,#101a29);
+ border-color:rgba(127,185,211,.32);color:#eaf6ff;
+}
+.btn:hover{background:#20364a;border-color:#9bdfe4;box-shadow:0 0 20px rgba(78,178,190,.15)}
+.btn.primary{
+ background:linear-gradient(120deg,#b9e8ee,#83c8d9 55%,#9ca9e8);
+ color:#08131d;box-shadow:0 8px 28px rgba(83,172,192,.25);
+}
+.select,.field,input,textarea{
+ background:#080f19;border-color:rgba(127,177,204,.24);color:#f1f7fc;
+}
+.select:focus,.field:focus,input:focus,textarea:focus{
+ border-color:rgba(128,211,220,.75);box-shadow:0 0 0 3px rgba(99,190,200,.12);
+}
+.chat{background:rgba(6,12,20,.78);border-color:rgba(130,178,205,.17)}
+.message.ai{background:linear-gradient(145deg,#17283a,#121e2d);border-color:rgba(150,191,216,.16)}
+.message.user{background:linear-gradient(135deg,#426e91,#40558b);border-color:rgba(175,218,241,.3)}
+.quick{background:#101d2b;border-color:rgba(128,183,209,.24);color:#c7dce9}
+.quick:hover{border-color:#8ed9dc;background:rgba(57,128,145,.2)}
+.composer input{background:#080f19}
+.companion,.frieren-dashboard{
+ background:linear-gradient(145deg,rgba(16,29,44,.98),rgba(8,15,25,.99));
+ border-color:rgba(134,190,214,.25);
+ box-shadow:0 25px 90px #0009,0 0 42px rgba(69,155,175,.1);
+}
+.portrait,.frieren-dashboard .frieren-stage{
+ background:
+  radial-gradient(ellipse at 50% 38%,rgba(107,158,183,.46),transparent 48%),
+  radial-gradient(ellipse at 50% 100%,rgba(73,139,157,.2),transparent 58%),
+  linear-gradient(155deg,#1b3044,#101a2a 75%);
+}
+.portrait:before,.frieren-dashboard .frieren-stage:before{
+ border-color:rgba(178,226,237,.25);
+ box-shadow:inset 0 0 110px rgba(121,202,213,.12),0 0 75px rgba(95,172,194,.12);
+}
+.portrait:after{background:#83c9d5;opacity:.3}
+.portrait #avatarMount{filter:drop-shadow(0 14px 40px rgba(154,206,228,.38))}
+.frieren-dashboard .frieren-stage #avatarMount{filter:drop-shadow(0 14px 50px rgba(167,220,237,.55))}
+.frieren-dashboard .stage-topline,.frieren-dashboard .frieren-heading h2{color:#effaff}
+.frieren-dashboard .stage-live,.frieren-dashboard .frieren-presence{
+ background:#0b1724dd;border-color:rgba(125,208,215,.4);color:#d9f7f5;
+}
+.frieren-dashboard .stage-caption strong{color:#f2ffff;text-shadow:0 0 24px rgba(115,207,216,.5)}
+.frieren-dashboard .stage-caption span{color:#b8d8e6}
+.frieren-dashboard .frieren-console{background:linear-gradient(160deg,#142438,#0b1421)}
+.frieren-dashboard .frieren-status-grid>div,.frieren-dashboard .frieren-speech{
+ background:#09121e;border-color:rgba(133,187,211,.22);
+}
+.frieren-dashboard .frieren-status-grid small{color:#9db9ca}
+.frieren-dashboard .frieren-status-grid strong{color:#edf8ff}
+.frieren-dashboard .frieren-section-label{color:#e1f2fa}
+.frieren-dashboard .frieren-section-label>span{color:#92dfe2}
+.frieren-dashboard .mood{color:#8cebd2}
+.frieren-dashboard .frieren-control-block{border-color:rgba(134,190,214,.2)}
+.frieren-dashboard .outfit-chip{background:#0c1724;border-color:rgba(132,185,211,.24);color:#c7dce9}
+.frieren-dashboard .outfit-chip.active{background:linear-gradient(120deg,#24475a,#17263a);border-color:#8ddde0;color:#f3ffff}
+.frieren-dashboard .frieren-3d-status{background:#09121e;border-color:rgba(132,185,211,.2);color:#bdd0df}
+.characters-intro,.character-card,.character-empty,.admin-tile{border-color:rgba(132,185,211,.2)}
+.admin-tile{
+ background:linear-gradient(145deg,rgba(18,31,47,.96),rgba(9,17,28,.97));
+}
+.admin-tile:hover{border-color:rgba(132,215,218,.45)}
+.toast{background:#142438;border-color:#82cbd3;color:#f0fbff}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{
+ outline-color:#9de4e4;
+}
+@media(max-width:760px){
+ .shell>aside{background:rgba(7,12,20,.97);border-top-color:rgba(130,195,214,.35)}
+ .nav button.active{box-shadow:inset 0 2px #8de0df,0 8px 26px #0005}
+ .frieren-dashboard .frieren-stage{border-bottom-color:rgba(130,195,214,.3)}
+}
