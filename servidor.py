@@ -1392,6 +1392,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if request_path == "/api/creative/scenes/generate":
                 try:
+                    import image_engine
                     character_id = str(data.get("character_id") or "").strip()
                     character = character_core.get_character(character_id) if character_id else None
                     if not character:
