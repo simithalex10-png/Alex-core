@@ -343,7 +343,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
    <div class="field-wrap"><label for="visionDomain">Modo de criação</label><select id="visionDomain" class="select"><option value="general">Geral</option><option value="adult_private">Adulto privado · personagens fictícios adultos e conteúdo consensual</option></select><p class="foot">O modo orienta o prompt. Cada provedor mantém suas próprias regras e filtros.</p></div>
-   <div class="field-wrap"><label for="visionProviderSelect">Provedor de imagem</label><select id="visionProviderSelect" class="select"><option value="auto">Automático · Gemini e fallback OpenAI</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option></select></div>
+   <div class="field-wrap"><label>Orquestração inteligente</label><p class="foot">Gemini e OpenAI trabalham em paralelo. Uma IA avaliadora compara os resultados e escolhe a melhor imagem automaticamente. Você não precisa selecionar provedores.</p></div>
    <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
    <div class="field-wrap" style="border:1px solid var(--line);border-radius:14px;padding:12px">
     <label for="visionIdentitySelect">Identidade visual persistente</label>
@@ -825,10 +825,10 @@ async function generateVisionImage(){
  const style=$('visionStyle').value;
  const fullPrompt=style?prompt+'\\n\\nArt direction: '+style:prompt;
  const button=$('visionGenerate');button.disabled=true;button.textContent='Gerando…';
- $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
+ $('visionStatus').textContent='A equipe multimodelo está criando alternativas, comparando os resultados e selecionando a melhor imagem.';
  $('visionProvider').textContent='PROCESSANDO';
  try{
-  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,domain:$('visionDomain').value,provider:$('visionProviderSelect').value,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,domain:$('visionDomain').value,provider:'auto',character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
   if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
   visionImageData=data.image;visionGenerationId=data.generation_id||'';
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
@@ -841,7 +841,7 @@ async function generateVisionImage(){
   $('visionProvider').textContent=String(data.provider||'IA').toUpperCase();
   $('visionModel').textContent=data.model||'Imagem gerada';
   $('visionDownload').disabled=false;
-  $('visionStatus').textContent='Imagem criada. Referências utilizadas: '+(data.reference_count||0)+'. Histórico: '+(visionGenerationId?'salvo':'não vinculado a personagem')+'.';
+  $('visionStatus').textContent='Imagem selecionada pela equipe de IAs. Modelos: '+((data.orchestration&&data.orchestration.providers_used)||[data.provider||'IA']).join(', ')+'. Avaliação: '+((data.orchestration&&data.orchestration.judge)||'automática')+'. Referências: '+(data.reference_count||0)+'.';
   if(data.variations&&data.variations.length>1){const count=document.createElement('p');count.className='foot';count.textContent=data.variations.length+' variações geradas.';$('visionPreview').appendChild(count)}
   if(visionGenerationId)loadVisualHistory().catch(()=>{});
   toast('Imagem gerada pelo ALEX VISION.');
