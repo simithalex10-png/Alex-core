@@ -673,6 +673,26 @@ async function loadVisualStorageStatus(){
    :'Armazenamento persistente no PostgreSQL · limite local de segurança: 128 MB. Configure S3 compatível para bibliotecas maiores.';
  }catch(error){$('visionStorageStatus').textContent='Estado do armazenamento indisponível: '+error.message}
 }
+async function loadImageProviderCapabilities(){
+ try{
+  const data=await adminRequest('/api/creative/image/providers');
+  const providers=data.providers||{};
+  const available=Object.entries(providers).filter(([,item])=>item.configured).map(([name])=>name);
+  const missing=Object.entries(providers).filter(([,item])=>!item.configured).map(([name])=>name);
+  $('visionProviderStatus').textContent=available.length?'PROVEDOR CONFIGURADO':'SEM PROVEDOR';
+  $('visionProviderDetails').textContent='Ativos: '+(available.join(', ')||'nenhum')+'. Sem chave: '+(missing.join(', ')||'nenhum')+'. A cota do provedor ainda precisa estar disponível.';
+ }catch(error){$('visionProviderStatus').textContent='INDISPONÍVEL';$('visionProviderDetails').textContent=error.message}
+}
+async function loadFrierenVoiceStatus(){
+ try{
+  const response=await fetch('/api/voice/status',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Estado da voz indisponível');
+  $('voiceStatus').textContent=data.configured
+   ?'Voz neural Frieren pronta · '+data.provider+' · '+data.model
+   :'Voz neural aguardando credenciais Google Cloud no servidor: '+(data.requirements||[]).join(', ')+'.';
+ }catch(error){$('voiceStatus').textContent='Estado da voz indisponível: '+error.message}
+}
 async function loadVideoCapabilities(){
  try{
   const data=await adminRequest('/api/creative/video/providers');
@@ -722,11 +742,10 @@ function renderCinematicSceneEditor(project){
 }
 $('visionPipelinePlan').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
- if(!characterId){toast('Selecione um personagem visual salvo.');return}
  if(!request){toast('Descreva a sequência que deseja planejar.');return}
  const button=$('visionPipelinePlan');button.disabled=true;button.textContent='Planejando…';
  try{
-  const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId,request,use_model:$('visionPipelineUseGemini').checked,project_name:$('visionFilmName').value||'Projeto criativo'})});
+  const data=await adminRequest('/api/creative/pipeline/plan',{method:'POST',body:JSON.stringify({character_id:characterId||undefined,request,use_model:$('visionPipelineUseGemini').checked,project_name:$('visionFilmName').value||'Projeto criativo'})});
   const pipeline=data.pipeline,project=pipeline.project.project||pipeline.project;
   project.id=pipeline.project.id||project.id;
   window.visionCurrentProject=project;
@@ -745,8 +764,7 @@ $('visionPipelinePlan').addEventListener('click',async()=>{
  finally{button.disabled=false;button.textContent='Planejar sequência com agentes'}
 });
 $('visionVideoGenerate').addEventListener('click',async()=>{
- const characterId=$('visionIdentitySelect').value;
- if(!characterId){toast('Selecione o personagem do projeto.');return}
+ const characterId=$('visionIdentitySelect').value||undefined;
  const prompt=$('visionVideoPrompt').value.trim();if(!prompt){toast('Descreva o movimento do vídeo.');return}
  const button=$('visionVideoGenerate');button.disabled=true;
  try{
@@ -824,7 +842,7 @@ async function generateVisionImage(){
  const style=$('visionStyle').value;
  const fullPrompt=style?prompt+'\\n\\nArt direction: '+style:prompt;
  const button=$('visionGenerate');button.disabled=true;button.textContent='Gerando…';
- $('visionStatus').textContent='A equipe multimodelo está criando alternativas, comparando os resultados e selecionando a melhor imagem.';
+ $('visionStatus').textContent='Gerando imagem com os provedores configurados no servidor…';
  $('visionProvider').textContent='PROCESSANDO';
  try{
   const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,domain:$('visionDomain').value,provider:'auto',character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
@@ -840,11 +858,11 @@ async function generateVisionImage(){
   $('visionProvider').textContent=String(data.provider||'IA').toUpperCase();
   $('visionModel').textContent=data.model||'Imagem gerada';
   $('visionDownload').disabled=false;
-  $('visionStatus').textContent='Imagem selecionada pela equipe de IAs. Modelos: '+((data.orchestration&&data.orchestration.providers_used)||[data.provider||'IA']).join(', ')+'. Avaliação: '+((data.orchestration&&data.orchestration.judge)||'automática')+'. Referências: '+(data.reference_count||0)+'.';
+  $('visionStatus').textContent=(data.orchestration?.candidate_count>1?'Imagem selecionada pela equipe de IAs. ':'Imagem gerada por um provedor. ')+'Modelos: '+((data.orchestration&&data.orchestration.providers_used)||[data.provider||'IA']).join(', ')+'. Avaliação: '+((data.orchestration&&data.orchestration.judge)||'automática')+'. Referências: '+(data.reference_count||0)+'.';
   if(data.variations&&data.variations.length>1){const count=document.createElement('p');count.className='foot';count.textContent=data.variations.length+' variações geradas.';$('visionPreview').appendChild(count)}
   if(visionGenerationId)loadVisualHistory().catch(()=>{});
   toast('Imagem gerada pelo ALEX VISION.');
- }catch(error){$('visionStatus').textContent='Falha na geração: '+error.message;$('visionProvider').textContent='FALHA';toast('Não foi possível gerar a imagem.')}
+ }catch(error){$('visionStatus').textContent='Falha na geração: '+error.message;$('visionProvider').textContent='FALHA';toast('Não foi possível gerar a imagem: '+error.message)}
  finally{button.disabled=false;button.textContent='✧ Gerar imagem'}
 }
 $('visionGenerate').addEventListener('click',generateVisionImage);
@@ -907,7 +925,8 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
- if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
+ if(id==='companion')loadFrierenVoiceStatus().catch(()=>{});
+ if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadImageProviderCapabilities().catch(()=>{});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
@@ -993,7 +1012,7 @@ $('adultChatForm')?.addEventListener('submit',async event=>{
   const data=await adminRequest('/api/admin/adult/chat',{method:'POST',body:JSON.stringify({message,provider,history:prior})});
   adultHistory.push({role:'assistant',content:data.reply});renderAdultHistory();
   $('adultStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
- }catch(error){adultHistory.push({role:'assistant',content:'Falha: '+error.message});renderAdultHistory();$('adultStatus').textContent='A solicitação não foi concluída.'}
+ }catch(error){adultHistory.push({role:'assistant',content:'Falha: '+error.message});renderAdultHistory();$('adultStatus').textContent='Falha: '+error.message}
  finally{button.disabled=false;$('adultPrompt').focus()}
 });
 $('refreshProviderTelemetry')?.addEventListener('click',refreshProviderTelemetry);
@@ -1081,6 +1100,26 @@ async function syncAdminData(){
   $('adminNotice').textContent='Memória, personagens e conversas sincronizados com o armazenamento persistente.';
  }catch(error){$('adminNotice').textContent='Armazenamento indisponível: '+error.message}
 }
+function syncPrivateProviderSelectors(providers){
+ const configured=new Set((providers||[]).filter(item=>item.configured).map(item=>item.id));
+ ['adultProvider','creatorProvider'].forEach(id=>{
+  const select=$(id);if(!select)return;
+  Array.from(select.options).forEach(option=>{
+   const base=option.dataset.baseLabel||option.textContent.replace(/ · sem chave$/,'');
+   option.dataset.baseLabel=base;
+   option.disabled=!configured.has(option.value);
+   option.textContent=base+(option.disabled?' · sem chave':'');
+  });
+  if(select.selectedOptions[0]?.disabled){
+   const first=Array.from(select.options).find(option=>!option.disabled);
+   if(first)select.value=first.value;
+  }
+ });
+ const labels=(providers||[]).filter(item=>item.configured&&item.id!=='local').map(item=>item.label);
+ if($('adultStatus'))$('adultStatus').textContent=labels.length
+  ?'Provedores ativos: '+labels.join(', ')+'. Conteúdo ficcional adulto consensual; regras do provedor continuam valendo.'
+  :'Nenhum provedor online configurado para o chat privado.';
+}
 async function requestStatus(){
  if(!accessPassword&&!adminLoginPassword)return null;
  const authHeaders=accessPassword?{'X-Alex-Session':accessPassword}:{'X-Alex-Password':adminLoginPassword};
@@ -1097,6 +1136,7 @@ async function requestStatus(){
  $('adminServer').textContent='Conectado';
  $('adminProviders').textContent=String(online.length);
  $('adminLocal').textContent=local?(data.models.length+' modelo(s)'):'Indisponível';
+ syncPrivateProviderSelectors(data.providers||[]);
  const list=$('providerList');list.replaceChildren();
  (data.providers||[]).forEach(provider=>{const row=document.createElement('div');row.className='provider-row';const name=document.createElement('strong');name.textContent=provider.label||provider.id||'Provedor';const detail=document.createElement('span');detail.textContent=provider.configured?'Chave detectada · teste pendente':'Não configurado';const test=document.createElement('button');test.type='button';test.className='provider-test';test.textContent=provider.configured?'Testar':'Sem chave';test.disabled=!provider.configured;test.dataset.testProvider=provider.id;const state=document.createElement('i');state.className='provider-state '+(provider.configured?'pending':'offline');state.setAttribute('aria-label',provider.configured?'Chave detectada; conexão não testada':'Não configurado');row.append(name,detail,test,state);list.appendChild(row)});
  $('accessFeedback').textContent='';syncAdminData();loadPrivateConversations().catch(()=>{});return data;
