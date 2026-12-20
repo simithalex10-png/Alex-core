@@ -5,9 +5,10 @@ import os
 import re
 import urllib.error
 import urllib.parse
+import urllib.parse
 import urllib.request
 
-BASE_URL = "https://aiplatform.googleapis.com/v1/publishers/google"
+BASE_URL = "https://aiplatform.googleapis.com/v1"
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
 VOICE_DISPLAY_NAME = "ALEX CORE Frieren"
@@ -30,12 +31,38 @@ class SpeechSynthesisError(RuntimeError):
         self.status = status
 
 
-def _api_key():
-    for name in ("GEMINI_TTS_API_KEY", "GEMINI_API_KEY", "Key.grmini", "gemini.ia"):
-        value = os.environ.get(name, "").strip()
-        if value:
-            return value
-    return ""
+def _google_access():
+    """Return an OAuth access token and project for the Gemini Platform API."""
+    try:
+        import google.auth
+        from google.auth.transport.requests import Request
+        service_account_json = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+        if service_account_json:
+            from google.oauth2 import service_account
+            info = json.loads(service_account_json)
+            credentials = service_account.Credentials.from_service_account_info(
+                info, scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+            discovered_project = credentials.project_id
+        else:
+            credentials, discovered_project = google.auth.default(
+                scopes=["https://www.googleapis.com/auth/cloud-platform"]
+            )
+        if not credentials.token or credentials.expired:
+            credentials.refresh(Request())
+        project = str(os.environ.get("GOOGLE_CLOUD_PROJECT") or discovered_project or "").strip()
+        if not project:
+            raise SpeechSynthesisError(
+                "Defina GOOGLE_CLOUD_PROJECT e configure credenciais OAuth do Google Cloud no Render.", 503
+            )
+        return credentials.token, project
+    except SpeechSynthesisError:
+        raise
+    except Exception as exc:
+        raise SpeechSynthesisError(
+            "Credenciais do Google Cloud ausentes ou inválidas. Configure GOOGLE_SERVICE_ACCOUNT_JSON "
+            "e GOOGLE_CLOUD_PROJECT no Render.", 503
+        ) from exc
 
 
 def _model_name():
@@ -70,11 +97,11 @@ def build_tts_payload(text, voice=FALLBACK_VOICE):
         },
     }
 
-def _request_json(path, key, method="GET", payload=None, timeout=30):
+def _request_json(path, access_token, method="GET", payload=None, timeout=30):
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
         BASE_URL + path, data=body, method=method,
-        headers={"Content-Type": "application/json", "Accept": "application/json", "x-goog-api-key": key},
+        headers={"Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + access_token},
     )
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -85,7 +112,7 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
         except Exception:
             detail = ""
         if exc.code in (401, 403):
-            message = "A chave não tem acesso ao Gemini Platform TTS. Configure GEMINI_TTS_API_KEY com uma chave do Gemini Platform (Express mode) ou uma chave autorizada do projeto Vertex AI."
+            message = "A identidade Google Cloud não tem permissão para usar Gemini TTS. Verifique Vertex AI User e acesso ao modelo no projeto."
         elif exc.code == 429:
             message = "A cota de síntese de voz Gemini foi atingida."
         elif exc.code == 404:
@@ -113,13 +140,19 @@ def _resolve_voice(key):
     return FALLBACK_VOICE
 
 def _request(text):
-    key = _api_key()
-    if not key:
-        raise SpeechSynthesisError("A chave Gemini não está configurada no Render.", 503)
-    voice = _resolve_voice(key)
+    access_token, project = _google_access()
+    voice = _resolve_voice(access_token)
     payload = build_tts_payload(text, voice)
     model = _model_name()
-    return _request_json("/models/" + model + ":generateContent", key, method="POST", payload=payload, timeout=60)
+    location = str(os.environ.get("GOOGLE_CLOUD_LOCATION") or "global").strip()
+    if not re.fullmatch(r"[a-z0-9-]{2,32}", location):
+        raise SpeechSynthesisError("Região Google Cloud configurada inválida.", 503)
+    path = (
+        "/projects/" + urllib.parse.quote(project, safe="") +
+        "/locations/" + location +
+        "/publishers/google/models/" + model + ":generateContent"
+    )
+    return _request_json(path, access_token, method="POST", payload=payload, timeout=60)
 
 
 def _audio_parts(result):
