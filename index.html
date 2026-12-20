@@ -1204,7 +1204,7 @@ function livePersona(){
  return [persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
 }
 async function stopLiveVoiceMode(){
- const session=liveSession;liveSession=null;voiceModeActive=false;
+ const session=liveSession;liveSession=null;voiceModeActive=false;if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
  $('voiceModeButton').textContent='🎙 Conversar por voz ao vivo';$('liveVoiceSelect').disabled=false;
  $('mood').textContent='● Tranquila';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
  try{if(session?.complete)await session.complete()}catch{}
@@ -1245,7 +1245,7 @@ async function consumeLiveEvents(session){
     }
     delete liveTranscriptBuffers[id];
    }
-   if(event.event_type==='output.interrupted'){$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking')}
+   if(event.event_type==='output.interrupted'){if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false)}
    if(event.event_type==='interaction.requires_reconnection'){
     $('voiceStatus').textContent='Reconectando à conversa…';
     try{
