@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -153,6 +153,72 @@ class AgentToolTests(unittest.TestCase):
             with self.subTest(ref=ref):
                 with self.assertRaises(ValueError):
                     _github_ref_url(ref)
+
+
+    @patch("agent_tools._github_write_api")
+    def test_github_create_branch_uses_main_and_autopilot_prefix(self, api):
+        from agent_tools import run_tool
+        sha = "a" * 40
+        api.side_effect = [
+            {"object": {"sha": sha}},
+            {"ref": "refs/heads/autopilot/ci-fix"},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = run_tool("github_create_branch", {"branch_name": "autopilot/ci-fix"})
+        self.assertEqual(result["base_sha"], sha)
+        self.assertEqual(result["branch"], "autopilot/ci-fix")
+        self.assertEqual(api.call_args_list[1].args[2]["sha"], sha)
+
+    def test_github_write_requires_token_and_rejects_protected_targets(self):
+        from agent_tools import github_create_branch, github_commit_file
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(PermissionError):
+                github_create_branch("autopilot/no-token")
+        for branch_name in ("main", "feature/unsafe", "autopilot/../main"):
+            with self.subTest(branch=branch_name):
+                with self.assertRaises(PermissionError):
+                    github_create_branch(branch_name)
+        for path in ("servidor.py", "render.yaml", ".github/workflows/validate.yml", "README.md"):
+            with self.subTest(path=path):
+                with self.assertRaises(PermissionError):
+                    github_commit_file(path, "autopilot/safe", "content", "test")
+
+    @patch("agent_tools._github_write_api")
+    def test_github_commit_file_requires_expected_sha_for_updates(self, api):
+        from agent_tools import github_commit_file
+        api.side_effect = [
+            {"ref": "refs/heads/autopilot/fix"},
+            {"sha": "b" * 40},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            with self.assertRaisesRegex(ValueError, "expected_sha"):
+                github_commit_file("agent_tools.py", "autopilot/fix", "new content", "Update tool")
+        self.assertEqual(api.call_count, 2)
+
+    @patch("agent_tools._github_write_api")
+    def test_github_commit_file_uses_optimistic_sha_and_never_targets_production(self, api):
+        from agent_tools import github_commit_file
+        current_sha = "c" * 40
+        api.side_effect = [
+            {"ref": "refs/heads/autopilot/fix"},
+            {"sha": current_sha},
+            {"commit": {"sha": "d" * 40}, "content": {"sha": "e" * 40}},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_commit_file("agent_tools.py", "autopilot/fix", "updated code", "Update tools", current_sha)
+        payload = api.call_args.args[2]
+        self.assertEqual(payload["sha"], current_sha)
+        self.assertEqual(payload["branch"], "autopilot/fix")
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(result["commit_sha"], "d" * 40)
+
+    @patch("agent_tools._github_write_api")
+    def test_github_commit_file_rejects_stale_expected_sha(self, api):
+        from agent_tools import github_commit_file
+        api.side_effect = [{"ref": "refs/heads/autopilot/fix"}, {"sha": "f" * 40}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            with self.assertRaisesRegex(ValueError, "Conflito otimista"):
+                github_commit_file("agent_tools.py", "autopilot/fix", "content", "Update", "0" * 40)
 
 
 if __name__ == "__main__":
