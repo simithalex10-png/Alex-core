@@ -22,6 +22,8 @@ TOOL_SPECS = [
     {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
     {"name":"github_list_files","description":"Lista arquivos e diretórios do repositório ALEX CORE configurado, em modo somente leitura.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
     {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório ALEX CORE configurado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
+    {"name":"github_create_branch","description":"Cria branch isolada autopilot/* a partir de base permitida; nunca altera main.","parameters":{"branch":"string","base_ref":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":120},
+    {"name":"github_write_file","description":"Cria ou atualiza arquivo permitido somente em branch autopilot/*; exige token GitHub no servidor.","parameters":{"path":"string","content":"string","branch":"string","message":"string","sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
 ]
 
 
@@ -41,6 +43,8 @@ TOOL_ARGUMENTS = {
     "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
     "github_list_files": (set(),{"path","ref"}),
     "github_read_file": ({"path"},{"path","ref"}),
+    "github_create_branch": ({"branch","base_ref"},{"branch","base_ref"}),
+    "github_write_file": ({"path","content","branch","message"},{"path","content","branch","message","sha"}),
 }
 
 
@@ -201,6 +205,70 @@ def github_read_file(path, ref="", timeout_seconds=15):
     }
 
 
+GITHUB_AUTOPILOT_BRANCH = re.compile(r"^autopilot/[a-z0-9][a-z0-9._-]{1,70}$")
+
+
+def _github_write_request(method, api_path, payload=None, timeout_seconds=20):
+    token = os.environ.get("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()
+    if not token:
+        raise RuntimeError("Integração de escrita GitHub não configurada: falta ALEX_AUTOPILOT_GITHUB_TOKEN.")
+    url = "https://api.github.com/repos/" + _github_repo() + api_path
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8") if payload is not None else None
+    request = urllib.request.Request(url, data=body, method=method, headers={
+        "Accept":"application/vnd.github+json","Authorization":"Bearer "+token,
+        "User-Agent":"ALEX-CORE-Autopilot/1.0","X-GitHub-Api-Version":"2022-11-28",
+        "Content-Type":"application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=max(5,min(20,int(timeout_seconds)))) as response:
+            raw=response.read(300_000)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as exc:
+        if exc.code==404: raise ValueError("Branch ou arquivo de referência não encontrado no GitHub.") from None
+        if exc.code==409: raise ValueError("Conflito GitHub: releia o estado antes de tentar novamente.") from None
+        if exc.code==422: raise ValueError("GitHub recusou a alteração por conflito ou validação.") from None
+        if exc.code in (401,403): raise PermissionError("GitHub recusou a credencial ou a permissão de escrita.") from None
+        if exc.code==429: raise RuntimeError("GitHub limitou as alterações; tente mais tarde.") from None
+        raise RuntimeError("Falha na operação GitHub (HTTP "+str(exc.code)+").") from None
+    except (urllib.error.URLError,TimeoutError):
+        raise RuntimeError("GitHub indisponível ou excedeu o tempo de resposta.") from None
+
+
+def _github_autopilot_branch(branch):
+    value=str(branch or "").strip()
+    if not GITHUB_AUTOPILOT_BRANCH.fullmatch(value) or ".." in value:
+        raise PermissionError("O Autopilot só pode escrever em branches isoladas autopilot/<identificador>.")
+    return value
+
+
+def github_create_branch(branch, base_ref, timeout_seconds=20):
+    branch=_github_autopilot_branch(branch)
+    base_ref=str(base_ref or "").strip()
+    if base_ref not in ("main","audit/full-ui-browser-smoke"):
+        raise PermissionError("A branch-base não está na lista explicitamente permitida.")
+    base=_github_write_request("GET","/git/ref/heads/"+urllib.parse.quote(base_ref,safe="/"),timeout_seconds=timeout_seconds)
+    sha=str((base.get("object") or {}).get("sha") or "")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}",sha):
+        raise RuntimeError("GitHub não retornou um SHA válido para a branch-base.")
+    created=_github_write_request("POST","/git/refs",{"ref":"refs/heads/"+branch,"sha":sha},timeout_seconds)
+    return {"branch":branch,"base_ref":base_ref,"base_sha":sha,"created":bool(created.get("ref")),"merge_or_deploy":False}
+
+
+def github_write_file(path, content, branch, message, sha="", timeout_seconds=20):
+    path=_github_safe_path(path)
+    branch=_github_autopilot_branch(branch)
+    content=str(content or "")
+    message=re.sub(r"\\s+"," ",str(message or "")).strip()[:120]
+    sha=str(sha or "").strip()
+    if not content or len(content)>16000: raise ValueError("O arquivo deve conter entre 1 e 16000 caracteres.")
+    if not message: raise ValueError("Informe uma mensagem de commit.")
+    if sha and not re.fullmatch(r"[0-9a-fA-F]{40}",sha): raise ValueError("SHA do arquivo inválido.")
+    payload={"message":message,"content":base64.b64encode(content.encode("utf-8")).decode("ascii"),"branch":branch}
+    if sha: payload["sha"]=sha
+    result=_github_write_request("PUT","/contents/"+urllib.parse.quote(path,safe="/"),payload,timeout_seconds)
+    commit=result.get("commit") if isinstance(result.get("commit"),dict) else {}
+    return {"path":path,"branch":branch,"commit_sha":commit.get("sha"),"written":bool(commit.get("sha")),"merge_or_deploy":False}
+
+
 def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
     timeout_seconds=max(10,min(120,int(timeout_seconds)))
@@ -208,6 +276,10 @@ def run_tool(name, args, timeout_seconds=60):
         return github_list_files(args.get("path", ""), args.get("ref", ""), timeout_seconds)
     if name == "github_read_file":
         return github_read_file(args["path"], args.get("ref", ""), timeout_seconds)
+    if name == "github_create_branch":
+        return github_create_branch(args["branch"], args["base_ref"], timeout_seconds)
+    if name == "github_write_file":
+        return github_write_file(args["path"], args["content"], args["branch"], args["message"], args.get("sha", ""), timeout_seconds)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
