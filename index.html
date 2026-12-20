@@ -1136,8 +1136,7 @@ async function talk(message,target='chat'){
   const answer=String(data.reply||'O provedor não retornou texto.');
   history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
   if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
-  const meta=[data.model,data.provider].filter(Boolean).join(' · ');
-  if(target==='chat'){pending.textContent=answer;if(meta){const small=document.createElement('small');small.textContent=meta;pending.appendChild(small)}}
+  if(target==='chat'){pending.textContent=cleanAIMessage(answer)}
   else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)}
  }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
