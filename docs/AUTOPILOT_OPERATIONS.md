@@ -28,7 +28,7 @@ Ferramentas permitidas no registro atual:
 - `github_create_branch`: cria branch isolada `autopilot/*` a partir de `main`.
 - `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
 - `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
-- `github_check_ci`: consulta até dez execuções recentes do GitHub Actions por SHA completo ou resolve uma branch `autopilot/*` para seu SHA atual; considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
+- `github_check_ci`: consulta até dez execuções recentes do GitHub Actions por SHA completo ou resolve uma branch `autopilot/*` para seu SHA atual; considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.\n- `github_ci_details`: consulta os jobs de uma execução e identifica os nomes das etapas que falharam, sem executar código ou alterar o workflow.
 
 **Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação, além de abrir PRs em rascunho quando essa etapa estiver no plano. Não executa shell arbitrário dentro do processo web, não faz merge e não publica deploys.
 
@@ -36,7 +36,7 @@ Ferramentas permitidas no registro atual:
 
 A execução automatizada de testes de código ocorre no workflow versionado do GitHub Actions, em runner efêmero, acionado pelo PR. O Autopilot não recebe um shell genérico nem escolhe comandos arbitrários: ele consulta o estado dos workflows por SHA ou branch `autopilot/*`. A ferramenta considera a tentativa mais recente de cada workflow. Somente `success` é evidência de aprovação; `pending`, `failure`, `neutral` e `not_found` devem ser relatados sem alegar validação concluída. A auditoria de missão também bloqueia a conclusão se um PR aberto pelo próprio plano não tiver uma etapa `github_check_ci` concluída com `success` para a mesma branch. Enquanto o CI estiver `pending`, a missão permanece em auditoria e o worker volta a consultar o estado atual da branch após 15 segundos, sem reutilizar o resultado antigo da etapa; estados diferentes de `success` após o término retêm a missão para revisão.
 
-Essa abordagem reutiliza o executor de CI já configurado e evita provisionar um Render Sandbox ou expor credenciais do serviço ao código testado. Ainda não existe executor local/isolado controlado diretamente pelo Autopilot, nem capacidade de diagnosticar logs completos de falha.
+Essa abordagem reutiliza o executor de CI já configurado e evita provisionar um Render Sandbox ou expor credenciais do serviço ao código testado. Ainda não existe executor local/isolado controlado diretamente pelo Autopilot, nem download/análise dos logs completos de falha; a ferramenta nova identifica o job e a etapa com falha, mas ainda não extrai o traceback/saída detalhada.
 
 ## Integração GitHub
 
@@ -94,7 +94,7 @@ Para operação dedicada, o comando de start de um serviço de background worker
 2. Ampliar ferramentas read-only para issues, PRs e detalhes de jobs/logs; leitura de arquivos, branches e checks básicos já existe.
 3. Implementado parcialmente: criação de branches isoladas `autopilot/*` e atualização de arquivos com allowlist de caminhos e SHA esperado; ainda faltam limite agregado de diff, testes isolados e abertura automatizada de PR.
 4. Implementado parcialmente: o GitHub Actions executa os testes em runner efêmero sem credenciais de produção; ainda falta um executor isolado gerenciado diretamente pelo Autopilot.
-5. Implementado: consulta de checks por SHA ou branch autopilot/*, usando a tentativa mais recente de cada workflow. Falta buscar e resumir logs detalhados de jobs.
+5. Implementado: consulta de checks por SHA ou branch autopilot/*, usando a tentativa mais recente de cada workflow, e leitura dos jobs/etapas para localizar falhas. Falta baixar e resumir logs detalhados dos jobs.
 6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
 7. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
 8. Separar worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
