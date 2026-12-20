@@ -198,6 +198,7 @@ def github_read_file(path, ref="", timeout_seconds=15):
     return {
         "repository": _github_repo(), "path": safe_path,
         "content": content[:GITHUB_MAX_FILE_CHARS],
+        "file_sha": str(data.get("sha") or ""),
         "characters_returned": min(len(content), GITHUB_MAX_FILE_CHARS),
         "total_characters": len(content),
         "truncated": len(content) > GITHUB_MAX_FILE_CHARS,
