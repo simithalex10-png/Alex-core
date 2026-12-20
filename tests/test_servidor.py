@@ -107,6 +107,7 @@ class CoreApiTests(unittest.TestCase):
         for path, expected_type in (
             ("/alex-core-redesign.css?v=6", "text/css"),
             ("/frieren3d-runtime.js", "application/javascript"),
+            ("/assets/frieren-hero.webp", "image/webp"),
             ("/assets/frieren-2d.jpg", "image/jpeg"),
         ):
             with urllib.request.urlopen(self.base + path, timeout=5) as response:
@@ -282,9 +283,32 @@ class CoreApiTests(unittest.TestCase):
             )
         self.assertEqual(status, 200)
         get_character.assert_called_once_with("frieren-visual")
-        generate.assert_called_once_with("Interior noturno", character_profile=profile, references=[], provider="auto")
+        generate.assert_called_once_with("Interior noturno", character_profile=profile, references=[], provider="auto", domain="general")
 
  
+    def test_scene_keyframe_generation_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/scenes/generate", {
+            "character_id": "char-1", "scenes": [{"title": "Cena 1", "description": "Uma floresta"}]
+        })
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_scene_keyframe_generation_creates_and_persists_each_scene_image(self):
+        profile = {"id": "char-1", "profile": {"name": "Heroína", "age": 25}}
+        generated = {"image": "data:image/png;base64,AA==", "provider": "gemini", "model": "gemini-test"}
+        with patch("servidor.character_core.get_character", return_value=profile), \
+             patch("servidor.creative_assets.provider_references", return_value=[]), \
+             patch("image_engine.generate_image", return_value=generated) as generate, \
+             patch("servidor.creative_assets.create_generation", return_value=("gen-1", "asset-1")) as save:
+            status, body = self.request("/api/creative/scenes/generate", {
+                "character_id": "char-1", "domain": "general",
+                "scenes": [{"title": "Chegada", "description": "A personagem chega à cidade", "pose": "andando"}]
+            }, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body["generated"][0]["asset_id"], "asset-1")
+        generate.assert_called_once()
+        save.assert_called_once()
+
     def test_visual_asset_upload_requires_admin_authentication(self):
         status, body = self.request("/api/creative/assets", {"character_id": "frieren", "data_base64": "AA=="})
         self.assertEqual(status, 401)
@@ -323,6 +347,22 @@ class CoreApiTests(unittest.TestCase):
     def test_visual_asset_download_requires_admin_authentication(self):
         status, body = self.request("/api/creative/assets?id=private-asset")
         self.assertEqual(status, 401)
+
+    def test_video_download_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/video/download?id=task-1")
+        self.assertEqual(status, 401)
+
+    def test_video_download_returns_private_mp4_after_authentication(self):
+        req = urllib.request.Request(
+            self.base + "/api/creative/video/download?id=task-1",
+            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+        )
+        with patch("servidor.video_engine.download_task_video", return_value=b"fake-mp4") as download:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get("Content-Type"), "video/mp4")
+                self.assertEqual(response.read(), b"fake-mp4")
+        download.assert_called_once_with("task-1")
 
     def test_generation_review_requires_admin_authentication(self):
         status, body = self.request("/api/creative/generations/review", {"id": "g-1", "decision": "approved"})
