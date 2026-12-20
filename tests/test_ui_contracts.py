@@ -19,6 +19,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("--bg:#050409", css)
         self.assertIn("--violet:#bd5cff", css)
         self.assertIn(".frieren-dashboard .frieren-stage", css)
+        self.assertIn("grid-template-columns:repeat(5,minmax(0,1fr))", css)
 
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
