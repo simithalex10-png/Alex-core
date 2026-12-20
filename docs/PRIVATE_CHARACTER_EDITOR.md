@@ -2,7 +2,7 @@
 
 ## Acesso e segurança
 - Abra a Administração do ALEX CORE e use **Private Studio · Editor 3D**.
-- A página solicita a senha administrativa ao servidor em `/api/status`, recebe um token temporário e usa esse token nas operações protegidas. A senha não é persistida no navegador.
+- A página inicial solicita a senha administrativa em `/api/status`. O editor completo é entregue somente por `/api/private-character-editor`, que exige `X-Alex-Session` válido no servidor. A senha não é persistida no navegador e a resposta privada usa `Cache-Control: no-store`.
 - A página do editor não contém chaves de IA nem endpoints de gravação no servidor. Modelos e aparência ficam no aparelho.
 - Não publique modelos com direitos de terceiros sem autorização. Use personagens fictícios adultos e modelos com representação corporal não explícita.
 
@@ -33,4 +33,4 @@ O editor classifica nomes de malha por palavras-chave e oferece controles de vis
 - Para alternar figurinos completos, exporte conjuntos compatíveis com o mesmo esqueleto e defina identificadores de slot.
 
 ## Testes
-A integração está isolada numa branch de revisão e não foi publicada no Render. O teste de browser real (iPhone/Android), o teste de arquivos GLB de produção e a validação de sessão precisam ocorrer antes de considerar a entrega concluída.
+A integração está isolada numa branch de revisão e não foi publicada no Render. Os testes automatizados verificam que o HTML completo só é entregue com sessão administrativa válida. O teste de browser real (iPhone/Android) e o teste de arquivos GLB de produção ainda precisam ocorrer antes de considerar a entrega concluída.
