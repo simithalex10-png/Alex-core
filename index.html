@@ -1199,7 +1199,7 @@ async function loadLiveVoices(){
   });
   select.value=list.some(item=>item.id===previous)?previous:list[0].id;
   store.set('frierenLiveVoice',select.value);
-  $('voiceStatus').textContent=data.providerConnected
+  $('voiceStatus').textContent=data.provider_connected
    ? list.length+' vozes femininas recebidas do catálogo Gemini Live.'
    : list.length+' vozes predefinidas. Catálogo remoto não validado: '+(data.warning||'verifique a chave e o acesso ao Gemini Live.');
  }catch(error){
