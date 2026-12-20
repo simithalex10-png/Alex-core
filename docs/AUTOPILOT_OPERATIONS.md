@@ -1,0 +1,83 @@
+# ALEX AUTOPILOT: estado operacional e limites reais
+
+## Estado implementado nesta branch
+
+O ALEX CORE já possui uma fila de missões persistida em PostgreSQL, separação de especialistas, aprovação administrativa, execução de ferramentas permitidas, revisões por etapa, auditoria de conclusão e recuperação de etapas interrompidas.
+
+O worker pode ser executado em processo separado com:
+
+```bash
+python agent_worker.py
+```
+
+O servidor web também pode iniciar um worker em thread quando `AGENT_WORKER_ENABLED=true`. No blueprint atual, essa opção está habilitada. Isso significa que o worker compartilha o ciclo de vida e os recursos do serviço web.
+
+## O que o worker realmente faz
+
+Ferramentas permitidas no registro atual:
+
+- `search_web`: pesquisa web limitada e retorna resultados.
+- `search_memory`: pesquisa memórias permitidas do proprietário.
+- `task_history` e `compare_tasks`: consulta histórico de missões.
+- `analyze_python`: compila sintaxe sem executar o código.
+- `analyze_text_file`: analisa somente texto fornecido explicitamente.
+- `generate_report`: cria relatórios Markdown.
+- `creative_ideation`: solicita ideias ao provedor Gemini.
+- `plan_task`: cria um plano revisável.
+
+**Limite importante:** a lista acima não contém ferramentas para editar arquivos do repositório, executar uma suíte de testes arbitrária, criar commits, abrir PRs ou publicar deploys. Portanto, a fila multiagente atual é um executor supervisionado de pesquisa/análise, não um agente de engenharia de software com acesso completo ao GitHub.
+
+## Persistência e recuperação
+
+- Missões, etapas, aprovações, revisões, mensagens e atividade são armazenadas no PostgreSQL.
+- O worker consulta a fila em intervalos configuráveis por `AGENT_WORKER_POLL_SECONDS`.
+- A concorrência é limitada por `AGENT_MAX_CONCURRENCY` e atualmente tem teto de duas tarefas.
+- Etapas antigas em execução podem ser recuperadas após reinicialização.
+- Auditorias e vereditos persistidos podem ser retomados sem repetir chamadas ao modelo.
+- O replanejamento é limitado a três ciclos.
+
+## Limitações de hospedagem
+
+O `render.yaml` atual declara apenas um serviço web. O worker é iniciado como thread dentro desse serviço, não como serviço independente.
+
+Consequências:
+
+- Se o serviço web reiniciar, o worker reinicia junto.
+- Se o serviço gratuito entrar em suspensão, não há garantia de execução contínua.
+- O worker compete por CPU e memória com o servidor HTTP.
+- Um processo separado de background worker no Render exige um serviço adicional e pode exigir plano pago.
+- Não há garantia de execução enquanto o provedor estiver indisponível ou o banco de dados estiver inacessível.
+
+Para operação dedicada, o comando de start de um serviço de background worker pode ser `python agent_worker.py`, usando o mesmo repositório, região e `DATABASE_URL`. Não provisionar esse serviço automaticamente sem avaliar o plano, custos e aprovação do proprietário.
+
+## Barreiras de segurança
+
+- Novas missões exigem aprovação administrativa.
+- Missões críticas exigem confirmação adicional.
+- O modelo só pode escolher ferramentas registradas e validadas.
+- Argumentos são validados por schema e orçamento de caracteres.
+- Chats privados administrativos não são namespaces de memória acessíveis às ferramentas multiagentes.
+- Nenhuma ferramenta atual executa shell arbitrário, modifica produção ou publica código.
+
+## Próximas etapas para um agente de engenharia real
+
+1. Criar integração GitHub com OAuth/App e permissões mínimas, usando credenciais armazenadas como segredos no servidor.
+2. Implementar ferramentas read-only para listar branches, ler arquivos, issues, PRs e checks.
+3. Implementar alterações em branch isolada, com allowlist de caminhos e limite de diff.
+4. Executar testes em ambiente isolado e efêmero, sem credenciais de produção.
+5. Abrir PRs e registrar evidências de CI.
+6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
+7. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
+8. Separar worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
+
+## Critério de comunicação
+
+Nunca declarar que uma tarefa foi concluída sem evidência registrada. Distinguir sempre:
+
+- implementado no código;
+- validado por teste automatizado;
+- testado com integração real;
+- bloqueado por credencial ou permissão;
+- publicado em produção.
+
+A existência de um worker ou de uma tarefa persistida não significa execução contínua garantida. A disponibilidade depende do processo ativo, da hospedagem, do banco e dos provedores externos.
