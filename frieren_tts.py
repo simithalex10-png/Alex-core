@@ -160,7 +160,7 @@ def _resolve_voice(access_token, project):
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
         return configured
-    listed = _voice_api_request(project, access_token, query=[("filter", "type=prompted")])
+    listed = _voice_api_request(project, access_token, query=[("type", "prompted"), ("type", "replicated")])
     for item in listed.get("voices") or []:
         name = str(item.get("displayName") or item.get("display_name") or "").strip()
         voice_id = str(item.get("id") or "").strip()
