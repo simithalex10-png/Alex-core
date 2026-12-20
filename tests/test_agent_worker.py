@@ -22,15 +22,15 @@ class WorkerTests(unittest.TestCase):
             "detail":json.dumps({"tool":"github_open_pull_request","arguments":{"head":"autopilot/feature"}}),
             "result":json.dumps({"number":12})
         })
-        self.assertIn("ausente", _pull_request_ci_gate(task))
+        self.assertEqual(_pull_request_ci_gate(task)[0], "blocked")
         task["steps"].append({
             "step_key":"ci","status":"completed",
             "detail":json.dumps({"tool":"github_check_ci","arguments":{"branch_name":"autopilot/feature"}}),
             "result":json.dumps({"overall":"pending"})
         })
-        self.assertIn("pending", _pull_request_ci_gate(task))
+        self.assertEqual(_pull_request_ci_gate(task)[0], "pending")
         task["steps"][-1]["result"] = json.dumps({"overall":"success","commit_sha":"a"*40})
-        self.assertEqual(_pull_request_ci_gate(task), "")
+        self.assertEqual(_pull_request_ci_gate(task), ("approved", ""))
 
     @patch("agent_worker.agent_store.record_activity")
     @patch("agent_worker.agent_store.hold_task_for_audit",return_value=True)
@@ -45,6 +45,24 @@ class WorkerTests(unittest.TestCase):
             result = agent_worker._audit_and_finish(task)
         self.assertEqual(result["reason"], "ci_not_approved")
         hold.assert_called_once()
+        activity.assert_called_once()
+
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.hold_task_for_audit")
+    def test_audit_waits_for_pending_ci_without_pausing_task(self, hold, activity):
+        task = self.task("completed")
+        task["steps"].extend([
+            {"step_key":"pr","status":"completed",
+             "detail":json.dumps({"tool":"github_open_pull_request","arguments":{"head":"autopilot/feature"}}),
+             "result":json.dumps({"number":12})},
+            {"step_key":"ci","status":"completed",
+             "detail":json.dumps({"tool":"github_check_ci","arguments":{"branch_name":"autopilot/feature"}}),
+             "result":json.dumps({"overall":"pending"})},
+        ])
+        with patch("servidor.remote_chat", side_effect=AssertionError("auditoria deve aguardar CI")):
+            result = agent_worker._audit_and_finish(task)
+        self.assertEqual(result["status"], "waiting_ci")
+        hold.assert_not_called()
         activity.assert_called_once()
 
     @patch("agent_worker._audit_and_finish",return_value={"status":"completed","audit":"approved"})
