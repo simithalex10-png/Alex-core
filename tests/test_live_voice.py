@@ -35,6 +35,37 @@ class LiveVoiceTests(unittest.TestCase):
         self.assertIn("não está configurada", str(raised.exception))
         urlopen.assert_not_called()
 
+    def test_forbidden_live_access_explains_paid_tier_requirement(self):
+        import io
+        import urllib.error
+
+        error_body = b'{"error":{"message":"access denied"}}'
+        http_error = urllib.error.HTTPError(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            403, "Forbidden", {}, io.BytesIO(error_body)
+        )
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "test-key"}):
+            with patch("live_voice.urllib.request.urlopen", side_effect=http_error):
+                with self.assertRaises(live_voice.LiveVoiceError) as raised:
+                    live_voice._request("/interactions", method="POST", payload={"store": False})
+        self.assertIn("plano pago", str(raised.exception))
+        self.assertIn("faturamento", str(raised.exception))
+
+    def test_unauthorized_live_key_is_not_misreported_as_paid_tier(self):
+        import io
+        import urllib.error
+
+        http_error = urllib.error.HTTPError(
+            "https://generativelanguage.googleapis.com/v1beta/interactions",
+            401, "Unauthorized", {}, io.BytesIO(b'{"error":{"message":"invalid key"}}')
+        )
+        with patch.dict("os.environ", {"GEMINI_API_KEY": "invalid-key"}):
+            with patch("live_voice.urllib.request.urlopen", side_effect=http_error):
+                with self.assertRaises(live_voice.LiveVoiceError) as raised:
+                    live_voice._request("/interactions", method="POST", payload={"store": False})
+        self.assertIn("foi recusada", str(raised.exception))
+        self.assertNotIn("plano pago", str(raised.exception))
+
     def test_core_catalog_contains_real_female_voice_options(self):
         ids = {item["id"] for item in live_voice.FEMALE_CORE_VOICES}
         self.assertIn("Aoede", ids)

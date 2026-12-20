@@ -1271,7 +1271,7 @@ async function consumeLiveEvents(session){
 async function startLiveVoiceMode(){
  if(liveSession){await stopLiveVoiceMode();return}
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){$('voiceStatus').textContent='O Safari precisa estar em HTTPS e permitir acesso ao microfone.';toast('Microfone indisponível neste navegador.');return}
- const accepted=window.confirm('A conversa ao vivo usa Gemini Live. O uso pode consumir a cota disponível ou gerar cobrança por áudio recebido, áudio gerado e transcrições, conforme o plano e a tabela vigente do Google. Confira o consumo em Google AI Studio → Usage. Você pode encerrar a sessão a qualquer momento. Continuar?');
+ const accepted=window.confirm('A conversa ao vivo usa Gemini Live e exige uma chave Gemini com acesso ao plano pago da API. O uso pode consumir a cota disponível ou gerar cobrança por áudio recebido, áudio gerado e transcrições, conforme o plano e a tabela vigente do Google. Confira o consumo em Google AI Studio → Usage. Você pode encerrar a sessão a qualquer momento. Continuar?');
  if(!accepted)return;
  const button=$('voiceModeButton');button.disabled=true;button.textContent='Conectando…';$('voiceStatus').textContent='Preparando microfone e conexão segura…';
  try{

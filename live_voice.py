@@ -106,8 +106,10 @@ def _request(path, method="GET", payload=None):
             detail = json.loads(exc.read(5000).decode("utf-8", "replace")).get("error", {}).get("message", "")
         except Exception:
             detail = ""
-        if exc.code in (401, 403):
-            message = "A chave Gemini foi recusada ou não tem acesso ao Gemini Live. Confira se a API está habilitada e se o projeto ainda tem cota disponível."
+        if exc.code == 401:
+            message = "A chave Gemini foi recusada. Confira se ela está correta, ativa e vinculada ao projeto esperado."
+        elif exc.code == 403:
+            message = "A chave Gemini não tem permissão para usar o Gemini Live. Esse recurso exige uma chave com acesso ao plano pago da Gemini API. Confira se o faturamento está ativo e se o projeto tem acesso ao serviço."
         elif exc.code == 429:
             message = "A cota do Gemini Live foi atingida. Confira limites e faturamento do projeto Google."
         elif exc.code == 400:

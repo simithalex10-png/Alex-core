@@ -21,6 +21,10 @@ class UIContractTests(unittest.TestCase):
         self.assertIn(".frieren-dashboard .frieren-stage", css)
         self.assertIn("grid-template-columns:repeat(5,minmax(0,1fr))", css)
 
+    def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
+
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("generateButton.disabled=!veo.configured", html)
