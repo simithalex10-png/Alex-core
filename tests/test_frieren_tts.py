@@ -20,6 +20,18 @@ class FrierenTtsTests(unittest.TestCase):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
         self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "voice_abcdef123"}])
 
+    def test_voice_design_payload_omits_model_for_stored_prompted_voice(self):
+        with patch.object(frieren_tts, "_api_key", return_value="test-key"):
+            with patch.object(frieren_tts, "_cached_voice_id", None):
+                with patch.object(frieren_tts, "_voice_lock"):
+                    with patch.object(frieren_tts, "_request_json", return_value={"id": "voice_abcdef123"}) as request:
+                        frieren_tts._resolve_voice("test-key")
+        payload = request.call_args.kwargs["payload"]
+        self.assertTrue(payload["store"])
+        self.assertEqual(payload["voice"]["type"], "prompted")
+        self.assertNotIn("model", payload["voice"])
+        self.assertIn("prompted", payload["voice"])
+
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
             frieren_tts.build_tts_payload("   ")
