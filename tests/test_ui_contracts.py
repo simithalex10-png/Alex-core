@@ -25,6 +25,17 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
 
+    def test_live_voice_unlocks_audio_early_and_exposes_safari_playback_fallback(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        start = html.index("async function startLiveVoiceMode")
+        end = html.index("function stopVoiceMode", start)
+        voice_flow = html[start:end]
+        self.assertLess(voice_flow.index("audio.play().catch"), voice_flow.index("await import("))
+        self.assertIn("audio.muted=true", voice_flow)
+        self.assertIn("audio.controls=true", voice_flow)
+        self.assertIn("Safari bloqueou a reprodução automática", voice_flow)
+        self.assertNotIn("try{await audio.play()}catch{}", voice_flow)
+
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("generateButton.disabled=!veo.configured", html)
