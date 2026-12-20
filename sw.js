@@ -1,5 +1,5 @@
-const CACHE = "alex-core-shell-v5";
-const SHELL = ["/", "/index.html", "/alex-avatar.svg", "/app.webmanifest"];
+const CACHE = "alex-core-shell-v6";
+const SHELL = ["/", "/index.html", "/alex-avatar.svg", "/app.webmanifest", "/assets/frieren-hero.webp"];
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
   self.skipWaiting();
