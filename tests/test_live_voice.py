@@ -35,6 +35,25 @@ class LiveVoiceTests(unittest.TestCase):
         self.assertIn("Gacrux", ids)
         self.assertTrue(all(item["gender"] == "female" for item in live_voice.FEMALE_CORE_VOICES))
 
+    def test_voice_catalog_reports_real_provider_connection(self):
+        with patch("live_voice._request", return_value={"voices": [
+            {"voiceId": "Aoede", "gender": "female", "languageCodes": ["pt-BR"]},
+            {"voiceId": "Puck", "gender": "male", "languageCodes": ["pt-BR"]},
+        ]}):
+            catalog = live_voice.get_female_voice_catalog()
+        self.assertTrue(catalog["provider_connected"])
+        self.assertEqual(catalog["catalog_source"], "api")
+        self.assertEqual([item["id"] for item in catalog["voices"]], ["Aoede"])
+        self.assertEqual(catalog["voices"][0]["language"], "pt-BR")
+
+    def test_voice_catalog_marks_fallback_when_provider_is_unavailable(self):
+        with patch("live_voice._request", side_effect=live_voice.LiveVoiceError("sem acesso")):
+            catalog = live_voice.get_female_voice_catalog()
+        self.assertFalse(catalog["provider_connected"])
+        self.assertEqual(catalog["catalog_source"], "built_in")
+        self.assertTrue(catalog["voices"])
+        self.assertIn("sem acesso", catalog["warning"])
+
 
 if __name__ == "__main__":
     unittest.main()

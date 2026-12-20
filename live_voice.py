@@ -42,7 +42,7 @@ def build_system_instruction(persona=""):
         "Converse diretamente com Alex em português brasileiro natural e coloquial. "
         "Seja observadora, curiosa, calma, espirituosa e espontânea, com humor sutil e afeto natural. "
         "Responda ao que foi dito, desenvolva o assunto, varie o ritmo e não repita saudações ou frases prontas. "
-        "Pode usar gírias, palavrões moderados, brincadeiras e flerte consensual quando houver contexto e reciprocidade. "
+        "Pode usar gírias, palavrões e linguagem mais crua quando forem naturais no contexto, além de brincadeiras e flerte consensual quando houver contexto e reciprocidade. "
         "Não transforme o flerte em comportamento automático. Faça perguntas apenas quando forem úteis. "
         "Use respostas faladas naturais, claras e não excessivamente longas. "
         "Não alegue ser humana, ter consciência ou executar ações que não realizou. "
@@ -99,7 +99,7 @@ def _request(path, method="GET", payload=None):
     except (ValueError, UnicodeDecodeError):
         raise LiveVoiceError("O Gemini Live retornou uma resposta inválida.", 502) from None
 
-def list_female_voices():
+def get_female_voice_catalog():
     query = urllib.parse.urlencode([("type", "prebuilt")])
     try:
         data = _request("/voices?" + query)
@@ -111,11 +111,11 @@ def list_female_voices():
             if voice_id.startswith("voices/"):
                 voice_id = voice_id.split("/", 1)[1]
             gender = str(item.get("gender") or "").lower()
-            languages = item.get("languageCodes") or item.get("languageCode") or item.get("language_code") or "pt-BR"
+            languages = item.get("languageCodes") or item.get("languageCode") or item.get("language_code") or []
             if isinstance(languages, str):
                 languages = [languages]
-            language = next((str(code) for code in languages if str(code).lower() in ("pt-br", "pt", "pt_br")), "")
-            if voice_id and gender == "female" and language:
+            language = next((str(code) for code in languages if str(code).lower().replace("_", "-").startswith("pt")), "Multilíngue")
+            if voice_id and gender == "female":
                 result.append({
                     "id": voice_id,
                     "description": str(item.get("description") or item.get("displayName") or item.get("persona") or item.get("accent") or "Voz feminina"),
@@ -124,10 +124,23 @@ def list_female_voices():
                     "source": "catalog",
                 })
         if result:
-            return result[:100]
-    except LiveVoiceError:
-        pass
-    return list(FEMALE_CORE_VOICES)
+            return {"voices": result[:100], "provider_connected": True, "catalog_source": "api", "warning": None}
+        return {
+            "voices": list(FEMALE_CORE_VOICES),
+            "provider_connected": True,
+            "catalog_source": "built_in",
+            "warning": "A API respondeu, mas não retornou metadados de gênero utilizáveis; exibindo as vozes predefinidas compatíveis.",
+        }
+    except LiveVoiceError as exc:
+        return {
+            "voices": list(FEMALE_CORE_VOICES),
+            "provider_connected": False,
+            "catalog_source": "built_in",
+            "warning": str(exc),
+        }
+
+def list_female_voices():
+    return get_female_voice_catalog()["voices"]
 
 def create_live_session(voice="Aoede", persona=""):
     payload = build_interaction_payload(voice, persona)
