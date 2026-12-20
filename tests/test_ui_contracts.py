@@ -7,10 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UIContractTests(unittest.TestCase):
-    def test_live_voice_catalog_uses_backend_camel_case_status(self):
+    def test_frieren_neural_tts_is_the_only_default_speech_output(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn("data.providerConnected", html)
-        self.assertNotIn("data.provider_connected", html)
+        self.assertIn("/api/voice/synthesize", html)
+        self.assertIn("voiceOn=true", html)
+        self.assertIn("voice:'Achernar'", html)
+        self.assertIn("Gemini TTS", html)
+        self.assertNotIn("speechSynthesis", html)
+        self.assertNotIn("SpeechSynthesisUtterance", html)
 
     def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
