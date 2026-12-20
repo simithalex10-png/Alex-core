@@ -794,6 +794,33 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json(200, {"providers": video_engine.provider_capabilities()})
             return
+        if path == "/api/creative/video/download":
+            if not self.require_access():
+                return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de downloads de vídeo atingido. Aguarde um minuto."})
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("id", [""])[0].strip()
+            if not task_id:
+                self.send_json(400, {"error": "Informe id da tarefa."})
+                return
+            try:
+                raw = video_engine.download_task_video(task_id)
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", 'attachment; filename="alex-core-video.mp4"')
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except ValueError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(503, {"error": str(exc)[:300]})
+            return
         if path == "/api/creative/video/tasks":
             if not self.require_access():
                 return
@@ -1378,8 +1405,12 @@ class Handler(BaseHTTPRequestHandler):
                             self.send_json(403, {"error": "A imagem precisa estar aprovada e autorizada para envio ao provedor."})
                             return
                         image_bytes, image_mime = bytes(asset["content"]), asset["mime_type"]
+                    video_prompt = str(data.get("prompt", "")).strip()
+                    domain = str(data.get("domain", "general")).strip().lower()
+                    import creative_core
+                    video_prompt = creative_core.build_creative_context(domain) + "\n\n" + video_prompt
                     task = video_engine.start_generation(
-                        data.get("prompt", ""), image_bytes=image_bytes, image_mime=image_mime,
+                        video_prompt, image_bytes=image_bytes, image_mime=image_mime,
                         duration_seconds=int(data.get("duration_seconds", 6)),
                         aspect_ratio=str(data.get("aspect_ratio", "16:9")),
                         project_id=data.get("project_id"), character_id=character_id)
@@ -1535,8 +1566,9 @@ class Handler(BaseHTTPRequestHandler):
                     results = []
                     generation_ids = []
                     for index in range(count):
+                        domain = str(data.get("domain", "general")).strip().lower()
                         result = image_engine.generate_image(prompt, character_profile=character_profile,
-                            references=references, provider=provider)
+                            references=references, provider=provider, domain=domain)
                         generation_id = None
                         if character_id:
                             try:
