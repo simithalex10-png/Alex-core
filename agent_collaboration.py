@@ -14,7 +14,7 @@ AGENTS = {
     },
     "developer": {
         "name": "Desenvolvedor", "role": "engineering",
-        "tools": ["analyze_python", "analyze_text_file"],
+        "tools": ["analyze_python", "analyze_text_file", "github_list_files", "github_read_file"],
         "instruction": "Analise código e documentos tecnicamente. Não execute código nem proponha publicação sem aprovação."
     },
     "analyst": {
@@ -39,6 +39,8 @@ TOOL_AGENT = {
     "search_memory": "analyst",
     "task_history": "analyst",
     "compare_tasks": "analyst",
+    "github_list_files": "developer",
+    "github_read_file": "developer",
     "analyze_python": "developer",
     "analyze_text_file": "analyst",
     "generate_report": "analyst",
