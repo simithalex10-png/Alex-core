@@ -87,8 +87,12 @@ def ensure_schema():
             "CREATE INDEX IF NOT EXISTS alex_agent_memory_lookup ON alex_agent_memory(owner_id,agent_id,importance DESC,updated_at DESC)",
         ]
         with _connect() as conn, conn.cursor() as cur:
+            # Serializa inicializações/migrações entre instâncias durante deploys.
+            cur.execute("SELECT pg_advisory_xact_lock(1095515480,1129270853)")
             for sql in statements:
                 cur.execute(sql)
+            # Lock/alter the task table before the step table. Queue reads join in that order.
+            cur.execute("ALTER TABLE alex_agent_tasks ADD COLUMN IF NOT EXISTS autonomy_cycle INTEGER NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DEFAULT 0")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS last_error TEXT NULL")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS next_attempt_at TIMESTAMPTZ NULL")
@@ -98,7 +102,6 @@ def ensure_schema():
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS timeout_seconds INTEGER NOT NULL DEFAULT 60")
             cur.execute("ALTER TABLE alex_agent_steps ADD COLUMN IF NOT EXISTS idempotency_key TEXT")
             cur.execute("CREATE INDEX IF NOT EXISTS alex_agent_steps_queue ON alex_agent_steps(owner_id,status,priority,updated_at)")
-            cur.execute("ALTER TABLE alex_agent_tasks ADD COLUMN IF NOT EXISTS autonomy_cycle INTEGER NOT NULL DEFAULT 0")
             cur.execute("""CREATE TABLE IF NOT EXISTS alex_agent_reviews (
                 id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, task_id TEXT NOT NULL,
                 cycle INTEGER NOT NULL DEFAULT 0, step_key TEXT NOT NULL DEFAULT '',
@@ -112,14 +115,18 @@ def ensure_schema():
                 plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(owner_id,task_id,version))""")
 
-            # Recupera etapas interrompidas por reinicialização. As ferramentas liberadas
-            # são somente leitura ou geração de texto, então podem ser repetidas.
-            cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
-                WHERE status='running' AND owner_id=%s AND updated_at < NOW() - INTERVAL '5 minutes'""", (OWNER,))
+            # Recupera tarefas primeiro e etapas depois para manter a ordem de locks
+            # usada pelas operações da fila (task -> step) e evitar deadlocks.
             cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
-                WHERE status='running' AND owner_id=%s AND updated_at < NOW() - INTERVAL '5 minutes' AND EXISTS
+                WHERE status='running' AND owner_id=%s AND EXISTS
                 (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
-                 AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""", (OWNER,))
+                 AND s.owner_id=alex_agent_tasks.owner_id AND s.status='running'
+                 AND s.updated_at < NOW() - INTERVAL '5 minutes')""", (OWNER,))
+            cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
+                WHERE status='running' AND owner_id=%s
+                AND updated_at < NOW() - INTERVAL '5 minutes'
+                AND task_id IN (SELECT id FROM alex_agent_tasks
+                    WHERE owner_id=%s AND status='approved')""", (OWNER,OWNER))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
                 WHERE status='running' AND owner_id=%s AND task_id IN
                 (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""", (OWNER,OWNER))
@@ -620,21 +627,27 @@ def list_pending_audit_tasks(limit=3):
 
 
 def recover_stale_steps():
-    """Recupera claims abandonados sem tocar em etapas ainda recentes."""
+    """Recupera claims abandonados com ordem de locks consistente (task -> step)."""
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT t.id FROM alex_agent_tasks t
+            WHERE t.owner_id=%s AND t.status='running'
+            AND EXISTS (SELECT 1 FROM alex_agent_steps s
+                WHERE s.owner_id=t.owner_id AND s.task_id=t.id
+                AND s.status='running' AND s.updated_at < NOW() - INTERVAL '5 minutes')
+            ORDER BY t.updated_at FOR UPDATE SKIP LOCKED""", (OWNER,))
+        task_ids=[row["id"] for row in cur.fetchall()]
+        if not task_ids:
+            return 0
+        cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
+            WHERE owner_id=%s AND id=ANY(%s) AND status='running'""", (OWNER,task_ids))
         cur.execute("""UPDATE alex_agent_steps SET status='pending',updated_at=NOW()
-            WHERE owner_id=%s AND status='running'
-            AND updated_at < NOW() - INTERVAL '5 minutes'""",(OWNER,))
+            WHERE owner_id=%s AND task_id=ANY(%s) AND status='running'
+            AND updated_at < NOW() - INTERVAL '5 minutes'""", (OWNER,task_ids))
         recovered=cur.rowcount
         if recovered:
-            cur.execute("""UPDATE alex_agent_tasks SET status='approved',updated_at=NOW()
-                WHERE owner_id=%s AND status='running' AND updated_at < NOW() - INTERVAL '5 minutes' AND EXISTS
-                (SELECT 1 FROM alex_agent_steps s WHERE s.task_id=alex_agent_tasks.id
-                 AND s.owner_id=alex_agent_tasks.owner_id AND s.status='pending')""",(OWNER,))
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
-                WHERE owner_id=%s AND status='running' AND task_id IN
-                (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""",(OWNER,OWNER))
+                WHERE owner_id=%s AND status='running' AND task_id=ANY(%s)""", (OWNER,task_ids))
         return recovered
 
 
