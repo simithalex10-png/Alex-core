@@ -12,6 +12,14 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("data.providerConnected", html)
         self.assertNotIn("data.provider_connected", html)
 
+    def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
+        self.assertIn("/alex-core-redesign.css?v=7", html)
+        self.assertIn("--bg:#050409", css)
+        self.assertIn("--violet:#bd5cff", css)
+        self.assertIn(".frieren-dashboard .frieren-stage", css)
+
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("generateButton.disabled=!veo.configured", html)
