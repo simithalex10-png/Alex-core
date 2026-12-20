@@ -43,4 +43,16 @@ jobs:
           if (!scripts.length) throw new Error("No executable scripts found");
           for (const script of scripts) if (!script[1].includes("type=\"module\"")) new Function(script[2]);
           console.log("Validated " + scripts.length + " executable script tag(s).");
+          const editor = fs.readFileSync("private-character-editor-app.html", "utf8");
+          const editorModules = [...editor.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
+            .filter(match => /\btype=["']module["']/.test(match[1]));
+          if (!editorModules.length) throw new Error("No executable module found in private 3D editor");
+          const { spawnSync } = require("child_process");
+          for (const [index, script] of editorModules.entries()) {
+            const check = spawnSync(process.execPath, ["--check", "--input-type=module"], {
+              input: script[2], encoding: "utf8"
+            });
+            if (check.status !== 0) throw new Error("Private editor module " + index + " failed syntax validation: " + check.stderr);
+          }
+          console.log("Validated " + editorModules.length + " private 3D editor module script(s).");
           NODE

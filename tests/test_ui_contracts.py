@@ -36,6 +36,12 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Safari bloqueou a reprodução automática", voice_flow)
         self.assertNotIn("try{await audio.play()}catch{}", voice_flow)
 
+    def test_private_3d_editor_cleans_import_resources_after_success_or_failure(self):
+        editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
+        self.assertIn("finally{if(url)URL.revokeObjectURL(url)}", editor)
+        self.assertIn("original.forEach(entry=>", editor)
+        self.assertIn("material?.dispose?.()", editor)
+
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("generateButton.disabled=!veo.configured", html)

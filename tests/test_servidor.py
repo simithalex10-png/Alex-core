@@ -94,6 +94,15 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(body["catalogSource"], "api")
         self.assertNotIn("provider_connected", body)
 
+    def test_live_voice_session_is_rate_limited_before_provider_call(self):
+        with patch.object(servidor.Handler, "allow_chat_request", return_value=False), patch(
+            "live_voice.create_live_session"
+        ) as create_session:
+            status, body = self.request("/api/live/session", {"voice": "Aoede"})
+        self.assertEqual(status, 429)
+        self.assertIn("error", body)
+        create_session.assert_not_called()
+
     def test_css_javascript_and_frieren_image_assets_are_served(self):
         for path, expected_type in (
             ("/alex-core-redesign.css?v=6", "text/css"),
