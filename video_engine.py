@@ -9,6 +9,7 @@ import os
 import re
 import uuid
 import urllib.request
+import urllib.parse
 import urllib.error
 import base64
 
@@ -192,3 +193,36 @@ def get_task(task_id, refresh=True):
                 (status, output, error, str(task_id)[:100]))
         row["status"], row["output_uri"], row["error"] = status, output, error
     return row
+
+
+def download_task_video(task_id):
+    """Baixa o MP4 concluído por uma rota autenticada, sem expor URL GCS."""
+    row = get_task(task_id, refresh=True)
+    if not row:
+        raise ValueError("Tarefa de vídeo não encontrada.")
+    if row.get("status") != "succeeded" or not row.get("output_uri"):
+        raise RuntimeError("O vídeo ainda não está pronto para reprodução.")
+    settings = _settings()
+    bucket_uri = settings["bucket"].rstrip("/")
+    output_uri = str(row["output_uri"])
+    if not bucket_uri.startswith("gs://") or not output_uri.startswith(bucket_uri + "/"):
+        raise RuntimeError("O arquivo retornado não pertence ao bucket privado configurado.")
+    relative = output_uri[len(bucket_uri) + 1:]
+    bucket_path = bucket_uri[5:]
+    bucket, separator, prefix = bucket_path.partition("/")
+    object_name = (prefix.rstrip("/") + "/" if separator and prefix else "") + relative
+    if not relative or not bucket or not object_name:
+        raise RuntimeError("Caminho de armazenamento de vídeo inválido.")
+    token, _ = _credentials()
+    url = ("https://storage.googleapis.com/storage/v1/b/" +
+           urllib.parse.quote(bucket, safe="") + "/o/" +
+           urllib.parse.quote(object_name, safe="") + "?alt=media")
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            raw = response.read(250 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError("Não foi possível obter o MP4 do armazenamento privado (HTTP " + str(exc.code) + ").") from None
+    if not raw or len(raw) > 250 * 1024 * 1024:
+        raise RuntimeError("O vídeo está vazio ou excede o limite de entrega de 250 MB.")
+    return raw
