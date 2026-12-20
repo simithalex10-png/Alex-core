@@ -1408,13 +1408,40 @@ class Handler(BaseHTTPRequestHandler):
                     video_prompt = str(data.get("prompt", "")).strip()
                     domain = str(data.get("domain", "general")).strip().lower()
                     import creative_core
-                    video_prompt = creative_core.build_creative_context(domain) + "\n\n" + video_prompt
+                    video_prompt = creative_core.build_creative_context(domain) + "\\n\\n" + video_prompt
+                    visual_preproduction = None
+                    if image_bytes is None:
+                        # The same image team creates and judges a cinematic keyframe before Veo animates it.
+                        import base64 as _base64
+                        import image_engine
+                        profile = None
+                        references = []
+                        if character_id:
+                            character = character_core.get_character(character_id)
+                            if not character:
+                                self.send_json(404, {"error": "Personagem visual não encontrado."})
+                                return
+                            profile = character.get("profile")
+                            references = creative_assets.provider_references(character_id, limit=5, query=video_prompt)
+                        keyframe_prompt = ("Create the opening cinematic frame for this video. Establish the subject, "
+                            "composition, lighting, camera angle and visual continuity. Do not add titles or text.\\n\\n"
+                            + video_prompt)
+                        keyframe = image_engine.generate_image(keyframe_prompt, character_profile=profile,
+                            references=references, provider="auto", domain=domain)
+                        header, encoded = str(keyframe.get("image", "")).split(",", 1)
+                        image_mime = header[5:].split(";", 1)[0]
+                        image_bytes = _base64.b64decode(encoded)
+                        visual_preproduction = {
+                            "mode": "collaborative_keyframe", "providers": (keyframe.get("orchestration") or {}).get("providers_used", [keyframe.get("provider")]),
+                            "judge": (keyframe.get("orchestration") or {}).get("judge", "single-provider-fallback"),
+                            "selected_provider": keyframe.get("provider"), "reference_count": len(references)
+                        }
                     task = video_engine.start_generation(
                         video_prompt, image_bytes=image_bytes, image_mime=image_mime,
                         duration_seconds=int(data.get("duration_seconds", 6)),
                         aspect_ratio=str(data.get("aspect_ratio", "16:9")),
                         project_id=data.get("project_id"), character_id=character_id)
-                    self.send_json(202, {"ok": True, "task": task})
+                    self.send_json(202, {"ok": True, "task": task, "visual_preproduction": visual_preproduction})
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:300]})
                 except Exception as exc:
