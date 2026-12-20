@@ -65,7 +65,7 @@ class OrchestratorDagTests(unittest.TestCase):
         plan = [
             {"id":"branch","tool":"github_create_branch","arguments":{"branch_name":"autopilot/quality-fix"},"agent_id":"developer"},
             {"id":"write","tool":"github_commit_file","arguments":{
-                "path":"agent_tools.py","branch":"autopilot/quality-fix",
+                "path":"agent_tools.py","branch_name":"autopilot/quality-fix",
                 "content":"# reviewed patch","message":"Apply reviewed patch"
             },"agent_id":"developer","depends_on":["branch"]},
         ]
