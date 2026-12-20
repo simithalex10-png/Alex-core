@@ -49,7 +49,7 @@ class UIContractTests(unittest.TestCase):
         end = html.index("function startVoiceListening", start)
         speech_flow = html[start:end]
         self.assertIn("audio.controls=true", speech_flow)
-        self.assertIn("Toque em ▶ para reproduzir", speech_flow)
+        self.assertIn("▶ Tocar voz da Frieren", speech_flow)
 
     def test_frieren_audio_playback_error_releases_resources_and_resumes_listening(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
