@@ -54,3 +54,18 @@ Definir uma identidade vocal original para a companheira Frieren do ALEX CORE, e
 ## Limites
 
 Esta pesquisa não é uma análise espectrográfica de todos os episódios. Não foram extraídos nem usados episódios completos, trilhas de áudio ou diálogos protegidos para treinamento. Entrevistas públicas e documentação técnica sustentam a direção geral. A implementação deve continuar sendo uma voz original, sem clonagem de uma dubladora específica.
+
+
+## Síntese neural padrão no ALEX CORE
+
+A leitura de respostas usa o endpoint privado do servidor `/api/voice/synthesize`, que chama o Gemini TTS com a voz predefinida Achernar e estilo em português brasileiro. O áudio WAV é devolvido ao navegador para reprodução; nenhuma voz instalada no dispositivo nem `SpeechSynthesisUtterance` é usada para falar as respostas.
+
+- Modelo padrão: `gemini-2.5-flash-preview-tts` (pode ser substituído por `GEMINI_TTS_MODEL`).
+- Voz predefinida: `Achernar`, com perfil suave.
+- Idioma: `pt-BR`.
+- Chave: reutiliza `GEMINI_API_KEY` / aliases já aceitos pelo módulo Gemini.
+- Limites: até 3.500 caracteres por síntese; endpoint sujeito ao limitador de solicitações existente.
+- A conversa ao vivo continua usando Gemini Live com Achernar; a leitura de respostas usa o endpoint TTS dedicado.
+- A direção vocal é original e inspirada em traços gerais da personagem. Não clona a gravação nem a identidade vocal de uma dubladora.
+
+O Gemini TTS recebe o texto literal, uma instrução de estilo por fala e a configuração de voz predefinida. A API retorna áudio WAV para reprodução no cliente.
