@@ -40,7 +40,7 @@ Ferramentas permitidas no registro atual:
 - A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`; não conceder Actions, Administration, Secrets ou Deployments.
 - A criação de branch aceita somente nomes `autopilot/<identificador>` e parte exclusivamente de `main`.
 - Escrita é limitada aos módulos de agente autorizados, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
-- Atualizações exigem o SHA atual do arquivo (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy.
+- A leitura retorna o SHA do blob (`file_sha`), que deve ser enviado como `expected_sha` na atualização (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy.
 - Sem a variável de token, as ferramentas de escrita falham de forma fechada; a leitura pública continua disponível.
 - O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
 
