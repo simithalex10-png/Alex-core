@@ -127,20 +127,63 @@ def _request_json(path, access_token, method="GET", payload=None, timeout=30):
         raise SpeechSynthesisError("O serviço Gemini retornou uma resposta inválida.", 502) from None
 
 
-def _resolve_voice(key):
-    """Use an explicitly provisioned custom voice, otherwise a supported prebuilt voice.
+def _voice_api_request(project, access_token, method="GET", payload=None, query=None, timeout=60):
+    path = "/projects/" + urllib.parse.quote(project, safe="") + "/locations/global/voices"
+    if query:
+        path += "?" + urllib.parse.urlencode(query, doseq=True)
+    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        "https://aiplatform.googleapis.com/v1beta1" + path,
+        data=body,
+        method=method,
+        headers={"Content-Type": "application/json", "Accept": "application/json",
+                 "Authorization": "Bearer " + access_token},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return json.loads(response.read(5 * 1024 * 1024).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        try:
+            detail = json.loads(exc.read(3000).decode("utf-8", "replace")).get("error", {}).get("message", "")
+        except Exception:
+            detail = ""
+        raise SpeechSynthesisError(
+            "Não foi possível preparar a voz personalizada no Google Cloud."
+            + ((" " + str(detail)[:180]) if detail else ""), 503
+        ) from None
+    except (urllib.error.URLError, TimeoutError, ValueError, UnicodeDecodeError):
+        raise SpeechSynthesisError("Falha de comunicação ao preparar a voz personalizada.", 503) from None
 
-    Gemini 3.8 TTS uses the project-scoped Gemini Platform API with OAuth.
-    Custom designed voices are selected only when their voice ID is provisioned.
-    """
+
+def _resolve_voice(access_token, project):
+    """Find or create the persistent, original Frieren-inspired voice in this project."""
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
         return configured
-    return FALLBACK_VOICE
+    listed = _voice_api_request(project, access_token, query=[("filter", "type=prompted")])
+    for item in listed.get("voices") or []:
+        name = str(item.get("displayName") or item.get("display_name") or "").strip()
+        voice_id = str(item.get("id") or "").strip()
+        if name == VOICE_DISPLAY_NAME and re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
+            return voice_id
+    created = _voice_api_request(project, access_token, method="POST", payload={
+        "store": True,
+        "voice": {
+            "type": "VOICE_TYPE_PROMPTED",
+            "displayName": VOICE_DISPLAY_NAME,
+            "gender": "female",
+            "languageCode": "pt-BR",
+            "prompted": {"input": VOICE_DESIGN_PROMPT},
+        },
+    }, timeout=90)
+    voice_id = str(created.get("id") or "").strip()
+    if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
+        raise SpeechSynthesisError("O Google Cloud não retornou o identificador da voz personalizada.", 502)
+    return voice_id
 
 def _request(text):
     access_token, project = _google_access()
-    voice = _resolve_voice(access_token)
+    voice = _resolve_voice(access_token, project)
     payload = build_tts_payload(text, voice)
     model = _model_name()
     location = str(os.environ.get("GOOGLE_CLOUD_LOCATION") or "global").strip()
