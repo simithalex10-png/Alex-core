@@ -342,6 +342,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="vision-layout">
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
+   <div class="field-wrap"><label for="visionDomain">Modo de criação</label><select id="visionDomain" class="select"><option value="general">Geral</option><option value="adult_private">Adulto privado · personagens fictícios adultos e conteúdo consensual</option></select><p class="foot">O modo orienta o prompt. Cada provedor mantém suas próprias regras e filtros.</p></div>
+   <div class="field-wrap"><label for="visionProviderSelect">Provedor de imagem</label><select id="visionProviderSelect" class="select"><option value="auto">Automático · Gemini e fallback OpenAI</option><option value="gemini">Google Gemini</option><option value="openai">OpenAI</option></select></div>
    <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
    <div class="field-wrap" style="border:1px solid var(--line);border-radius:14px;padding:12px">
     <label for="visionIdentitySelect">Identidade visual persistente</label>
@@ -403,6 +405,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <div class="field-wrap"><label for="visionVideoTaskId">ID da tarefa</label><input id="visionVideoTaskId" class="field" placeholder="Será preenchido após o envio"></div>
     <div class="settings-actions"><button class="btn" id="visionVideoCheck" type="button">Consultar status</button></div>
     <p class="foot" id="visionVideoTaskStatus" role="status">Nenhuma tarefa enviada. O modo de quadros-chave permanece disponível.</p>
+    <video id="visionVideoPreview" controls playsinline hidden style="width:100%;max-height:520px;border-radius:12px;background:#08070c;margin-top:12px"></video>
+    <div class="settings-actions"><button class="btn" id="visionVideoDownload" type="button" disabled>↓ Baixar MP4</button></div>
    </div>
    <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionSurprise" type="button">✦ Criar ideia com IA</button><button class="btn" id="visionCharacter" type="button">♙ Usar personagem ativo</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
    <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
@@ -748,7 +752,7 @@ $('visionVideoGenerate').addEventListener('click',async()=>{
  const button=$('visionVideoGenerate');button.disabled=true;
  try{
   const data=await adminRequest('/api/creative/video/generate',{method:'POST',body:JSON.stringify({
-   character_id:characterId,prompt,image_asset_id:$('visionVideoStartFrame').value||undefined,
+   character_id:characterId,prompt,domain:$('visionDomain').value,image_asset_id:$('visionVideoStartFrame').value||undefined,
    duration_seconds:Number($('visionVideoDuration').value),aspect_ratio:$('visionVideoRatio').value
   })});
   $('visionVideoTaskId').value=data.task.task_id;
@@ -757,12 +761,31 @@ $('visionVideoGenerate').addEventListener('click',async()=>{
  }catch(error){$('visionVideoTaskStatus').textContent=error.message;toast('Vídeo: '+error.message)}
  finally{button.disabled=false}
 });
+$('visionVideoDownload').addEventListener('click',async()=>{
+ const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
+ const button=$('visionVideoDownload');button.disabled=true;
+ try{
+  const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+  if(!response.ok){let detail='Falha ao baixar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='alex-core-video.mp4';document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Download do vídeo iniciado.');
+ }catch(error){toast(error.message)}finally{button.disabled=false}
+});
 $('visionVideoCheck').addEventListener('click',async()=>{
  const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
  try{
   const data=await adminRequest('/api/creative/video/tasks?id='+encodeURIComponent(id));
   const task=data.task;
-  $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.output_uri?' · Arquivo privado no GCS: '+task.output_uri:'')+(task.error?' · '+task.error:'');
+  $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
+  if(task.status==='succeeded'){
+   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+   if(!response.ok){let detail='Falha ao carregar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+   const blob=await response.blob(),videoUrl=URL.createObjectURL(blob),player=$('visionVideoPreview');
+   if(player.dataset.objectUrl)URL.revokeObjectURL(player.dataset.objectUrl);
+   player.src=videoUrl;player.dataset.objectUrl=videoUrl;player.hidden=false;
+   $('visionVideoDownload').disabled=false;$('visionVideoTaskStatus').textContent='Vídeo pronto · MP4 carregado e disponível para reprodução.';
+  }
  }catch(error){$('visionVideoTaskStatus').textContent=error.message}
 });
 $('visionSaveFilm').addEventListener('click',async()=>{
@@ -805,7 +828,7 @@ async function generateVisionImage(){
  $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
  $('visionProvider').textContent='PROCESSANDO';
  try{
-  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,domain:$('visionDomain').value,provider:$('visionProviderSelect').value,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
   if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
   visionImageData=data.image;visionGenerationId=data.generation_id||'';
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
