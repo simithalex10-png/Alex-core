@@ -70,7 +70,7 @@ def _gemini_image(prompt, references=None):
            or os.environ.get("gemini.ia", "").strip())
     if not key:
         raise RuntimeError("Chave Gemini não configurada.")
-    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip()
+    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            + urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
     parts = []
@@ -144,12 +144,14 @@ def _openai_image(prompt, references=None):
             "provider": "openai", "model": model, "task": task}
 
 
-def generate_image(prompt, character_profile=None, references=None, provider="auto"):
+def generate_image(prompt, character_profile=None, references=None, provider="auto", domain="general"):
     prompt = str(prompt or "").strip()
     if not prompt:
         raise ValueError("Descreva a imagem que deseja criar.")
     if len(prompt) > 5000:
         raise ValueError("A descrição deve ter no máximo 5.000 caracteres.")
+    import creative_core
+    prompt = creative_core.build_creative_context(domain) + "\n\n" + prompt
     refs = _refs(references)
     if character_profile is not None:
         prompt = character_core.build_identity_prompt(character_profile, prompt)
@@ -160,17 +162,5 @@ def generate_image(prompt, character_profile=None, references=None, provider="au
         "Do not add text or watermarks unless explicitly requested.\n\n"
         "User creative direction:\n" + prompt
     )
-    available = provider_capabilities()
-    order = ["gemini", "openai"] if provider == "auto" else [str(provider)]
-    errors = []
-    for name in order:
-        if name not in available or not available[name]["configured"]:
-            continue
-        adapter = _gemini_image if name == "gemini" else _openai_image
-        try:
-            return adapter(creative_prompt, refs)
-        except Exception as exc:
-            errors.append(name + ": " + str(exc)[:250])
-    if not errors:
-        raise RuntimeError("Configure GEMINI_API_KEY ou OPENAI_API_KEY nas variáveis privadas do Render.")
-    raise RuntimeError("Nenhum provedor compatível concluiu a tarefa. " + " | ".join(errors))
+    import creative_orchestrator
+    return creative_orchestrator.generate(__import__(__name__), creative_prompt, refs)
