@@ -27,6 +27,16 @@ class ImageEngineTests(unittest.TestCase):
         self.assertEqual(result, expected)
         generate.assert_called_once()
 
+    def test_adult_private_domain_context_is_added_before_provider_call(self):
+        expected = {"image": "data:image/png;base64,abc", "provider": "gemini", "model": "test-model"}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            with patch("creative_core.build_creative_context", return_value="PRIVATE ADULT CONTEXT"):
+                with patch.object(image_engine, "_gemini_image", return_value=expected) as generate:
+                    result = image_engine.generate_image("Adult fictional character", domain="adult_private")
+        self.assertEqual(result, expected)
+        self.assertIn("PRIVATE ADULT CONTEXT", generate.call_args.args[0])
+        self.assertIn("Adult fictional character", generate.call_args.args[0])
+
     def test_openai_is_fallback_when_gemini_fails(self):
         expected = {"image": "data:image/png;base64,xyz", "provider": "openai", "model": "test-model"}
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key", "OPENAI_API_KEY": "test-openai"}, clear=True):
