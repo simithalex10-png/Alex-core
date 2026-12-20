@@ -1247,6 +1247,7 @@ async function startLiveVoiceMode(){
 }
 function stopVoiceMode(){return stopLiveVoiceMode()}
 function toggleVoiceMode(){return startLiveVoiceMode()}
+window.addEventListener('pagehide',()=>{try{liveSession?.detach()}catch{};if(liveMediaStream)liveMediaStream.getTracks().forEach(track=>track.stop());if(liveAudioElement){liveAudioElement.pause();liveAudioElement.srcObject=null;liveAudioElement.remove()}});
 if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
 loadLiveVoices();
 $('voiceSelect')?.addEventListener('change',()=>{
