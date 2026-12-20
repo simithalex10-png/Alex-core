@@ -721,15 +721,46 @@ function renderCinematicSceneEditor(project){
    input.addEventListener('input',()=>{scene[key]=type==='number'?Number(input.value):input.value});
    wrap.append(caption,input);card.appendChild(wrap);
   });
+  const savedFrame=(Array.isArray(scene.keyframes)?scene.keyframes:[]).find(item=>item&&item.asset_id);
+  if(savedFrame?.asset_id){
+   const preview=document.createElement('img');preview.alt='Quadro-chave da cena';preview.style.cssText='width:min(100%,420px);max-height:260px;object-fit:contain;border-radius:12px;margin:8px 0;background:#100d18';
+   fetch('/api/creative/assets?id='+encodeURIComponent(savedFrame.asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(r=>{if(!r.ok)throw Error('asset');return r.blob()}).then(blob=>{const url=URL.createObjectURL(blob);preview.src=url;preview.onload=()=>URL.revokeObjectURL(url)}).catch(()=>{});
+   card.appendChild(preview);
+  }
+  const generateFrame=document.createElement('button');generateFrame.type='button';generateFrame.className='btn';generateFrame.textContent='Gerar quadro da cena';
+  generateFrame.addEventListener('click',async()=>{
+   const prompt=[scene.title,scene.description,scene.pose,scene.expression,scene.movement,scene.camera,scene.lighting].filter(Boolean).join('. ');
+   if(!prompt.trim()){toast('Descreva a cena antes de gerar o quadro.');return}
+   generateFrame.disabled=true;generateFrame.textContent='Gerando quadro…';
+   try{
+    const result=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({
+     prompt,domain:$('visionDomain').value,provider:'auto',character_id:project.character_id||undefined,
+     variation_count:1,scene_components:{scene:scene.description,pose:scene.pose,expression:scene.expression,movement:scene.movement,camera:scene.camera,lighting:scene.lighting}
+    })});
+    if(!result.image)throw Error('O provedor não retornou a imagem.');
+    scene.keyframes=Array.isArray(scene.keyframes)?scene.keyframes:[];
+    if(result.asset_id){
+     scene.keyframes.push({time_seconds:0,description:scene.description||scene.title,asset_id:result.asset_id,generation_id:result.generation_id});
+     const selector=$('visionVideoStartFrame');
+     if(selector){const option=document.createElement('option');option.value=result.asset_id;option.textContent=scene.title+' · quadro gerado';selector.appendChild(option);selector.value=result.asset_id}
+    }
+    const preview=document.createElement('img');preview.alt='Quadro gerado para '+scene.title;preview.src=result.image;
+    preview.style.cssText='width:min(100%,420px);max-height:260px;object-fit:contain;border-radius:12px;margin:8px 0;background:#100d18';
+    const prior=card.querySelector('[data-scene-frame-preview]');if(prior)prior.remove();preview.dataset.sceneFramePreview='true';card.appendChild(preview);
+    $('visionStatus').textContent=result.asset_id?'Quadro gerado e salvo. A aprovação humana é necessária antes de enviá-lo ao vídeo.':'Quadro gerado, mas o histórico não pôde ser persistido.';
+    loadVisualHistory().catch(()=>{});toast('Quadro da cena gerado.');
+   }catch(error){toast('Falha ao gerar quadro: '+error.message)}
+   finally{generateFrame.disabled=false;generateFrame.textContent='Gerar quadro da cena'}
+  });
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover cena';
   remove.addEventListener('click',()=>{project.scenes.splice(index,1);project.scenes.forEach((item,i)=>item.order=i+1);renderCinematicSceneEditor(project)});
-  card.appendChild(remove);box.appendChild(card);
+  card.append(generateFrame,remove);box.appendChild(card);
  });
  const actions=document.createElement('div');actions.className='settings-actions';
  const add=document.createElement('button');add.type='button';add.className='btn';add.textContent='Adicionar cena';
  add.addEventListener('click',()=>{project.scenes.push({title:'Nova cena',description:'',duration_seconds:6,keyframes:[]});renderCinematicSceneEditor(project)});
  const versions=document.createElement('button');versions.type='button';versions.className='btn';versions.textContent='Versões do projeto';
- versions.addEventListener('click',async()=>{if(!project.id){toast('Projeto ainda não salvo.');return}try{const data=await adminRequest('/api/creative/video-projects/versions?id='+encodeURIComponent(project.id));window.alert((data.versions||[]).map(item=>'Versão '+item.version+' · '+new Date(item.created_at).toLocaleString('pt-BR')).join('\n')||'Nenhuma versão registrada.')}catch(error){toast('Versões: '+error.message)}});
+ versions.addEventListener('click',async()=>{if(!project.id){toast('Projeto ainda não salvo.');return}try{const data=await adminRequest('/api/creative/video-projects/versions?id='+encodeURIComponent(project.id));window.alert((data.versions||[]).map(item=>'Versão '+item.version+' · '+new Date(item.created_at).toLocaleString('pt-BR')).join('\\n')||'Nenhuma versão registrada.')}catch(error){toast('Versões: '+error.message)}});
  const save=document.createElement('button');save.type='button';save.className='btn primary';save.textContent='Salvar cenas editadas';
  save.addEventListener('click',async()=>{
   save.disabled=true;
@@ -817,8 +848,8 @@ $('visionSaveFilm').addEventListener('click',async()=>{
  catch(error){toast('Não foi possível salvar o projeto: '+error.message)}
 });
 async function loadVisualHistory(){
- const id=$('visionIdentitySelect').value;if(!id)return;
- const data=await adminRequest('/api/creative/generations?character_id='+encodeURIComponent(id));
+ const id=$('visionIdentitySelect').value;
+ const data=await adminRequest('/api/creative/generations'+(id?'?character_id='+encodeURIComponent(id):''));
  $('visionHistoryList').replaceChildren();
  (data.generations||[]).forEach(item=>{
   const row=document.createElement('div');row.className='provider-row';
@@ -926,7 +957,7 @@ $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('vis
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
  if(id==='companion')loadFrierenVoiceStatus().catch(()=>{});
- if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadImageProviderCapabilities().catch(()=>{});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
+ if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadImageProviderCapabilities().catch(()=>{});loadVisualHistory().catch(()=>{});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
