@@ -194,11 +194,22 @@ def run_worker(poll_seconds=None):
     in_flight = {}
     schema_ready_logged = False
     RUNNING.set()
-    LOG.info("ALEX CORE worker iniciado; intervalo %.1fs; concorrência %d", poll, concurrency)
+    last_heartbeat = 0.0
+    LOG.info("ALEX CORE worker iniciado; intervalo %.1fs; concorrência %d; identidade %s", poll, concurrency, WORKER_ID)
     try:
         with ThreadPoolExecutor(max_workers=concurrency, thread_name_prefix="alex-agent") as pool:
             while not STOP.is_set():
                 try:
+                    now = time.monotonic()
+                    if now - last_heartbeat >= HEARTBEAT_INTERVAL:
+                        try:
+                            agent_store.heartbeat_worker(
+                                WORKER_ID, "paused" if PAUSED.is_set() else "running",
+                                {"poll_seconds": poll, "max_concurrency": concurrency},
+                            )
+                            last_heartbeat = now
+                        except Exception as heartbeat_error:
+                            LOG.warning("Heartbeat do worker indisponível (%s)", type(heartbeat_error).__name__)
                     finished = [future for future in in_flight if future.done()]
                     for future in finished:
                         task_id = in_flight.pop(future)
@@ -244,6 +255,10 @@ def run_worker(poll_seconds=None):
             if in_flight:
                 wait(tuple(in_flight), timeout=25)
     finally:
+        try:
+            agent_store.heartbeat_worker(WORKER_ID, "stopped", {"reason": "graceful_shutdown"})
+        except Exception as heartbeat_error:
+            LOG.warning("Não foi possível persistir encerramento do worker (%s)", type(heartbeat_error).__name__)
         RUNNING.clear()
         LOG.info("ALEX CORE worker encerrado de forma controlada.")
 
