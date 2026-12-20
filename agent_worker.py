@@ -87,12 +87,50 @@ def _final_report(task):
     return "\n".join(lines)[:5000], "ALEX CORE (local)"
 
 
+def _pull_request_ci_gate(task):
+    """Exige CI aprovado na mesma branch antes de concluir missões que abriram PR."""
+    pull_requests = []
+    for step in task.get("steps", []):
+        try:
+            spec = json.loads(step.get("detail") or "{}")
+        except (TypeError, ValueError):
+            continue
+        if spec.get("tool") == "github_open_pull_request":
+            pull_requests.append(str((spec.get("arguments") or {}).get("head") or ""))
+    for branch in pull_requests:
+        if not branch:
+            return "O PR não registrou uma branch verificável."
+        approved = False
+        observed = "ausente"
+        for step in task.get("steps", []):
+            if step.get("status") != "completed":
+                continue
+            try:
+                spec = json.loads(step.get("detail") or "{}")
+                args = spec.get("arguments") or {}
+                if spec.get("tool") != "github_check_ci" or args.get("branch_name") != branch:
+                    continue
+                result = json.loads(step.get("result") or "{}")
+                observed = str(result.get("overall") or "inválido")
+                approved = observed == "success"
+            except (TypeError, ValueError):
+                observed = "inválido"
+        if not approved:
+            return "CI da branch " + branch + " ainda não está aprovado (estado: " + observed + ")."
+    return ""
+
+
 def _audit_and_finish(task):
     """Auditoria Gemini obrigatória antes de consolidar ou replanejar uma missão."""
     from servidor import remote_chat
     from agent_autonomy import build_audit_messages, parse_audit_decision, build_replan_messages, validate_replan_payload
     task_id=task["id"]
     cycle=int(task.get("autonomy_cycle") or 0)
+    ci_block = _pull_request_ci_gate(task)
+    if ci_block:
+        agent_store.hold_task_for_audit(task_id, ci_block)
+        agent_store.record_activity(task_id, "frieren", "ci_not_approved", ci_block)
+        return {"status":"paused","reason":"ci_not_approved"}
     existing=agent_store.list_agent_reviews(task_id,100)
     prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
     try:
