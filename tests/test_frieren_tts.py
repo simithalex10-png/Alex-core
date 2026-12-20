@@ -9,10 +9,10 @@ class FrierenTtsTests(unittest.TestCase):
     def test_default_payload_uses_supported_gemini_tts_generate_content(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
         self.assertEqual(payload["generationConfig"]["responseModalities"], ["AUDIO"])
-        self.assertEqual(payload["generationConfig"]["speechConfig"]["languageCode"], "pt-BR")
-        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Achernar")
-        self.assertIn("Portuguese", payload["contents"][0]["parts"][0]["text"])
-        self.assertIn("Olá, tudo bem?", payload["contents"][0]["parts"][0]["text"])
+        self.assertEqual(payload["contents"][0]["parts"][0]["speechMetadata"]["style"], frieren_tts.VOICE_STYLE)
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
+        self.assertIn("Portuguese", payload["contents"][0]["parts"][0]["speechMetadata"]["style"])
+        self.assertEqual(payload["contents"][0]["parts"][0]["text"], "Olá, tudo bem?")
 
 
     def test_custom_voice_id_is_passed_to_tts(self):
