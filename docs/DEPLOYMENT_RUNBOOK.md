@@ -9,7 +9,7 @@
 
 ## Automatic deployment policy
 
-The Render Blueprint sets `autoDeployTrigger: checksPass`. A production deploy should start automatically only after GitHub Actions checks for the new `main` commit pass.
+The Render Blueprint sets `autoDeployTrigger: commit`. Render should start a production deploy for each commit to `main`. Pull requests must still pass GitHub Actions before they are merged.
 
 The validation workflow runs Python syntax checks, the backend test suite, and JavaScript syntax checks. A successful pull-request run alone is not proof that the merged `main` commit has passed; verify the push workflow for the exact merge commit.
 
@@ -30,7 +30,7 @@ If GitHub checks pass but no Render deploy appears:
 
 - Verify the service is linked to this repository and the `main` branch.
 - Verify the Render Git provider connection is active and has access to this repository.
-- Verify the Blueprint is synced and `autoDeployTrigger` remains `checksPass`.
+- Verify the Blueprint is synced and `autoDeployTrigger` remains `commit`.
 - Inspect Render Events for ignored commits, missing checks, or integration errors.
 - Do not trigger a manual deploy while automatic deployment is enabled; resolve the integration problem first.
 
