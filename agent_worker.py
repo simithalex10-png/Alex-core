@@ -18,6 +18,8 @@ TOOL_AGENT = {
     "task_history": ("analyst", "Analista"),
     "compare_tasks": ("analyst", "Analista"),
     "analyze_python": ("developer", "Desenvolvedor"),
+    "github_list_files": ("developer", "Desenvolvedor"),
+    "github_read_file": ("developer", "Desenvolvedor"),
     "analyze_text_file": ("analyst", "Analista"),
     "generate_report": ("analyst", "Analista"),
     "creative_ideation": ("creative", "Creative"),
