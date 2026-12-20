@@ -1244,6 +1244,27 @@ async function talk(message,target='chat'){
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
+async function loadVoices(){
+ const select=$('liveVoiceSelect');if(!select)return;
+ try{
+  const response=await fetch('/api/live/voices',{cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.error||'Catálogo de vozes indisponível.');
+  const voices=Array.isArray(data.voices)?data.voices:[];
+  select.replaceChildren();
+  voices.forEach(voice=>{
+   const id=String(voice.id||voice.voiceId||'').trim();if(!id)return;
+   const option=document.createElement('option');option.value=id;
+   option.textContent=String(voice.description||voice.displayName||id);select.appendChild(option);
+  });
+  if(Array.from(select.options).some(option=>option.value==='Achernar'))select.value='Achernar';
+  // O transporte Live permanece silencioso; a fala audível usa o endpoint TTS personalizado.
+  if(data.providerConnected===false&&data.warning)console.info('Catálogo Gemini Live em fallback:',data.warning);
+ }catch(error){
+  console.warn('Catálogo de vozes indisponível:',error.message);
+  if(!select.options.length){const option=document.createElement('option');option.value='Achernar';option.textContent='Frieren';select.appendChild(option)}
+ }
+}
 async function speak(text){
  const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
  try{
