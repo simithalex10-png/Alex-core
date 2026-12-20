@@ -60,12 +60,12 @@ Esta pesquisa não é uma análise espectrográfica de todos os episódios. Não
 
 A leitura de respostas usa o endpoint privado do servidor `/api/voice/synthesize`, que chama o Gemini TTS com a voz predefinida Achernar e estilo em português brasileiro. O áudio WAV é devolvido ao navegador para reprodução; nenhuma voz instalada no dispositivo nem `SpeechSynthesisUtterance` é usada para falar as respostas.
 
-- Modelo padrão: `gemini-3.8-flash-tts` (pode ser substituído por `GEMINI_TTS_MODEL`).
-- Voz predefinida: `Achernar`, com perfil suave.
+- Modelo padrão: `gemini-3.8-flash-tts` (pode ser substituído por `GEMINI_TTS_MODEL`). A primeira síntese procura uma voz personalizada persistida chamada `ALEX CORE Frieren` e a cria via Voice Design se ainda não existir; o ID pode ser fixado por `FRIEREN_TTS_VOICE_ID`.
+- Voz personalizada: identidade original criada pelo Gemini Voice Design com base em descrição vocal própria; `Achernar` é fallback se Voice Design não estiver disponível.
 - Idioma: `pt-BR`.
 - Chave: reutiliza `GEMINI_API_KEY` / aliases já aceitos pelo módulo Gemini.
 - Limites: até 3.500 caracteres por síntese; endpoint sujeito ao limitador de solicitações existente.
 - A conversa ao vivo continua usando Gemini Live com Achernar; a leitura de respostas usa o endpoint TTS dedicado.
 - A direção vocal é original e inspirada em traços gerais da personagem. Não clona a gravação nem a identidade vocal de uma dubladora.
 
-O Gemini TTS recebe o texto literal, uma anotação `speech_metadata` com a direção vocal e a configuração de voz predefinida. A implementação usa `POST /v1beta/interactions`, `response_format: audio` e recebe áudio WAV na etapa `model_output`.
+O Gemini TTS recebe o texto literal, uma anotação `speech_metadata` curta e o ID da voz personalizada. A implementação usa `POST /v1beta/interactions`, `response_format: audio` e recebe áudio WAV na etapa `model_output`. A voz é criada uma vez por projeto e reutilizada nas sínteses seguintes.
