@@ -24,6 +24,7 @@ TOOL_SPECS = [
     {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório ALEX CORE configurado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
     {"name":"github_create_branch","description":"Cria branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
     {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
+    {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
 ]
 
 
@@ -45,6 +46,7 @@ TOOL_ARGUMENTS = {
     "github_read_file": ({"path"},{"path","ref"}),
     "github_create_branch": ({"branch_name"},{"branch_name"}),
     "github_commit_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message","expected_sha"}),
+    "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
 }
 
 
@@ -299,6 +301,43 @@ def github_commit_file(path, branch_name, content, message, expected_sha=None, t
             "content_sha":(result.get("content") or {}).get("sha"),"production_changed":False}
 
 
+
+
+def github_open_pull_request(head, title, body):
+    branch = _github_autopilot_branch(head)
+    safe_title = re.sub(r"\s+", " ", str(title or "")).strip()[:120]
+    safe_body = str(body or "").strip()[:5000]
+    if not safe_title or not safe_body:
+        raise ValueError("Título e descrição do PR são obrigatórios.")
+    branch_ref = _github_write_api(
+        "GET", "/git/ref/heads/" + urllib.parse.quote(branch, safe="/"),
+    )
+    if not branch_ref:
+        raise ValueError("A branch autopilot informada não existe.")
+    query = urllib.parse.urlencode({
+        "head": GITHUB_DEFAULT_REPO.split("/")[0] + ":" + branch,
+        "base": "main", "state": "open",
+    })
+    existing = _github_write_api("GET", "/pulls?" + query)
+    if not isinstance(existing, list):
+        raise RuntimeError("GitHub retornou uma lista de PRs inválida.")
+    if existing:
+        item = existing[0]
+        return {
+            "number": item.get("number"), "url": item.get("html_url"),
+            "head": branch, "base": "main", "draft": bool(item.get("draft")),
+            "created": False, "merged": False,
+        }
+    created = _github_write_api("POST", "/pulls", {
+        "title": safe_title, "body": safe_body,
+        "head": branch, "base": "main", "draft": True,
+    })
+    return {
+        "number": created.get("number"), "url": created.get("html_url"),
+        "head": branch, "base": "main", "draft": bool(created.get("draft", True)),
+        "created": True, "merged": False,
+    }
+
 def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
     timeout_seconds=max(10,min(120,int(timeout_seconds)))
@@ -310,6 +349,8 @@ def run_tool(name, args, timeout_seconds=60):
         return github_create_branch(args["branch_name"], timeout_seconds)
     if name == "github_commit_file":
         return github_commit_file(args["path"], args["branch_name"], args["content"], args["message"], args.get("expected_sha"), timeout_seconds)
+    if name == "github_open_pull_request":
+        return github_open_pull_request(args["head"], args["title"], args["body"])
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
