@@ -6,6 +6,7 @@ TOOL_OWNERS = {
     "search_web": "researcher", "search_memory": "analyst",
     "task_history": "analyst", "compare_tasks": "analyst",
     "analyze_python": "developer", "analyze_text_file": "analyst",
+    "github_list_files": "developer", "github_read_file": "developer",
     "generate_report": "analyst", "creative_ideation": "creative", "plan_task": "frieren",
 }
 
