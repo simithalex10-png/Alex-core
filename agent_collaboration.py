@@ -15,7 +15,7 @@ AGENTS = {
     "developer": {
         "name": "Desenvolvedor", "role": "engineering",
         "tools": ["analyze_python", "analyze_text_file", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci"],
-        "instruction": "Analise código e documentos tecnicamente. Não execute código nem proponha publicação sem aprovação."
+        "instruction": "Analise código e documentos tecnicamente. Ao preparar alteração GitHub, use branch autopilot/*, commit com SHA esperado, abra PR em rascunho e consulte github_check_ci pela branch para confirmar o CI. Diferencie pending, success e failure; nunca alegue aprovação antes de success. Não faça merge nem deploy."
     },
     "analyst": {
         "name": "Analista", "role": "analysis",
