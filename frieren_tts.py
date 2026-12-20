@@ -9,7 +9,7 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-3.8-flash-tts"
+DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
 FALLBACK_VOICE = "Achernar"
 VOICE_DISPLAY_NAME = "ALEX CORE Frieren"
 VOICE_DESIGN_PROMPT = (
@@ -18,12 +18,12 @@ VOICE_DESIGN_PROMPT = (
     "with subtle dry irony and gentle emotional nuance; never childish, shrill, breathy, theatrical, or robotic. "
     "Create a distinctive, consistent vocal identity for a calm, observant fantasy companion."
 )
-VOICE_STYLE = "Natural Brazilian Portuguese, calm and conversational, with restrained warmth and subtle emotional nuance."
+VOICE_STYLE = (
+    "Speak naturally in Brazilian Portuguese, in a soft, clear adult feminine voice. "
+    "Calm, introspective, gently warm, measured but conversational, with subtle dry irony."
+)
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
-_cached_voice_id = None
-_voice_lock = threading.Lock()
-
 
 class SpeechSynthesisError(RuntimeError):
     def __init__(self, message, status=503):
@@ -56,24 +56,20 @@ def build_tts_payload(text, voice=FALLBACK_VOICE):
     if not re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|[A-Za-z][A-Za-z0-9_-]{1,80})", voice):
         raise SpeechSynthesisError("Identificador de voz configurado inválido.", 503)
     return {
-        "model": _model_name(),
-        "input": [{
-            "type": "user_input",
-            "content": [{
-                "type": "text",
-                "text": text,
-                "annotations": [{
-                    "type": "speech_metadata",
-                    "style": VOICE_STYLE,
-                }],
-            }],
+        "contents": [{
+            "role": "user",
+            "parts": [{"text": VOICE_STYLE + "\\n\\n" + text}],
         }],
-        "response_format": {"type": "audio"},
-        "generation_config": {
-            "speech_config": [{"voice": voice}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "languageCode": "pt-BR",
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": voice},
+                },
+            },
         },
     }
-
 
 def _request_json(path, key, method="GET", payload=None, timeout=30):
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -125,43 +121,49 @@ def _request(text):
     key = _api_key()
     if not key:
         raise SpeechSynthesisError("A chave Gemini não está configurada no Render.", 503)
-    try:
-        voice = _resolve_voice(key)
-    except SpeechSynthesisError as exc:
-        print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + str(exc)[:160], flush=True)
-        voice = FALLBACK_VOICE
+    voice = _resolve_voice(key)
     payload = build_tts_payload(text, voice)
-    return _request_json("/interactions", key, method="POST", payload=payload, timeout=60)
+    model = _model_name()
+    return _request_json("/models/" + model + ":generateContent", key, method="POST", payload=payload, timeout=60)
 
 
 def _audio_parts(result):
-    output_audio = result.get("output_audio")
-    if isinstance(output_audio, dict):
-        yield output_audio
-    for step in result.get("steps") or []:
-        if step.get("type") != "model_output":
-            continue
-        for part in step.get("content") or []:
-            if part.get("type") == "audio":
-                yield part
+    for candidate in result.get("candidates") or []:
+        content = candidate.get("content") or {}
+        for part in content.get("parts") or []:
+            inline = part.get("inlineData") or part.get("inline_data") or {}
+            if inline.get("data"):
+                yield inline
+
+
+def _pcm_to_wav(pcm, sample_rate=24000, channels=1, sample_width=2):
+    import io
+    import wave
+    output = io.BytesIO()
+    with wave.open(output, "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(sample_width)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm)
+    return output.getvalue()
 
 
 def synthesize(text):
     result = _request(text)
     for part in _audio_parts(result):
         encoded = part.get("data")
-        mime = str(part.get("mime_type") or part.get("mimeType") or "audio/wav").lower()
+        mime = str(part.get("mimeType") or part.get("mime_type") or "audio/L16;codec=pcm;rate=24000").lower()
         if not encoded:
             continue
-        if mime not in ("audio/wav", "audio/x-wav"):
-            raise SpeechSynthesisError("O Gemini retornou áudio em formato não suportado: " + mime, 502)
         try:
             audio = base64.b64decode(encoded, validate=True)
         except (ValueError, TypeError):
             raise SpeechSynthesisError("O Gemini TTS retornou áudio inválido.", 502) from None
         if not audio or len(audio) > MAX_AUDIO_BYTES:
             raise SpeechSynthesisError("O áudio gerado está vazio ou excede o limite permitido.", 502)
-        if not audio.startswith(b"RIFF") or b"WAVE" not in audio[:16]:
-            raise SpeechSynthesisError("O Gemini não retornou um arquivo WAV válido.", 502)
-        return audio
+        if audio.startswith(b"RIFF") and b"WAVE" in audio[:16]:
+            return audio
+        if "pcm" in mime or "l16" in mime or mime == "audio/wav":
+            return _pcm_to_wav(audio)
+        raise SpeechSynthesisError("O Gemini retornou áudio em formato não suportado: " + mime, 502)
     raise SpeechSynthesisError("O Gemini TTS não retornou uma faixa de áudio reproduzível.", 502)
