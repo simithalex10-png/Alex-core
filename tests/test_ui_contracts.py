@@ -43,6 +43,15 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("audio.controls=true", speech_flow)
         self.assertIn("Toque em ▶ para reproduzir", speech_flow)
 
+    def test_frieren_audio_playback_error_releases_resources_and_resumes_listening(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        start = html.index("async function speak(text)")
+        end = html.index("function startVoiceListening", start)
+        speech_flow = html[start:end]
+        self.assertIn("if(frierenAudio===audio)frierenAudio=null", speech_flow)
+        self.assertIn("URL.revokeObjectURL(frierenAudioUrl)", speech_flow)
+        self.assertIn("if(voiceModeActive)startVoiceListening()", speech_flow)
+
     def test_private_3d_editor_cleans_import_resources_after_success_or_failure(self):
         editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
         self.assertIn("finally{if(url)URL.revokeObjectURL(url)}", editor)
