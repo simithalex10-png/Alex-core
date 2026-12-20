@@ -276,7 +276,7 @@ def github_commit_file(path, branch_name, content, message, expected_sha=None, t
     path = _github_write_path(path)
     branch = _github_autopilot_branch(branch_name)
     content = str(content or "")
-    message = re.sub(r"\\s+", " ", str(message or "")).strip()[:120]
+    message = re.sub(r"\s+", " ", str(message or "")).strip()[:120]
     if not content or len(content) > 16000:
         raise ValueError("O arquivo deve conter entre 1 e 16000 caracteres.")
     if not message:
