@@ -18,8 +18,8 @@ VOICE_DESIGN_PROMPT = (
     "Create a distinctive, consistent vocal identity for a calm, observant fantasy companion."
 )
 VOICE_STYLE = (
-    "Speak naturally in Brazilian Portuguese, in a soft, clear adult feminine voice. "
-    "Calm, introspective, gently warm, measured but conversational, with subtle dry irony."
+    "Calm, reflective, conversational delivery with restrained warmth and subtle dry irony. "
+    "Measured natural pacing, with gentle emotional nuance."
 )
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
