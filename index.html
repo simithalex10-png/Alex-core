@@ -1247,7 +1247,7 @@ async function speak(text){
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
   audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Achernar · Português brasileiro'};
   audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
-  audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false)};
+  audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado. Tente ouvir novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.remove();if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive)startVoiceListening()};
   try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
  }catch(error){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast(error.message||'Falha na voz neural da Frieren.')}
 }
