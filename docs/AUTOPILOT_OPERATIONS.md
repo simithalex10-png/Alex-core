@@ -27,13 +27,18 @@ Ferramentas permitidas no registro atual:
 
 **Limite importante:** a lista acima não contém ferramentas para editar arquivos do repositório, executar uma suíte de testes arbitrária, criar commits, abrir PRs ou publicar deploys. Portanto, a fila multiagente atual é um executor supervisionado de pesquisa/análise, não um agente de engenharia de software com acesso completo ao GitHub.
 
-## Integração GitHub somente leitura
+## Integração GitHub
 
 - O repositório permitido é fixado em `simithalex10-png/Alex-core`; uma configuração diferente é recusada.
 - A API pública do GitHub é consultada sem token, com timeout e resposta limitada.
 - Caminhos absolutos, traversal (`..`), `.git`, `.ssh`, arquivos `.env`, nomes com `secret`, `credential`, `token`, chaves privadas e certificados são bloqueados ou omitidos.
 - Arquivos devem ser UTF-8, ter no máximo 200 KB e a saída é truncada em 16 mil caracteres.
-- A integração não altera branches, arquivos, issues, PRs ou configurações.
+- Escrita exige `ALEX_AUTOPILOT_GITHUB_TOKEN`, armazenado como segredo do serviço. Nunca inserir o token em prompts, tarefas ou logs.
+- A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`; não conceder Actions, Administration, Secrets ou Deployments.
+- A criação de branch aceita somente nomes `autopilot/<identificador>` e parte exclusivamente de `main`.
+- Escrita é limitada a `agent_*.py`, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
+- Atualizações exigem o SHA atual do arquivo (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy.
+- Sem a variável de token, as ferramentas de escrita falham de forma fechada; a leitura pública continua disponível.
 - O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
 
 ## Persistência e recuperação
@@ -69,7 +74,8 @@ Para operação dedicada, o comando de start de um serviço de background worker
 - O modelo só pode escolher ferramentas registradas e validadas.
 - Argumentos são validados por schema e orçamento de caracteres.
 - Chats privados administrativos não são namespaces de memória acessíveis às ferramentas multiagentes.
-- Nenhuma ferramenta atual executa shell arbitrário, modifica produção ou publica código.
+- Nenhuma ferramenta executa shell arbitrário, altera a branch `main`, modifica arquivos de produção, faz merge ou publica deploy.
+- Uma missão aprovada pode criar uma branch isolada e commits limitados nela; o PR continua sujeito a revisão humana.
 
 ## Próximas etapas para um agente de engenharia real
 
