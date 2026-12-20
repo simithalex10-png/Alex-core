@@ -24,8 +24,11 @@ Ferramentas permitidas no registro atual:
 - `generate_report`: cria relatórios Markdown.
 - `creative_ideation`: solicita ideias ao provedor Gemini.
 - `plan_task`: cria um plano revisável.
+- `github_list_files` e `github_read_file`: inspecionam o repositório autorizado.
+- `github_create_branch`: cria branch isolada `autopilot/*` a partir de `main`.
+- `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
 
-**Limite importante:** a lista acima não contém ferramentas para editar arquivos do repositório, executar uma suíte de testes arbitrária, criar commits, abrir PRs ou publicar deploys. Portanto, a fila multiagente atual é um executor supervisionado de pesquisa/análise, não um agente de engenharia de software com acesso completo ao GitHub.
+**Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação. Ainda não executa shell arbitrário, não abre PRs automaticamente, não faz merge e não publica deploys.
 
 ## Integração GitHub
 
@@ -36,7 +39,7 @@ Ferramentas permitidas no registro atual:
 - Escrita exige `ALEX_AUTOPILOT_GITHUB_TOKEN`, armazenado como segredo do serviço. Nunca inserir o token em prompts, tarefas ou logs.
 - A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`; não conceder Actions, Administration, Secrets ou Deployments.
 - A criação de branch aceita somente nomes `autopilot/<identificador>` e parte exclusivamente de `main`.
-- Escrita é limitada a `agent_*.py`, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
+- Escrita é limitada aos módulos de agente autorizados, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
 - Atualizações exigem o SHA atual do arquivo (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy.
 - Sem a variável de token, as ferramentas de escrita falham de forma fechada; a leitura pública continua disponível.
 - O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
