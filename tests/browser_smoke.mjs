@@ -52,6 +52,25 @@ try {
   await page.locator("#wave").click();
   assert.ok((await page.locator("#speech").innerText()).length > 0);
 
+  await page.locator('.nav button[data-page="vision"]').click();
+  await page.locator("#vision.page.active").waitFor({ state: "visible" });
+  await page.locator("#visionCharacter").click();
+  assert.match(await page.locator("#visionPrompt").inputValue(), /Smoke QA/);
+  await page.locator("#visionClear").click();
+  assert.equal(await page.locator("#visionPrompt").inputValue(), "");
+  await page.locator("#visionPrompt").fill("Teste de autorização de geração.");
+  await page.locator("#visionGenerate").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+
+  await page.locator("#adminEntry").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  await page.locator("#accessPassword").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
+  await page.locator("#accessForm button[type=submit]").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
+
+  await page.locator('.nav button[data-page="companion"]').click();
+  await page.locator("#companion.page.active").waitFor({ state: "visible" });
   // Exercise the neural TTS UI contract with a tiny valid silent WAV.
   const wav = Buffer.alloc(44 + 480);
   wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVE", 8);
@@ -71,22 +90,8 @@ try {
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
-  await page.locator('.nav button[data-page="vision"]').click();
-  await page.locator("#vision.page.active").waitFor({ state: "visible" });
-  await page.locator("#visionCharacter").click();
-  assert.match(await page.locator("#visionPrompt").inputValue(), /Smoke QA/);
-  await page.locator("#visionClear").click();
-  assert.equal(await page.locator("#visionPrompt").inputValue(), "");
-  await page.locator("#visionPrompt").fill("Teste de autorização de geração.");
-  await page.locator("#visionGenerate").click();
-  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
-
-  await page.locator("#adminEntry").click();
-  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
-  await page.locator("#accessPassword").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
-  await page.locator("#accessForm button[type=submit]").click();
-  await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
-  assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
+  await page.locator("#adminNav").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible" });
 
   for (const id of ["refreshGatewayStatus", "refreshProviderTelemetry", "refreshMemories", "refreshAgentTasks"]) {
     const control = page.locator("#" + id);
