@@ -776,3 +776,14 @@ main{padding:22px clamp(14px,2vw,30px) 28px}
  .realtime-controls small{text-align:left;font-size:8px}
  .realtime-toggle,.realtime-refresh{font-size:8px;padding:7px 9px}
 }
+
+
+/* Temporary 2D Frieren portrait, replaced by the 3D avatar when available */
+#avatarMount .frieren-2d-portrait{
+ display:block;width:100%;height:100%;max-width:100%;max-height:100%;
+ object-fit:contain;object-position:center bottom;
+ filter:drop-shadow(0 12px 34px rgba(176,132,255,.25));
+ user-select:none;-webkit-user-drag:none;
+}
+.frieren-stage #avatarMount .frieren-2d-portrait{object-position:center center}
+.portrait #avatarMount .frieren-2d-portrait{object-position:center bottom}
