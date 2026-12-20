@@ -20,11 +20,13 @@ Use SOMENTE estas ferramentas e schemas:
 - analyze_text_file: {filename:string, content:string}
 - github_list_files: {path?:string, ref?:string}
 - github_read_file: {path:string, ref?:string}
+- github_create_branch: {branch:string, base_ref:string}
+- github_write_file: {path:string, content:string, branch:string, message:string, sha?:string}
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
 - compare_tasks: {task_id_a:string, task_id_b:string}
-Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais.
+Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais. Escritas GitHub só podem ocorrer em branches autopilot/* e nunca fazem merge ou deploy.
 Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"...","arguments":{...}}]}.
 Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
 Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/creative/auditor),
