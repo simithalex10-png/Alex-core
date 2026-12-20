@@ -33,6 +33,23 @@ class OrchestratorDagTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "não autorizado"):
             validate_plan_steps(plan)
 
+    def test_rejects_boolean_timeout(self):
+        plan = self.plan()
+        plan[0]["timeout_seconds"] = True
+        with self.assertRaisesRegex(ValueError, "número inteiro"):
+            validate_plan_steps(plan)
+
+    def test_rejects_string_timeout(self):
+        plan = self.plan()
+        plan[0]["timeout_seconds"] = "60"
+        with self.assertRaisesRegex(ValueError, "número inteiro"):
+            validate_plan_steps(plan)
+
+    def test_clamps_integer_timeout_to_safe_range(self):
+        plan = self.plan()
+        plan[0]["timeout_seconds"] = 999
+        self.assertEqual(validate_plan_steps(plan)[0]["timeout_seconds"], 120)
+
     def test_dependencies_gate_ready_steps(self):
         steps = [
             {"step_key":"a","status":"completed","depends_on":[]},
