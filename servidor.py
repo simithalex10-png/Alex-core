@@ -624,6 +624,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print("[ALEX CORE] " + (fmt % args))
 
+    def send_audio(self, status, audio, content_type="audio/wav"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(audio)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Disposition", 'inline; filename="frieren.wav"')
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(audio)
+
     def send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
@@ -794,6 +805,33 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_access():
                 return
             self.send_json(200, {"providers": video_engine.provider_capabilities()})
+            return
+        if path == "/api/creative/video/download":
+            if not self.require_access():
+                return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de downloads de vídeo atingido. Aguarde um minuto."})
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            task_id = query.get("id", [""])[0].strip()
+            if not task_id:
+                self.send_json(400, {"error": "Informe id da tarefa."})
+                return
+            try:
+                raw = video_engine.download_task_video(task_id)
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", 'attachment; filename="alex-core-video.mp4"')
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except ValueError as exc:
+                self.send_json(404, {"error": str(exc)})
+            except Exception as exc:
+                self.send_json(503, {"error": str(exc)[:300]})
             return
         if path == "/api/creative/video/tasks":
             if not self.require_access():
@@ -1232,15 +1270,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/live/session", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if request_path not in ("/api/chat", "/api/live/session") and not self.require_access():
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate")) and not self.allow_chat_request():
+        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
-        if request_path in ("/api/chat", "/api/live/session") and not self.allow_chat_request():
+        if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
             return
         try:
@@ -1256,6 +1294,17 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/voice/synthesize":
+                try:
+                    import frieren_tts
+                    audio = frieren_tts.synthesize(data.get("text", ""))
+                    self.send_audio(200, audio)
+                except frieren_tts.SpeechSynthesisError as exc:
+                    self.send_json(exc.status, {"error": str(exc)})
+                except Exception as exc:
+                    print("[ALEX TTS] Síntese falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível gerar a voz da Frieren."})
                 return
             if request_path == "/api/live/session":
                 try:
@@ -1370,6 +1419,70 @@ class Handler(BaseHTTPRequestHandler):
                     print("[ALEX CREATIVE] Pipeline falhou: " + type(exc).__name__, flush=True)
                     self.send_json(503, {"error": "Não foi possível preparar o pipeline criativo."})
                 return
+            if request_path == "/api/creative/scenes/generate":
+                try:
+                    import image_engine
+                    character_id = str(data.get("character_id") or "").strip()
+                    character = character_core.get_character(character_id) if character_id else None
+                    if not character:
+                        self.send_json(404, {"error": "Selecione um personagem visual salvo antes de gerar quadros."})
+                        return
+                    scenes = data.get("scenes")
+                    if not isinstance(scenes, list) or not scenes or len(scenes) > 8:
+                        self.send_json(400, {"error": "Envie de 1 a 8 cenas por lote para gerar os quadros-chave."})
+                        return
+                    domain = str(data.get("domain") or "general").strip().lower()
+                    references = creative_assets.provider_references(
+                        character_id, limit=5,
+                        query=" ".join(str(scene.get("description", "")) for scene in scenes if isinstance(scene, dict))[:1200])
+                    generated, failures = [], []
+                    for index, scene in enumerate(scenes):
+                        if not isinstance(scene, dict):
+                            failures.append({"scene_order": index + 1, "error": "Cena inválida."})
+                            continue
+                        title = str(scene.get("title") or ("Cena " + str(index + 1)))[:120]
+                        parts = [
+                            "Create one cinematic keyframe image for this scene in a continuous visual project.",
+                            "Scene: " + str(scene.get("description") or "")[:2500],
+                            "Pose: " + str(scene.get("pose") or "")[:300],
+                            "Expression: " + str(scene.get("expression") or "")[:300],
+                            "Movement: " + str(scene.get("movement") or "")[:500],
+                            "Camera: " + str(scene.get("camera") or "")[:300],
+                            "Lighting: " + str(scene.get("lighting") or "")[:300],
+                            "Maintain the saved character identity and visual continuity. No titles or text.",
+                        ]
+                        prompt = "\n".join(part for part in parts if part.strip())
+                        try:
+                            result = image_engine.generate_image(
+                                prompt, character_profile=character.get("profile"),
+                                references=references, provider="auto", domain=domain)
+                            generation_id, asset_id = creative_assets.create_generation(
+                                character_id, result.get("image"), prompt,
+                                result.get("provider"), result.get("model"),
+                                {"scene_order": index + 1, "scene_title": title,
+                                 "task": "cinematic_scene_keyframe",
+                                 "orchestration": result.get("orchestration", {})})
+                            generated.append({
+                                "scene_order": index + 1, "title": title,
+                                "generation_id": generation_id, "asset_id": asset_id,
+                                "provider": result.get("provider"), "model": result.get("model"),
+                                "orchestration": result.get("orchestration", {})})
+                        except Exception as exc:
+                            failures.append({"scene_order": index + 1, "title": title,
+                                             "error": str(exc)[:280]})
+                    if not generated:
+                        self.send_json(502, {"ok": False, "error": "Nenhum quadro foi gerado.",
+                                             "failures": failures})
+                        return
+                    self.send_json(200, {"ok": True, "generated": generated, "failures": failures,
+                                         "reference_count": len(references),
+                                         "partial": bool(failures)})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:300]})
+                except Exception as exc:
+                    print("[ALEX CREATIVE] Geração de quadros falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível gerar os quadros das cenas."})
+                return
             if request_path == "/api/creative/video/generate":
                 try:
                     image_bytes = None
@@ -1385,12 +1498,42 @@ class Handler(BaseHTTPRequestHandler):
                             self.send_json(403, {"error": "A imagem precisa estar aprovada e autorizada para envio ao provedor."})
                             return
                         image_bytes, image_mime = bytes(asset["content"]), asset["mime_type"]
+                    video_prompt = str(data.get("prompt", "")).strip()
+                    domain = str(data.get("domain", "general")).strip().lower()
+                    video_prompt = creative_core.build_creative_context(domain) + "\n\n" + video_prompt
+                    visual_preproduction = None
+                    if image_bytes is None:
+                        # The same image team creates and judges a cinematic keyframe before Veo animates it.
+                        import base64 as _base64
+                        import image_engine
+                        profile = None
+                        references = []
+                        if character_id:
+                            character = character_core.get_character(character_id)
+                            if not character:
+                                self.send_json(404, {"error": "Personagem visual não encontrado."})
+                                return
+                            profile = character.get("profile")
+                            references = creative_assets.provider_references(character_id, limit=5, query=video_prompt)
+                        keyframe_prompt = ("Create the opening cinematic frame for this video. Establish the subject, "
+                            "composition, lighting, camera angle and visual continuity. Do not add titles or text.\n\n"
+                            + video_prompt)
+                        keyframe = image_engine.generate_image(keyframe_prompt, character_profile=profile,
+                            references=references, provider="auto", domain=domain)
+                        header, encoded = str(keyframe.get("image", "")).split(",", 1)
+                        image_mime = header[5:].split(";", 1)[0]
+                        image_bytes = _base64.b64decode(encoded)
+                        visual_preproduction = {
+                            "mode": "collaborative_keyframe", "providers": (keyframe.get("orchestration") or {}).get("providers_used", [keyframe.get("provider")]),
+                            "judge": (keyframe.get("orchestration") or {}).get("judge", "single-provider-fallback"),
+                            "selected_provider": keyframe.get("provider"), "reference_count": len(references)
+                        }
                     task = video_engine.start_generation(
-                        data.get("prompt", ""), image_bytes=image_bytes, image_mime=image_mime,
+                        video_prompt, image_bytes=image_bytes, image_mime=image_mime,
                         duration_seconds=int(data.get("duration_seconds", 6)),
                         aspect_ratio=str(data.get("aspect_ratio", "16:9")),
                         project_id=data.get("project_id"), character_id=character_id)
-                    self.send_json(202, {"ok": True, "task": task})
+                    self.send_json(202, {"ok": True, "task": task, "visual_preproduction": visual_preproduction})
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:300]})
                 except Exception as exc:
@@ -1542,8 +1685,9 @@ class Handler(BaseHTTPRequestHandler):
                     results = []
                     generation_ids = []
                     for index in range(count):
+                        domain = str(data.get("domain", "general")).strip().lower()
                         result = image_engine.generate_image(prompt, character_profile=character_profile,
-                            references=references, provider=provider)
+                            references=references, provider=provider, domain=domain)
                         generation_id = None
                         if character_id:
                             try:
