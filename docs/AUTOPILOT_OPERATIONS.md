@@ -33,6 +33,9 @@ Ferramentas permitidas no registro atual:
 - O worker consulta a fila em intervalos configuráveis por `AGENT_WORKER_POLL_SECONDS`.
 - A concorrência é limitada por `AGENT_MAX_CONCURRENCY` e atualmente tem teto de duas tarefas.
 - Etapas antigas em execução podem ser recuperadas após reinicialização.
+- Heartbeats de worker são persistidos no PostgreSQL a cada 10 segundos, com estado `running`, `paused` ou `stopped`.
+- O endpoint administrativo `/api/agents/worker` consulta esses heartbeats, reconhece workers em processos separados e marca registros sem atualização por 45 segundos como inativos.
+- Heartbeat é sinal de vida do loop, não prova de que uma subtarefa específica está progredindo; a fila e as etapas continuam sendo a fonte de verdade do trabalho.
 - Auditorias e vereditos persistidos podem ser retomados sem repetir chamadas ao modelo.
 - O replanejamento é limitado a três ciclos.
 
