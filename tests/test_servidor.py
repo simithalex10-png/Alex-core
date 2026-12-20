@@ -655,6 +655,13 @@ class CoreApiTests(unittest.TestCase):
                 self.assertIn("memórias", body["error"])
                 remote.assert_not_called()
 
+    def test_content_security_policy_allows_pinned_threejs_cdn(self):
+        with urllib.request.urlopen(self.base + "/") as response:
+            policy = response.headers.get("Content-Security-Policy", "")
+        self.assertIn("script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", policy)
+        self.assertIn("connect-src 'self' https://cdn.jsdelivr.net", policy)
+        self.assertIn("frame-ancestors 'none'", policy)
+
 
 if __name__ == "__main__":
     unittest.main()
