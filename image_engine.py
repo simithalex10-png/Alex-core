@@ -162,17 +162,8 @@ def generate_image(prompt, character_profile=None, references=None, provider="au
         "Do not add text or watermarks unless explicitly requested.\n\n"
         "User creative direction:\n" + prompt
     )
-    available = provider_capabilities()
-    order = ["gemini", "openai"] if provider == "auto" else [str(provider)]
-    errors = []
-    for name in order:
-        if name not in available or not available[name]["configured"]:
-            continue
-        adapter = _gemini_image if name == "gemini" else _openai_image
-        try:
-            return adapter(creative_prompt, refs)
-        except Exception as exc:
-            errors.append(name + ": " + str(exc)[:250])
-    if not errors:
+    import creative_orchestrator
+    return creative_orchestrator.generate(__import__(__name__), creative_prompt, refs)
+
         raise RuntimeError("Configure GEMINI_API_KEY ou OPENAI_API_KEY nas variáveis privadas do Render.")
     raise RuntimeError("Nenhum provedor compatível concluiu a tarefa. " + " | ".join(errors))
