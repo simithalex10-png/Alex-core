@@ -65,7 +65,7 @@ def build_system_instruction(persona=""):
         "Mantenha a emissão relaxada e estável, sem soar infantil, excessivamente aguda, sensualizada ou "
         "dramática. A impressão deve ser serena, reservada e inteligente, com calor discreto por baixo da "
         "neutralidade. Preserve consoantes nítidas e vogais naturais do português brasileiro. "
-        "\\n\\n"
+        "\n\n"
         "PROSÓDIA: use velocidade moderada e fluida, nunca arrastada. Varie levemente a altura e a intensidade "
         "para acompanhar o sentido: curiosidade com uma pequena elevação, humor com uma inflexão seca e sutil, "
         "afeto com suavidade, surpresa sem teatralidade. Termine frases declarativas com queda natural e leve, "
