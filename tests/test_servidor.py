@@ -125,6 +125,11 @@ class CoreApiTests(unittest.TestCase):
             self.assertTrue(response.headers.get("Cache-Control", "").startswith("no-store"))
             self.assertIn("Editor 3D de personagem", body)
             self.assertIn("Palco 3D", body)
+            self.assertIn("Salvar conjunto", body)
+            self.assertIn("Aplicar conjunto", body)
+            self.assertIn("Mostrar categoria", body)
+            self.assertIn("Ocultar categoria", body)
+            self.assertIn("modelSignature()", body)
 
     def test_private_editor_app_cannot_be_fetched_as_public_static_asset(self):
         self.assertIsNone(servidor.resolve_static_asset("/private-character-editor-app.html"))
