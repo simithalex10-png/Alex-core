@@ -70,7 +70,7 @@ def _gemini_image(prompt, references=None):
            or os.environ.get("gemini.ia", "").strip())
     if not key:
         raise RuntimeError("Chave Gemini não configurada.")
-    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-2.5-flash-image").strip()
+    model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
            + urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
     parts = []
