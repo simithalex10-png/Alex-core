@@ -61,6 +61,21 @@ class GeminiProviderTests(unittest.TestCase):
             gemini.chat([{"role": "user", "content": "oi"}], "../invalid")
         self.assertEqual(ctx.exception.category, "invalid_model")
 
+    def test_retired_configured_model_falls_back_to_current_default(self):
+        unavailable = gemini.GeminiProviderError(
+            "model_unavailable", "Modelo descontinuado", 404, True
+        )
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-2.5-flash"}):
+            with patch.object(
+                gemini, "_request",
+                side_effect=[unavailable] + self._success_requests("Resposta após fallback"),
+            ) as request:
+                answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(answer, "Resposta após fallback")
+        self.assertEqual(model, "gemini-3.5-flash-lite")
+        self.assertEqual(meta["model"], "gemini-3.5-flash-lite")
+        self.assertEqual(request.call_count, 3)
+
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):
             answer, model, meta = gemini.chat([
