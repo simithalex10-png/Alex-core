@@ -1246,11 +1246,11 @@ async function speak(text){
   const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({text:spoken})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.toLowerCase().includes('audio'))throw Error('O serviço não retornou áudio válido.');
-  frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';audio.playsInline=true;
+  const audioUrl=URL.createObjectURL(blob);frierenAudioUrl=audioUrl;const audio=new Audio(audioUrl);frierenAudio=audio;audio.preload='auto';audio.playsInline=true;
+  const cleanup=()=>{if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl===audioUrl){URL.revokeObjectURL(audioUrl);frierenAudioUrl=null}};
   audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';status.textContent='Voz neural Gemini · Português brasileiro'};
-  audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
-  const cleanup=()=>{if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}};
-  audio.onerror=()=>{status.textContent='O navegador não conseguiu decodificar o áudio. Use o controle de reprodução ou tente novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.controls=true;audio.style.cssText='display:block;width:min(420px,100%);height:44px;margin:12px 0';if(!audio.isConnected)status.after(audio);if(voiceModeActive)startVoiceListening()};
+  audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';cleanup();audio.remove();if(voiceModeActive&&!liveSession)startVoiceListening()};
+  audio.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);cleanup();audio.remove();status.textContent='O navegador não conseguiu decodificar o áudio. Gere uma nova tentativa.';const retry=document.createElement('button');retry.type='button';retry.className='btn primary';retry.textContent='↻ Tentar novamente';retry.style.cssText='display:block;width:100%;margin:10px 0;min-height:48px';retry.addEventListener('click',()=>{retry.remove();speak(spoken)});status.after(retry);if(voiceModeActive)startVoiceListening()};
   try{await audio.play()}
   catch(error){
    audio.controls=true;audio.setAttribute('aria-label','Reproduzir áudio da Frieren');audio.style.cssText='display:block;width:min(420px,100%);height:44px;margin:12px 0';
