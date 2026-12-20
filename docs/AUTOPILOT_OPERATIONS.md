@@ -28,6 +28,7 @@ Ferramentas permitidas no registro atual:
 - `github_create_branch`: cria branch isolada `autopilot/*` a partir de `main`.
 - `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
 - `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
+- `github_check_ci`: consulta até dez execuções recentes do GitHub Actions para um SHA completo e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
 
 **Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação. Ainda não executa shell arbitrário, não abre PRs automaticamente, não faz merge e não publica deploys.
 
@@ -87,7 +88,7 @@ Para operação dedicada, o comando de start de um serviço de background worker
 2. Implementar ferramentas read-only para listar branches, ler arquivos, issues, PRs e checks.
 3. Implementado parcialmente: criação de branches isoladas `autopilot/*` e atualização de arquivos com allowlist de caminhos e SHA esperado; ainda faltam limite agregado de diff, testes isolados e abertura automatizada de PR.
 4. Executar testes em ambiente isolado e efêmero, sem credenciais de produção.
-5. Abrir PRs e registrar evidências de CI.
+5. Implementado parcialmente: consultar execuções do GitHub Actions por SHA e registrar evidências de CI; a execução isolada local ainda não existe.
 6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
 7. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
 8. Separar worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
