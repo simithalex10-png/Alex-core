@@ -220,6 +220,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .frieren-3d-light input{flex:1;min-width:100px;accent-color:#b99aff}
 @media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
 
+.voice-preferences{display:grid;grid-template-columns:1fr;gap:7px;margin-top:10px;padding:12px;border:1px solid #a88bd933;border-radius:13px;background:#100d19}.voice-preferences label{font-size:11px;color:#cfc2e8}.voice-preferences select,.voice-preferences input{width:100%;min-height:40px;border:1px solid #6f5a8c66;border-radius:9px;background:#0b0913;color:#f4efff;padding:8px 10px}.voice-preferences input[type=range]{accent-color:#b99aff;min-height:24px;padding:0}@media(max-width:520px){.voice-preferences{margin-bottom:8px}}
 /* Frieren companion: visual fiel às pranchas do documento mestre */
 .frieren-dashboard{grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr);align-items:stretch;min-height:760px;overflow:hidden;background:linear-gradient(145deg,#100d1a,#171126 55%,#0d0b15)}
 .frieren-stage{position:relative;min-height:760px;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 48% 46%,#554071 0,#2a203b 38%,#100d1a 76%);overflow:hidden}
@@ -286,6 +287,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
    <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz</button></div>
+   <div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.92"></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -1063,14 +1065,80 @@ function resetConversation(){history=[];conversationId='conv-'+Date.now().toStri
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
 async function talk(message,target='chat'){if(working||!message.trim())return;const text=message.trim();$('prompt').value='';$('companionPrompt').value='';history.push({role:'user',content:text});history=history.slice(-80);persistLocalHistory();if(target==='chat')addMessage(text,'user');else $('speech').textContent='Estou pensando...';setBusy(true);const pending=target==='chat'?addMessage('Conectando ao núcleo…','ai'):null;if(target==='companion'){$('portrait').classList.add('talking');$('mood').textContent='● Pensando'}try{let research=[];if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url);}catch{research=[];}}const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\nDescrição: '+activeCharacter().description+'\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\n\n'),knowledge:[...(memory?[memory]:[]),...research]})});const data=await response.json();if(!response.ok)throw Error(data.error||'O servidor não conseguiu responder.');const answer=String(data.reply||'O provedor não retornou texto.');history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();if(accessPassword&&lastStatus?.database){adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message))}const meta=[data.model,data.provider].filter(Boolean).join(' · ');if(target==='chat'){pending.textContent=answer;if(meta){const small=document.createElement('small');small.textContent=meta;pending.appendChild(small)}}else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)} }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}}
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
-function loadVoices(){if(!('speechSynthesis'in window))return;voices=speechSynthesis.getVoices();const pt=voices.filter(v=>/^pt(-|_)?br/i.test(v.lang));selectedVoice=pt.find(v=>/female|feminina|luciana|maria/i.test(v.name))||pt[0]||voices.find(v=>/^pt/i.test(v.lang))||null;if(selectedVoice)$('voiceStatus').textContent='Voz disponível: '+selectedVoice.name+' ('+selectedVoice.lang+').'}
-function speak(text){if(!('speechSynthesis'in window)){toast('Síntese de voz indisponível neste navegador.');return}speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(String(text).slice(0,1800));utterance.lang='pt-BR';utterance.rate=.92;utterance.pitch=1.08;utterance.volume=1;if(selectedVoice)utterance.voice=selectedVoice;utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Falando'};utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};speechSynthesis.speak(utterance)}
-function startVoiceListening(){if(!voiceModeActive||working||('speechSynthesis'in window&&speechSynthesis.speaking)||!voiceRecognition)return;try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}catch(error){if(error.name!=='InvalidStateError'){$('voiceStatus').textContent='Não consegui iniciar o microfone. Verifique a permissão do navegador.'}}}
-function stopVoiceMode(){voiceModeActive=false;clearTimeout(voiceRestartTimer);if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop()}catch{}}if('speechSynthesis'in window)speechSynthesis.cancel();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('voiceModeButton').textContent='🎙 Iniciar conversa por voz';$('mood').textContent='● Tranquila';$('voiceStatus').textContent='Conversa por voz pausada.'}
-function toggleVoiceMode(){if(voiceModeActive){stopVoiceMode();return}const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){$('voiceStatus').textContent='Este navegador não oferece reconhecimento de fala nesta página. Tente abrir o ALEX CORE no Safari atualizado e permitir o microfone.';toast('Reconhecimento de voz não disponível neste navegador.');return}voiceRecognition=new SpeechRecognition();voiceRecognition.lang='pt-BR';voiceRecognition.continuous=false;voiceRecognition.interimResults=false;voiceRecognition.maxAlternatives=1;voiceRecognition.onresult=event=>{const spoken=event.results?.[0]?.[0]?.transcript?.trim();if(spoken){$('speech').textContent='Você: '+spoken;voiceRecognition.stop();talk(spoken,'companion')}};voiceRecognition.onerror=event=>{if(event.error==='not-allowed'||event.error==='service-not-allowed'){$('voiceStatus').textContent='Permissão do microfone negada. Autorize o microfone nas configurações do navegador.';stopVoiceMode()}else if(event.error!=='no-speech'&&event.error!=='aborted'){$('voiceStatus').textContent='Falha no reconhecimento de voz: '+event.error}};voiceRecognition.onend=()=>{if(voiceModeActive&&!working&&!(('speechSynthesis'in window)&&speechSynthesis.speaking))voiceRestartTimer=setTimeout(startVoiceListening,450)};voiceModeActive=true;$('voiceModeButton').textContent='■ Encerrar conversa por voz';$('voiceStatus').textContent='Preparando microfone…';loadVoices();startVoiceListening();if(!voiceOn){voiceOn=true;$('voiceToggle').textContent='Desativar leitura em voz alta'}}
+function loadVoices(){
+ if(!('speechSynthesis'in window)){$('voiceStatus').textContent='Este navegador não oferece síntese de voz.';return}
+ voices=speechSynthesis.getVoices();
+ const select=$('voiceSelect');if(!select)return;
+ const pt=voices.filter(v=>/^pt(-|_)?br/i.test(v.lang)||/^pt/i.test(v.lang));
+ const previous=store.get('frierenVoiceName')||selectedVoice?.name||'';
+ select.replaceChildren();
+ if(!pt.length){const option=document.createElement('option');option.value='';option.textContent='Nenhuma voz em português disponível neste aparelho';select.appendChild(option);selectedVoice=null;$('voiceStatus').textContent='Instale/ative uma voz em português nas configurações do iPhone ou navegador.';return}
+ pt.sort((a,b)=>((/^pt[-_]br/i.test(b.lang)?2:0)-(/^pt[-_]br/i.test(a.lang)?2:0))||a.name.localeCompare(b.name));
+ pt.forEach(voice=>{const option=document.createElement('option');option.value=voice.name;option.textContent=voice.name+' · '+voice.lang;select.appendChild(option)});
+ selectedVoice=pt.find(v=>v.name===previous)||pt.find(v=>/female|feminina|luciana|maria|fernanda|helena|camila/i.test(v.name))||pt[0];
+ select.value=selectedVoice.name;
+ $('voiceStatus').textContent=pt.length+' voz(es) em português disponíveis neste aparelho. A lista depende das vozes instaladas no iOS/navegador.';
+}
+function speak(text){
+ if(!('speechSynthesis'in window)){toast('Síntese de voz indisponível neste navegador.');return}
+ speechSynthesis.cancel();
+ const utterance=new SpeechSynthesisUtterance(String(text).slice(0,3500));
+ utterance.lang=selectedVoice?.lang||'pt-BR';
+ utterance.rate=Number($('voiceRate')?.value||0.92);
+ utterance.pitch=1.08;utterance.volume=1;
+ if(selectedVoice)utterance.voice=selectedVoice;
+ utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Falando'};
+ utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};
+ speechSynthesis.speak(utterance);
+}
+function startVoiceListening(){
+ if(!voiceModeActive||working||('speechSynthesis'in window&&speechSynthesis.speaking)||!voiceRecognition)return;
+ try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}
+ catch(error){if(error.name!=='InvalidStateError')$('voiceStatus').textContent='Não consegui iniciar o microfone. Verifique a permissão do navegador.'}
+}
+function stopVoiceMode(){
+ voiceModeActive=false;clearTimeout(voiceRestartTimer);
+ if(voiceRecognition){try{voiceRecognition.onend=null;voiceRecognition.stop()}catch{}}
+ if('speechSynthesis'in window)speechSynthesis.cancel();
+ $('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
+ $('voiceModeButton').textContent='🎙 Conversar por voz';$('mood').textContent='● Tranquila';$('voiceStatus').textContent='Conversa por voz pausada.';
+}
+function toggleVoiceMode(){
+ if(voiceModeActive){stopVoiceMode();return}
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){$('voiceStatus').textContent='Este navegador não disponibiliza reconhecimento de fala nesta página. No iPhone, a compatibilidade do Safari pode variar.';toast('Reconhecimento de voz indisponível neste navegador.');return}
+ voiceRecognition=new SpeechRecognition();voiceRecognition.lang='pt-BR';voiceRecognition.continuous=false;voiceRecognition.interimResults=true;voiceRecognition.maxAlternatives=1;
+ voiceRecognition.onresult=event=>{
+  let spoken='';
+  for(let i=event.resultIndex;i<event.results.length;i++){if(event.results[i].isFinal)spoken+=event.results[i][0].transcript+' '}
+  spoken=spoken.trim();
+  if(spoken){$('speech').textContent='Você: '+spoken;voiceRecognition.stop();talk(spoken,'companion')}
+ };
+ voiceRecognition.onerror=event=>{
+  if(event.error==='not-allowed'||event.error==='service-not-allowed'){$('voiceStatus').textContent='Permissão do microfone negada. Autorize o microfone nas configurações do navegador.';stopVoiceMode()}
+  else if(event.error!=='no-speech'&&event.error!=='aborted')$('voiceStatus').textContent='Falha no reconhecimento de voz: '+event.error;
+ };
+ voiceRecognition.onend=()=>{if(voiceModeActive&&!working&&!(('speechSynthesis'in window)&&speechSynthesis.speaking))voiceRestartTimer=setTimeout(startVoiceListening,500)};
+ voiceModeActive=true;$('voiceModeButton').textContent='■ Encerrar conversa por voz';$('voiceStatus').textContent='Preparando microfone…';loadVoices();startVoiceListening();
+ if(!voiceOn){voiceOn=true;$('voiceToggle').textContent='Desativar leitura em voz alta'}
+}
 if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
-$('voiceToggle').addEventListener('click',()=>{voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar leitura em voz alta':'Ativar leitura em voz alta';if(voiceOn){loadVoices();speak('Olá. Estou aqui com você.');}else if('speechSynthesis'in window)speechSynthesis.cancel()});$('voiceModeButton').addEventListener('click',toggleVoiceMode);
-$('voiceTest').addEventListener('click',()=>{loadVoices();speak('Olá. Que bom conversar com você. Vamos continuar de onde paramos.')});
+$('voiceSelect')?.addEventListener('change',()=>{
+ selectedVoice=voices.find(v=>v.name===$('voiceSelect').value)||null;
+ if(selectedVoice){store.set('frierenVoiceName',selectedVoice.name);$('voiceStatus').textContent='Voz selecionada: '+selectedVoice.name+' · '+selectedVoice.lang}
+});
+$('voiceRate')?.addEventListener('input',()=>{
+ const rate=Number($('voiceRate').value);$('voiceRateValue').textContent=rate.toFixed(2).replace('.',',')+'×';store.set('frierenVoiceRate',rate);
+});
+$('voiceToggle').addEventListener('click',()=>{
+ voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar leitura em voz alta':'Ativar leitura em voz alta';
+ if(!voiceOn&&'speechSynthesis'in window)speechSynthesis.cancel();
+});
+$('voiceModeButton').addEventListener('click',toggleVoiceMode);
+$('voiceTest').addEventListener('click',()=>{
+ loadVoices();if(!selectedVoice){toast('Nenhuma voz em português foi encontrada neste aparelho.');return}
+ speak('Esta é uma prévia da voz selecionada. Você pode escolher outra voz na lista e ajustar a velocidade.');
+});
 function setExpression(name,label){const svg=$('avatarMount').querySelector('svg');if(svg){svg.classList.remove('expression-happy','expression-curious','expression-sleepy');if(name!=='calm')svg.classList.add('expression-'+name);}const preset={calm:'relaxed',happy:'happy',curious:'surprised',sleepy:'blink'}[name]||name;const applied=frieren3dRuntime?.setExpression(preset,1);if(frieren3dRuntime&&!applied&&frieren3dActive)setFrieren3DStatus('O modelo carregado não oferece a expressão "'+preset+'".');$('mood').textContent='● '+label;}document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.expression;setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');$('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Conte-me mais. Estou ouvindo.':'Até uma maga precisa descansar um pouco.';}));$('wave').addEventListener('click',()=>{const lines=['Oi! Estou aqui.','Que bom ver você de novo.','Vamos explorar alguma ideia?'];$('speech').textContent=lines[Math.floor(Math.random()*lines.length)];setExpression('calm','Acenando');const avatarSvg=$('avatarMount').querySelector('svg');if(avatarSvg){avatarSvg.classList.remove('waving');void avatarSvg.getBoundingClientRect().width;avatarSvg.classList.add('waving');}if(frieren3dRuntime&&!frieren3dRuntime.playAnimation('waving'))setFrieren3DStatus('Este modelo não contém um clipe de animação chamado waving.');$('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-7px)'},{transform:'translateY(0)'}],{duration:700});});$('avatarMount').addEventListener('click',()=>{const svg=$('avatarMount').querySelector('svg');if(!svg)return;const next=svg.classList.contains('expression-happy')?'curious':'happy';setExpression(next,next==='happy'?'Feliz':'Curiosa');$('speech').textContent=next==='happy'?'Você tocou no meu cabelo?':'Está tentando chamar minha atenção?';});
 async function refreshAgentTasks(){
  const box=$('agentTaskList');if(!box||!accessPassword)return;
