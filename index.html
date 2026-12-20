@@ -1238,11 +1238,12 @@ $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').
 async function speak(text){
  const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
  const status=$('voiceStatus');
+ if(!accessPassword||!adminAuth){status.textContent='Entre na área administrativa para ativar a voz neural privada da Frieren.';showPage('adminLogin');return}
  try{
   if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
   if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
   status.textContent='Gerando áudio da Frieren…';
-  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
+  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({text:spoken})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.toLowerCase().includes('audio'))throw Error('O serviço não retornou áudio válido.');
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';audio.playsInline=true;
