@@ -1,4 +1,4 @@
-"""Server-side Gemini TTS using the ALEX CORE Frieren voice profile."""
+"""Server-side Gemini 3.8 TTS using the ALEX CORE Frieren voice profile."""
 import base64
 import json
 import os
@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
-DEFAULT_MODEL = "gemini-2.5-flash-preview-tts"
+DEFAULT_MODEL = "gemini-3.8-flash-tts"
 VOICE_NAME = "Achernar"
 VOICE_STYLE = (
     "Speak in natural Brazilian Portuguese with a calm, soft, adult feminine voice in a relaxed middle register. "
@@ -35,6 +35,13 @@ def _api_key():
     return ""
 
 
+def _model_name():
+    model = str(os.environ.get("GEMINI_TTS_MODEL") or DEFAULT_MODEL).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", model):
+        raise SpeechSynthesisError("Modelo de voz configurado inválido.", 503)
+    return model
+
+
 def build_tts_payload(text):
     text = str(text or "").strip()
     if not text:
@@ -42,21 +49,21 @@ def build_tts_payload(text):
     if len(text) > MAX_TEXT_CHARS:
         text = text[:MAX_TEXT_CHARS]
     return {
-        "contents": [{
-            "role": "user",
-            "parts": [{
+        "model": _model_name(),
+        "input": [{
+            "type": "user_input",
+            "content": [{
+                "type": "text",
                 "text": text,
-                "speechMetadata": {"style": VOICE_STYLE},
+                "annotations": [{
+                    "type": "speech_metadata",
+                    "style": VOICE_STYLE,
+                }],
             }],
         }],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {
-                "languageCode": "pt-BR",
-                "voiceConfig": {
-                    "prebuiltVoiceConfig": {"voiceName": VOICE_NAME},
-                },
-            },
+        "response_format": {"type": "audio"},
+        "generation_config": {
+            "speech_config": [{"voice": VOICE_NAME}],
         },
     }
 
@@ -65,17 +72,13 @@ def _request(text):
     key = _api_key()
     if not key:
         raise SpeechSynthesisError("A chave Gemini não está configurada no Render.", 503)
-    model = str(os.environ.get("GEMINI_TTS_MODEL") or DEFAULT_MODEL).strip()
-    if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", model):
-        raise SpeechSynthesisError("Modelo de voz configurado inválido.", 503)
-    url = BASE_URL + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
     body = json.dumps(build_tts_payload(text), ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(
-        url, data=body, method="POST",
+        BASE_URL + "/interactions", data=body, method="POST",
         headers={"Content-Type": "application/json", "Accept": "application/json", "x-goog-api-key": key},
     )
     try:
-        with urllib.request.urlopen(request, timeout=45) as response:
+        with urllib.request.urlopen(request, timeout=60) as response:
             return json.loads(response.read(20 * 1024 * 1024).decode("utf-8"))
     except urllib.error.HTTPError as exc:
         try:
@@ -87,7 +90,7 @@ def _request(text):
         elif exc.code == 429:
             message = "A cota de síntese de voz Gemini foi atingida."
         elif exc.code == 404:
-            message = "O modelo Gemini TTS não está disponível para esta chave. Confira GEMINI_TTS_MODEL e o acesso do projeto."
+            message = "O modelo Gemini 3.8 TTS não está disponível para esta chave ou projeto."
         elif exc.code == 400:
             message = "O Gemini TTS rejeitou a solicitação." + ((" " + str(detail)[:220]) if detail else "")
         else:
@@ -99,23 +102,34 @@ def _request(text):
         raise SpeechSynthesisError("O serviço Gemini TTS retornou uma resposta inválida.", 502) from None
 
 
+def _audio_parts(result):
+    output_audio = result.get("output_audio")
+    if isinstance(output_audio, dict):
+        yield output_audio
+    for step in result.get("steps") or []:
+        if step.get("type") != "model_output":
+            continue
+        for part in step.get("content") or []:
+            if part.get("type") == "audio":
+                yield part
+
+
 def synthesize(text):
     result = _request(text)
-    candidates = result.get("candidates") or []
-    for candidate in candidates:
-        parts = (candidate.get("content") or {}).get("parts") or []
-        for part in parts:
-            inline = part.get("inlineData") or part.get("inline_data") or {}
-            encoded = inline.get("data")
-            mime = str(inline.get("mimeType") or inline.get("mime_type") or "audio/wav").lower()
-            if encoded and mime in ("audio/wav", "audio/x-wav", "audio/pcm", "audio/l16"):
-                try:
-                    audio = base64.b64decode(encoded, validate=True)
-                except (ValueError, TypeError):
-                    raise SpeechSynthesisError("O Gemini TTS retornou áudio inválido.", 502) from None
-                if not audio or len(audio) > MAX_AUDIO_BYTES:
-                    raise SpeechSynthesisError("O áudio gerado está vazio ou excede o limite permitido.", 502)
-                if mime in ("audio/pcm", "audio/l16"):
-                    raise SpeechSynthesisError("O Gemini retornou PCM sem contêiner WAV; formato não suportado nesta versão.", 502)
-                return audio
+    for part in _audio_parts(result):
+        encoded = part.get("data")
+        mime = str(part.get("mime_type") or part.get("mimeType") or "audio/wav").lower()
+        if not encoded:
+            continue
+        if mime not in ("audio/wav", "audio/x-wav"):
+            raise SpeechSynthesisError("O Gemini retornou áudio em formato não suportado: " + mime, 502)
+        try:
+            audio = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError):
+            raise SpeechSynthesisError("O Gemini TTS retornou áudio inválido.", 502) from None
+        if not audio or len(audio) > MAX_AUDIO_BYTES:
+            raise SpeechSynthesisError("O áudio gerado está vazio ou excede o limite permitido.", 502)
+        if not audio.startswith(b"RIFF") or b"WAVE" not in audio[:16]:
+            raise SpeechSynthesisError("O Gemini não retornou um arquivo WAV válido.", 502)
+        return audio
     raise SpeechSynthesisError("O Gemini TTS não retornou uma faixa de áudio reproduzível.", 502)
