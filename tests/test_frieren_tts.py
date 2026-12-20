@@ -6,7 +6,7 @@ import frieren_tts
 
 
 class FrierenTtsTests(unittest.TestCase):
-    def test_default_payload_uses_achernar_and_brazilian_portuguese_style(self):
+    def test_default_payload_uses_gemini_38_and_frieren_fallback(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
         self.assertEqual(payload["model"], "gemini-3.8-flash-tts")
         self.assertEqual(payload["response_format"], {"type": "audio"})
@@ -15,6 +15,10 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(part["text"], "Olá, tudo bem?")
         self.assertEqual(part["annotations"][0]["type"], "speech_metadata")
         self.assertIn("Brazilian Portuguese", part["annotations"][0]["style"])
+
+    def test_custom_voice_id_is_passed_to_tts(self):
+        payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
+        self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "voice_abcdef123"}])
 
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
