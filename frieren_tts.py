@@ -3,7 +3,6 @@ import base64
 import json
 import os
 import re
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -105,15 +104,12 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
 def _resolve_voice(key):
     """Use an explicitly provisioned custom voice, otherwise a supported prebuilt voice.
 
-    Voice Design is a Vertex AI feature (v1beta1, project/location + OAuth), not
-    the Gemini Developer API. Gemini 3.8 TTS runs on the Gemini platform endpoint.
+    Gemini 3.8 TTS uses the Gemini platform API endpoint. A Gemini TTS API key
+    (GEMINI_TTS_API_KEY) can be configured separately from the chat provider key.
     """
-    global _cached_voice_id
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
         return configured
-    if _cached_voice_id:
-        return _cached_voice_id
     return FALLBACK_VOICE
 
 def _request(text):
