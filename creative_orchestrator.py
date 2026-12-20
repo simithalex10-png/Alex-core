@@ -88,7 +88,7 @@ def generate(image_engine, creative_prompt, references):
         judge = "fallback"
     selected = dict(candidates[winner])
     selected["orchestration"] = {
-        "mode": "multi_provider" if len(candidates) > 1 else "single_provider",
+        "mode": "collaborative" if len(candidates) > 1 else "single_provider",
         "providers_used": [item.get("provider") for item in candidates],
         "candidate_count": len(candidates), "judge": judge, "decision": reason,
         "provider_errors": errors
