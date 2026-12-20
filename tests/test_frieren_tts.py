@@ -6,16 +6,15 @@ import frieren_tts
 
 
 class FrierenTtsTests(unittest.TestCase):
-    def test_default_payload_uses_achernar_and_brazilian_portuguese(self):
+    def test_default_payload_uses_achernar_and_brazilian_portuguese_style(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
-        config = payload["generationConfig"]
-        self.assertEqual(config["responseModalities"], ["AUDIO"])
-        self.assertEqual(config["speechConfig"]["languageCode"], "pt-BR")
-        self.assertEqual(
-            config["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"],
-            "Achernar",
-        )
-        self.assertIn("calm", payload["contents"][0]["parts"][0]["speechMetadata"]["style"])
+        self.assertEqual(payload["model"], "gemini-3.8-flash-tts")
+        self.assertEqual(payload["response_format"], {"type": "audio"})
+        self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "Achernar"}])
+        part = payload["input"][0]["content"][0]
+        self.assertEqual(part["text"], "Olá, tudo bem?")
+        self.assertEqual(part["annotations"][0]["type"], "speech_metadata")
+        self.assertIn("Brazilian Portuguese", part["annotations"][0]["style"])
 
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
@@ -23,18 +22,28 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_text_is_capped(self):
         payload = frieren_tts.build_tts_payload("a" * 5000)
-        self.assertEqual(len(payload["contents"][0]["parts"][0]["text"]), 3500)
+        self.assertEqual(len(payload["input"][0]["content"][0]["text"]), 3500)
 
-    def test_synthesize_extracts_wav_audio(self):
-        wav = b"RIFF" + b"test-audio"
-        response = {"candidates": [{"content": {"parts": [{
-            "inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}
-        }]}}]}
+    def test_synthesize_extracts_wav_audio_from_interaction_steps(self):
+        wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
+        response = {"steps": [{"type": "model_output", "content": [{
+            "type": "audio", "mime_type": "audio/wav",
+            "data": base64.b64encode(wav).decode("ascii"),
+        }]}]}
         with patch.object(frieren_tts, "_request", return_value=response):
             self.assertEqual(frieren_tts.synthesize("Teste de voz"), wav)
 
     def test_synthesize_rejects_missing_audio(self):
-        with patch.object(frieren_tts, "_request", return_value={"candidates": []}):
+        with patch.object(frieren_tts, "_request", return_value={"steps": []}):
+            with self.assertRaises(frieren_tts.SpeechSynthesisError):
+                frieren_tts.synthesize("Teste de voz")
+
+    def test_synthesize_rejects_invalid_wav_header(self):
+        response = {"steps": [{"type": "model_output", "content": [{
+            "type": "audio", "mime_type": "audio/wav",
+            "data": base64.b64encode(b"not-a-wav").decode("ascii"),
+        }]}]}
+        with patch.object(frieren_tts, "_request", return_value=response):
             with self.assertRaises(frieren_tts.SpeechSynthesisError):
                 frieren_tts.synthesize("Teste de voz")
 
