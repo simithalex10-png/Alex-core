@@ -40,11 +40,14 @@ def validate_plan_steps(steps, max_steps=8):
         priority = str(step.get("priority") or "normal")
         if priority not in ("low", "normal", "high"):
             raise ValueError("Prioridade inválida.")
+        timeout = step.get("timeout_seconds", 60)
+        if isinstance(timeout, bool) or not isinstance(timeout, int):
+            raise ValueError("O tempo limite da subtarefa deve ser um número inteiro.")
         normalized.append({
             "id": key, "title": str(step.get("title") or "Subtarefa %d" % i)[:160],
             "tool": tool, "arguments": args, "agent_id": agent,
             "depends_on": deps, "priority": priority,
-            "timeout_seconds": max(10, min(120, int(step.get("timeout_seconds", 60)))),
+            "timeout_seconds": max(10, min(120, timeout)),
         })
     graph = {item["id"]: item["depends_on"] for item in normalized}
     visiting, visited = set(), set()
