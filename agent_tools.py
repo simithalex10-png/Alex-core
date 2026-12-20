@@ -65,8 +65,9 @@ def validate_tool_arguments(name, args):
     if set(args)-allowed or required-set(args):
         raise ValueError("Parâmetros ausentes ou não autorizados para "+name+".")
     for key,value in args.items():
-        if key == "limit":
-            if isinstance(value,bool) or not isinstance(value,int) or (key == "run_id" and value < 1):
+        if key in ("limit", "run_id"):
+            if (isinstance(value,bool) or not isinstance(value,int)
+                    or (key == "run_id" and value < 1)):
                 raise ValueError("O limite ou identificador deve ser um inteiro positivo.")
         elif not isinstance(value,str):
             raise ValueError("O parâmetro "+key+" deve ser texto.")
