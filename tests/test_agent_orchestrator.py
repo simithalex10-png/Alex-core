@@ -61,5 +61,26 @@ class OrchestratorDagTests(unittest.TestCase):
         self.assertFalse(dependencies_satisfied("c", ["b"], {"a"}))
 
 
+    def test_accepts_github_branch_and_file_write_only_for_developer(self):
+        plan = [
+            {"id":"branch","tool":"github_create_branch","arguments":{"branch_name":"autopilot/quality-fix"},"agent_id":"developer"},
+            {"id":"write","tool":"github_commit_file","arguments":{
+                "path":"agent_tools.py","branch":"autopilot/quality-fix",
+                "content":"# reviewed patch","message":"Apply reviewed patch"
+            },"agent_id":"developer","depends_on":["branch"]},
+        ]
+        result = validate_plan_steps(plan)
+        self.assertEqual([item["tool"] for item in result], ["github_create_branch","github_commit_file"])
+        self.assertEqual(result[1]["depends_on"], ["branch"])
+
+    def test_rejects_github_write_tool_assigned_to_other_specialist(self):
+        plan = [{
+            "id":"write","tool":"github_create_branch",
+            "arguments":{"branch_name":"autopilot/unsafe"},"agent_id":"analyst"
+        }]
+        with self.assertRaisesRegex(ValueError, "não autorizado"):
+            validate_plan_steps(plan)
+
+
 if __name__ == "__main__":
     unittest.main()
