@@ -73,6 +73,10 @@ class OrchestratorDagTests(unittest.TestCase):
         self.assertEqual([item["tool"] for item in result], ["github_create_branch","github_commit_file"])
         self.assertEqual(result[1]["depends_on"], ["branch"])
 
+    def test_accepts_ci_check_for_developer_only(self):
+        plan = [{"id":"ci","tool":"github_check_ci","arguments":{"commit_sha":"a"*40},"agent_id":"developer"}]
+        self.assertEqual(validate_plan_steps(plan)[0]["tool"], "github_check_ci")
+
     def test_rejects_github_write_tool_assigned_to_other_specialist(self):
         plan = [{
             "id":"write","tool":"github_create_branch",
