@@ -290,9 +290,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-section-label"><span>✧</span> Conversa</div>
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
-   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz local</button></div>
-   <div class="voice-preferences live-voice-preferences"><label for="liveVoiceSelect">Voz feminina da conversa em tempo real</label><select id="liveVoiceSelect" aria-label="Selecionar voz feminina do Gemini Live"><option value="Aoede">Aoede · leve e descontraída</option></select><small>Vozes reais do catálogo Gemini. A escolha é aplicada ao iniciar uma nova conversa ao vivo.</small></div>
-<div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.92"></div>
+   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button></div>
+   <div class="voice-preferences"><strong>Voz principal: Frieren · Gemini TTS</strong><small>Síntese neural no servidor, em português brasileiro. Não usa vozes instaladas no celular ou navegador.</small><select id="liveVoiceSelect" hidden aria-hidden="true"><option value="Achernar" selected>Frieren</option></select></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -342,6 +341,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="vision-layout">
   <div class="panel vision-form">
    <div class="field-wrap"><label for="visionPrompt">O que vamos criar?</label><textarea id="visionPrompt" maxlength="5000" placeholder="Descreva personagem, cenário, iluminação, estilo artístico, enquadramento e detalhes importantes..."></textarea></div>
+   <div class="field-wrap"><label for="visionDomain">Modo de criação</label><select id="visionDomain" class="select"><option value="general">Geral</option><option value="adult_private">Adulto privado · personagens fictícios adultos e conteúdo consensual</option></select><p class="foot">O modo orienta o prompt. Cada provedor mantém suas próprias regras e filtros.</p></div>
+   <div class="field-wrap"><label>Orquestração inteligente</label><p class="foot">Gemini e OpenAI trabalham em paralelo. Uma IA avaliadora compara os resultados e escolhe a melhor imagem automaticamente. Você não precisa selecionar provedores.</p></div>
    <div class="field-wrap"><label for="visionStyle">Direção criativa</label><select id="visionStyle" class="select"><option value="">Deixar a IA interpretar</option><option value="cinematic digital art, rich atmosphere">Arte digital cinematográfica</option><option value="anime illustration, expressive character design">Anime / ilustração</option><option value="photorealistic photography, natural lighting">Fotografia realista</option><option value="fantasy concept art, intricate environment">Fantasia / concept art</option><option value="editorial fashion photography, studio lighting">Moda / editorial</option><option value="minimalist graphic design, clean geometry">Design minimalista</option></select></div>
    <div class="field-wrap" style="border:1px solid var(--line);border-radius:14px;padding:12px">
     <label for="visionIdentitySelect">Identidade visual persistente</label>
@@ -403,6 +404,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <div class="field-wrap"><label for="visionVideoTaskId">ID da tarefa</label><input id="visionVideoTaskId" class="field" placeholder="Será preenchido após o envio"></div>
     <div class="settings-actions"><button class="btn" id="visionVideoCheck" type="button">Consultar status</button></div>
     <p class="foot" id="visionVideoTaskStatus" role="status">Nenhuma tarefa enviada. O modo de quadros-chave permanece disponível.</p>
+    <video id="visionVideoPreview" controls playsinline hidden style="width:100%;max-height:520px;border-radius:12px;background:#08070c;margin-top:12px"></video>
+    <div class="settings-actions"><button class="btn" id="visionVideoDownload" type="button" disabled>↓ Baixar MP4</button></div>
    </div>
    <div class="settings-actions"><button class="btn primary" id="visionGenerate" type="button">✧ Gerar imagem</button><button class="btn" id="visionSurprise" type="button">✦ Criar ideia com IA</button><button class="btn" id="visionCharacter" type="button">♙ Usar personagem ativo</button><button class="btn" id="visionClear" type="button">Limpar</button></div>
    <p class="foot" id="visionStatus" role="status">A geração depende de uma chave e de cota disponíveis no provedor. Não há limite diário adicional imposto pelo ALEX CORE.</p>
@@ -489,7 +492,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
-let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=false,voices=[],selectedVoice=null,working=false;
+let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
@@ -698,11 +701,32 @@ function renderCinematicSceneEditor(project){
    input.addEventListener('input',()=>{scene[key]=type==='number'?Number(input.value):input.value});
    wrap.append(caption,input);card.appendChild(wrap);
   });
+  if(scene.generated_asset_id){
+   const preview=document.createElement('img');preview.alt='Quadro gerado para '+(scene.title||'cena');preview.style.cssText='display:block;width:min(100%,420px);max-height:260px;object-fit:contain;border-radius:12px;margin:10px 0;background:#090811';
+   fetch('/api/creative/assets?id='+encodeURIComponent(scene.generated_asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{preview.src=URL.createObjectURL(blob)}).catch(()=>{preview.alt='Quadro salvo, mas a prévia não pôde ser carregada.'});
+   card.appendChild(preview);
+  }
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover cena';
   remove.addEventListener('click',()=>{project.scenes.splice(index,1);project.scenes.forEach((item,i)=>item.order=i+1);renderCinematicSceneEditor(project)});
   card.appendChild(remove);box.appendChild(card);
  });
- const actions=document.createElement('div');actions.className='settings-actions';
+ const actions=document.createElement('div');actions.className='settings-actions'; const generateFrames=document.createElement('button');generateFrames.type='button';generateFrames.className='btn primary';generateFrames.textContent='Gerar quadros das cenas';
+ generateFrames.addEventListener('click',async()=>{
+  if(!project.id){toast('Salve o projeto antes de gerar os quadros.');return}
+  if(!project.scenes.length){toast('Adicione pelo menos uma cena.');return}
+  if(project.scenes.length>8){toast('Gere no máximo 8 cenas por lote. Remova ou divida as demais.');return}
+  generateFrames.disabled=true;generateFrames.textContent='Gerando quadros…';
+  try{
+   const data=await adminRequest('/api/creative/scenes/generate',{method:'POST',body:JSON.stringify({character_id:project.character_id,domain:$('visionDomain').value,scenes:project.scenes})});
+   (data.generated||[]).forEach(item=>{const scene=project.scenes[item.scene_order-1];if(scene){scene.generated_asset_id=item.asset_id;scene.generation_id=item.generation_id;scene.generated_provider=item.provider;scene.generated_model=item.model}});
+   const saved=await adminRequest('/api/creative/video-projects',{method:'POST',body:JSON.stringify({id:project.id,project})});
+   const stored=saved.project.project||saved.project;window.visionCurrentProject=stored;renderCinematicSceneEditor(stored);
+   const failed=(data.failures||[]).length;
+   toast((data.generated||[]).length+' quadro(s) gerado(s) e salvo(s).'+(failed?' '+failed+' falharam.':''));
+  }catch(error){toast('Falha ao gerar quadros: '+error.message)}
+  finally{generateFrames.disabled=false;generateFrames.textContent='Gerar quadros das cenas'}
+ });
+
  const add=document.createElement('button');add.type='button';add.className='btn';add.textContent='Adicionar cena';
  add.addEventListener('click',()=>{project.scenes.push({title:'Nova cena',description:'',duration_seconds:6,keyframes:[]});renderCinematicSceneEditor(project)});
  const versions=document.createElement('button');versions.type='button';versions.className='btn';versions.textContent='Versões do projeto';
@@ -715,7 +739,7 @@ function renderCinematicSceneEditor(project){
   }catch(error){toast('Falha ao salvar cenas: '+error.message)}
   finally{save.disabled=false}
  });
- actions.append(add,versions,save);box.appendChild(actions);
+ actions.append(add,versions,save,generateFrames);box.appendChild(actions);
 }
 $('visionPipelinePlan').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
@@ -748,7 +772,7 @@ $('visionVideoGenerate').addEventListener('click',async()=>{
  const button=$('visionVideoGenerate');button.disabled=true;
  try{
   const data=await adminRequest('/api/creative/video/generate',{method:'POST',body:JSON.stringify({
-   character_id:characterId,prompt,image_asset_id:$('visionVideoStartFrame').value||undefined,
+   character_id:characterId,prompt,domain:$('visionDomain').value,image_asset_id:$('visionVideoStartFrame').value||undefined,
    duration_seconds:Number($('visionVideoDuration').value),aspect_ratio:$('visionVideoRatio').value
   })});
   $('visionVideoTaskId').value=data.task.task_id;
@@ -757,12 +781,31 @@ $('visionVideoGenerate').addEventListener('click',async()=>{
  }catch(error){$('visionVideoTaskStatus').textContent=error.message;toast('Vídeo: '+error.message)}
  finally{button.disabled=false}
 });
+$('visionVideoDownload').addEventListener('click',async()=>{
+ const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
+ const button=$('visionVideoDownload');button.disabled=true;
+ try{
+  const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+  if(!response.ok){let detail='Falha ao baixar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=url;link.download='alex-core-video.mp4';document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Download do vídeo iniciado.');
+ }catch(error){toast(error.message)}finally{button.disabled=false}
+});
 $('visionVideoCheck').addEventListener('click',async()=>{
  const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
  try{
   const data=await adminRequest('/api/creative/video/tasks?id='+encodeURIComponent(id));
   const task=data.task;
-  $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.output_uri?' · Arquivo privado no GCS: '+task.output_uri:'')+(task.error?' · '+task.error:'');
+  $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
+  if(task.status==='succeeded'){
+   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+   if(!response.ok){let detail='Falha ao carregar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+   const blob=await response.blob(),videoUrl=URL.createObjectURL(blob),player=$('visionVideoPreview');
+   if(player.dataset.objectUrl)URL.revokeObjectURL(player.dataset.objectUrl);
+   player.src=videoUrl;player.dataset.objectUrl=videoUrl;player.hidden=false;
+   $('visionVideoDownload').disabled=false;$('visionVideoTaskStatus').textContent='Vídeo pronto · MP4 carregado e disponível para reprodução.';
+  }
  }catch(error){$('visionVideoTaskStatus').textContent=error.message}
 });
 $('visionSaveFilm').addEventListener('click',async()=>{
@@ -802,10 +845,10 @@ async function generateVisionImage(){
  const style=$('visionStyle').value;
  const fullPrompt=style?prompt+'\\n\\nArt direction: '+style:prompt;
  const button=$('visionGenerate');button.disabled=true;button.textContent='Gerando…';
- $('visionStatus').textContent='O provedor está criando sua imagem. Isso pode levar alguns instantes.';
+ $('visionStatus').textContent='A equipe multimodelo está criando alternativas, comparando os resultados e selecionando a melhor imagem.';
  $('visionProvider').textContent='PROCESSANDO';
  try{
-  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt:fullPrompt,domain:$('visionDomain').value,provider:'auto',character_id:$('visionIdentitySelect').value||undefined,variation_count:Number($('visionVariations').value)||1,scene_components:{scene:$('visionPrompt').value,wardrobe:$('visionIdentityWardrobe').value,pose:$('visionPose').value,expression:$('visionExpression').value,lighting:$('visionLighting').value,framing:$('visionFraming').value,aspect_ratio:$('visionAspect').value,art_direction:$('visionStyle').value}})});
   if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
   visionImageData=data.image;visionGenerationId=data.generation_id||'';
   const image=document.createElement('img');image.alt='Imagem criada pelo ALEX VISION';image.src=visionImageData;
@@ -818,7 +861,7 @@ async function generateVisionImage(){
   $('visionProvider').textContent=String(data.provider||'IA').toUpperCase();
   $('visionModel').textContent=data.model||'Imagem gerada';
   $('visionDownload').disabled=false;
-  $('visionStatus').textContent='Imagem criada. Referências utilizadas: '+(data.reference_count||0)+'. Histórico: '+(visionGenerationId?'salvo':'não vinculado a personagem')+'.';
+  $('visionStatus').textContent='Imagem selecionada pela equipe de IAs. Modelos: '+((data.orchestration&&data.orchestration.providers_used)||[data.provider||'IA']).join(', ')+'. Avaliação: '+((data.orchestration&&data.orchestration.judge)||'automática')+'. Referências: '+(data.reference_count||0)+'.';
   if(data.variations&&data.variations.length>1){const count=document.createElement('p');count.className='foot';count.textContent=data.variations.length+' variações geradas.';$('visionPreview').appendChild(count)}
   if(visionGenerationId)loadVisualHistory().catch(()=>{});
   toast('Imagem gerada pelo ALEX VISION.');
@@ -1099,6 +1142,22 @@ async function requestStatus(){
  $('chatHint').textContent=(online.length?'Chaves detectadas: '+online.map(x=>x.label).join(', ')+'. A conexão real precisa ser confirmada no botão Testar do painel administrativo. ':'')+(local?'Modelos locais: '+data.models.join(', ')+'. ':'')+'No iPhone hospedado, use um provedor online. Offline exige servidor com Ollama acessível.';
  $('adminServer').textContent='Conectado';
  $('adminProviders').textContent=String(online.length);
+ const privateProviderMap=new Map((data.providers||[]).map(item=>[item.id,item]));
+ ['creatorProvider','adultProvider'].forEach(id=>{
+  const select=$(id);if(!select)return;
+  Array.from(select.options).forEach(option=>{
+   const item=privateProviderMap.get(option.value);
+   if(!item)return;
+   option.disabled=!item.configured;
+   option.textContent=(item.label||option.textContent.replace(/ · sem chave$/,''))+(item.configured?'':' · sem chave');
+  });
+  const selected=privateProviderMap.get(select.value);
+  if(!selected?.configured){const first=Array.from(select.options).find(option=>!option.disabled);if(first)select.value=first.value}
+ });
+ if($('adultStatus'))$('adultStatus').textContent=online.some(item=>item.id==='gemini')
+  ?'Provedores sem chave ficam desativados. O Gemini está conectado, mas aplica suas próprias políticas e pode recusar pedidos explícitos.'
+  :'Nenhum provedor de chat está configurado. Adicione uma chave compatível no Render para ativar este espaço.';
+
  $('adminLocal').textContent=local?(data.models.length+' modelo(s)'):'Indisponível';
  const list=$('providerList');list.replaceChildren();
  (data.providers||[]).forEach(provider=>{const row=document.createElement('div');row.className='provider-row';const name=document.createElement('strong');name.textContent=provider.label||provider.id||'Provedor';const detail=document.createElement('span');detail.textContent=provider.configured?'Chave detectada · teste pendente':'Não configurado';const test=document.createElement('button');test.type='button';test.className='provider-test';test.textContent=provider.configured?'Testar':'Sem chave';test.disabled=!provider.configured;test.dataset.testProvider=provider.id;const state=document.createElement('i');state.className='provider-state '+(provider.configured?'pending':'offline');state.setAttribute('aria-label',provider.configured?'Chave detectada; conexão não testada':'Não configurado');row.append(name,detail,test,state);list.appendChild(row)});
@@ -1140,7 +1199,7 @@ $('characterForm').addEventListener('submit',event=>{event.preventDefault();cons
 renderCharacters();
 document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('prompt').value=b.dataset.prompt;$('prompt').focus()}));$('exportChat').addEventListener('click',()=>{const transcript=history.map(m=>(m.role==='user'?'Você':'ALEX CORE')+':\n'+m.content).join('\n\n');if(!transcript){toast('Ainda não há conversa para exportar.');return}const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='alex-core-conversa.txt';a.click();URL.revokeObjectURL(url);toast('Conversa exportada.')});
 $('saveSettings').addEventListener('click',async()=>{persona=$('persona').value;memory=$('memory').value;store.set('persona',persona);store.set('memory',memory);if(accessPassword&&lastStatus?.database&&memory.trim()){try{await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4,memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value)||30})});toast('Instruções e memória salvas no servidor.')}catch(error){toast('Salvo localmente; servidor: '+error.message)}}else toast('Salvo neste aparelho. Para sincronizar, conecte o banco e entre como administrador.')});
-function resetConversation(){history=[];conversationId='conv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);persistLocalHistory();renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if('speechSynthesis'in window)speechSynthesis.cancel();toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
+function resetConversation(){history=[];conversationId='conv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);persistLocalHistory();renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
 async function talk(message,target='chat'){
  if(working||!message.trim())return;
@@ -1170,75 +1229,42 @@ async function talk(message,target='chat'){
   history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
   if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
   if(target==='chat'){pending.textContent=cleanAIMessage(answer)}
-  else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila');if(voiceOn)speak(answer)}
+  else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila')}
+   if(voiceOn)speak(answer)
  }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
-function loadVoices(){
- if(!('speechSynthesis'in window)){$('voiceStatus').textContent='Este navegador não oferece síntese de voz.';return}
- voices=speechSynthesis.getVoices();
- const select=$('voiceSelect');if(!select)return;
- const pt=voices.filter(v=>/^pt(-|_)?br/i.test(v.lang)||/^pt/i.test(v.lang));
- const previous=store.get('frierenVoiceName')||selectedVoice?.name||'';
- select.replaceChildren();
- if(!pt.length){const option=document.createElement('option');option.value='';option.textContent='Nenhuma voz em português disponível neste aparelho';select.appendChild(option);selectedVoice=null;$('voiceStatus').textContent='Instale/ative uma voz em português nas configurações do iPhone ou navegador.';return}
- pt.sort((a,b)=>((/^pt[-_]br/i.test(b.lang)?2:0)-(/^pt[-_]br/i.test(a.lang)?2:0))||a.name.localeCompare(b.name));
- pt.forEach(voice=>{const option=document.createElement('option');option.value=voice.name;option.textContent=voice.name+' · '+voice.lang;select.appendChild(option)});
- selectedVoice=pt.find(v=>v.name===previous)||pt.find(v=>/female|feminina|luciana|maria|fernanda|helena|camila/i.test(v.name))||pt[0];
- select.value=selectedVoice.name;
- $('voiceStatus').textContent=pt.length+' voz(es) em português disponíveis neste aparelho. A lista depende das vozes instaladas no iOS/navegador.';
-}
-function speak(text){
- if(!('speechSynthesis'in window)){toast('Síntese de voz indisponível neste navegador.');return}
- speechSynthesis.cancel();
- const utterance=new SpeechSynthesisUtterance(String(text).slice(0,3500));
- utterance.lang=selectedVoice?.lang||'pt-BR';
- utterance.rate=Number($('voiceRate')?.value||0.92);
- utterance.pitch=1.08;utterance.volume=1;
- if(selectedVoice)utterance.voice=selectedVoice;
- utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Falando'};
- utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};
- speechSynthesis.speak(utterance);
+async function speak(text){
+ const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
+ try{
+  if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
+  if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
+  $('voiceStatus').textContent='Gerando áudio da Frieren…';
+  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
+  const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
+  frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
+  audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Achernar · Português brasileiro'};
+  audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
+  audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false)};
+  try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
+ }catch(error){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast(error.message||'Falha na voz neural da Frieren.')}
 }
 function startVoiceListening(){
- if(!voiceModeActive||working||('speechSynthesis'in window&&speechSynthesis.speaking)||!voiceRecognition)return;
+ if(!voiceModeActive||working||(frierenAudio&&!frierenAudio.paused)||!voiceRecognition)return;
  try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}
  catch(error){if(error.name!=='InvalidStateError')$('voiceStatus').textContent='Não consegui iniciar o microfone. Verifique a permissão do navegador.'}
 }
 let liveSession=null,liveClient=null,liveTransport=null,liveMediaStream=null,liveAudioElement=null,liveInteractionId=null,liveReceiveTask=null;
 let liveTranscriptBuffers={};
-async function loadLiveVoices(){
- const select=$('liveVoiceSelect');if(!select)return;
- try{
-  const response=await fetch('/api/live/voices');const data=await response.json();
-  if(!response.ok)throw Error(data.error||'Catálogo indisponível');
-  const list=Array.isArray(data.voices)?data.voices:[];
-  if(!list.length)throw Error('Nenhuma voz feminina retornada pelo provedor');
-  const previous=store.get('frierenLiveVoice','Achernar');
-  select.replaceChildren();
-  list.forEach(item=>{
-   const option=document.createElement('option');option.value=item.id;
-   option.textContent=item.id==='Achernar'?'Frieren · suave e serena (perfil inspirado, não é a voz original)':item.id+' · '+(item.description||'Voz feminina')+(item.language?' · '+item.language:'');
-   select.appendChild(option);
-  });
-  select.value=list.some(item=>item.id===previous)?previous:list[0].id;
-  store.set('frierenLiveVoice',select.value);
-  $('voiceStatus').textContent=data.providerConnected
-   ? list.length+' vozes femininas recebidas do catálogo Gemini Live.'
-   : list.length+' vozes predefinidas. Catálogo remoto não validado: '+(data.warning||'verifique a chave e o acesso ao Gemini Live.');
- }catch(error){
-  $('voiceStatus').textContent='Catálogo remoto indisponível; usando vozes femininas principais verificadas. '+(error.message||'');
- }
-}
-$('liveVoiceSelect')?.addEventListener('change',()=>store.set('frierenLiveVoice',$('liveVoiceSelect').value));
 function livePersona(){
  const character=activeCharacter();
  const recent=history.slice(-12).map(item=>(item.role==='user'?'Alex':'Frieren')+': '+String(item.content||'').slice(0,900)).join('\\n');
  return [persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
 }
 async function stopLiveVoiceMode(){
- const session=liveSession;liveSession=null;voiceModeActive=false;
+ const session=liveSession;liveSession=null;voiceModeActive=false;if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
  $('voiceModeButton').textContent='🎙 Conversar por voz ao vivo';$('liveVoiceSelect').disabled=false;
  $('mood').textContent='● Tranquila';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
  try{if(session?.complete)await session.complete()}catch{}
@@ -1252,7 +1278,7 @@ async function consumeLiveEvents(session){
  try{
   for await(const event of session.receive()){
    if(!liveSession)return;
-   if(event.event_type==='interaction.connected'){$('voiceStatus').textContent='Conectada. Estou ouvindo você.';$('mood').textContent='● Ouvindo'}
+   if(event.event_type==='interaction.connected'){$('voiceStatus').textContent='Conectada. A fala da Frieren é sintetizada pelo Gemini TTS.';$('mood').textContent='● Ouvindo'}
    if(event.event_type==='interaction.status_update'){
     const status=event.status||event.status_update?.status;
     if(status==='in_progress'){$('mood').textContent='● Pensando';$('portrait').classList.add('talking')}
@@ -1274,12 +1300,12 @@ async function consumeLiveEvents(session){
      const role=entry.source==='user'?'user':'assistant';
      history.push({role,content:entry.text});history=history.slice(-80);persistLocalHistory();
      if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico ao vivo não sincronizado:',error.message));
-     if(role==='assistant'){$('speech').textContent=entry.text;setExpression('calm','Ouvindo')}
+     if(role==='assistant'){$('speech').textContent=entry.text;setExpression('calm','Ouvindo');if(voiceOn)speak(entry.text)}
      else $('voiceStatus').textContent='Você: '+entry.text;
     }
     delete liveTranscriptBuffers[id];
    }
-   if(event.event_type==='output.interrupted'){$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking')}
+   if(event.event_type==='output.interrupted'){if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}$('mood').textContent='● Ouvindo';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false)}
    if(event.event_type==='interaction.requires_reconnection'){
     $('voiceStatus').textContent='Reconectando à conversa…';
     try{
@@ -1305,7 +1331,7 @@ async function startLiveVoiceMode(){
   const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   liveMediaStream=stream;
-  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:$('liveVoiceSelect')?.value||'Aoede',persona:livePersona()})});
+  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:'Achernar',persona:livePersona()})});
   const credentials=await response.json();
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
   liveInteractionId=credentials.interactionId;
@@ -1314,11 +1340,7 @@ async function startLiveVoiceMode(){
   const session=await liveClient.interactions.connect(credentials.interactionId,{transport:liveTransport,api_version:'v1beta'},{timeout_ms:30000});
   liveSession=session;voiceModeActive=true;$('liveVoiceSelect').disabled=true;
   button.textContent='■ Encerrar conversa ao vivo';$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Conectada ao Gemini Live. Fale naturalmente; você pode interromper a Frieren.';
-  audio.muted=false;
-  try{await audio.play()}catch{
-   audio.controls=true;audio.style.cssText='position:fixed;width:min(320px,90vw);height:42px;opacity:1;pointer-events:auto;bottom:14px;left:50%;transform:translateX(-50%);z-index:9999';
-   $('voiceStatus').textContent='Conectada, mas o Safari bloqueou a reprodução automática. Toque em ▶ no controle de áudio para ouvir a Frieren.';
-  }
+  audio.muted=true;
   liveReceiveTask=consumeLiveEvents(session);
  }catch(error){
   if(liveMediaStream){liveMediaStream.getTracks().forEach(track=>track.stop());liveMediaStream=null}
@@ -1330,26 +1352,13 @@ async function startLiveVoiceMode(){
 }
 function stopVoiceMode(){return stopLiveVoiceMode()}
 function toggleVoiceMode(){return startLiveVoiceMode()}
-window.addEventListener('pagehide',()=>{try{liveSession?.detach()}catch{};if(liveMediaStream)liveMediaStream.getTracks().forEach(track=>track.stop());if(liveAudioElement){liveAudioElement.pause();liveAudioElement.srcObject=null;liveAudioElement.remove()}});
-if('speechSynthesis'in window)speechSynthesis.onvoiceschanged=loadVoices;
-loadLiveVoices();
-$('voiceSelect')?.addEventListener('change',()=>{
- selectedVoice=voices.find(v=>v.name===$('voiceSelect').value)||null;
- if(selectedVoice){store.set('frierenVoiceName',selectedVoice.name);$('voiceStatus').textContent='Voz selecionada: '+selectedVoice.name+' · '+selectedVoice.lang}
-});
-const savedVoiceRate=Number(store.get('frierenVoiceRate',0.92));if(Number.isFinite(savedVoiceRate)&&$('voiceRate')){$('voiceRate').value=String(Math.max(0.75,Math.min(1.2,savedVoiceRate)));$('voiceRateValue').textContent=Number($('voiceRate').value).toFixed(2).replace('.',',')+'×'}
-$('voiceRate')?.addEventListener('input',()=>{
- const rate=Number($('voiceRate').value);$('voiceRateValue').textContent=rate.toFixed(2).replace('.',',')+'×';store.set('frierenVoiceRate',rate);
-});
+window.addEventListener('pagehide',()=>{try{liveSession?.detach()}catch{};if(frierenAudio)frierenAudio.pause();if(frierenAudioUrl)URL.revokeObjectURL(frierenAudioUrl);if(liveMediaStream)liveMediaStream.getTracks().forEach(track=>track.stop());if(liveAudioElement){liveAudioElement.pause();liveAudioElement.srcObject=null;liveAudioElement.remove()}});
+$('voiceStatus').textContent='Voz principal ativa: Gemini TTS · Achernar · pt-BR.';
 $('voiceToggle').addEventListener('click',()=>{
- voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar leitura em voz alta':'Ativar leitura em voz alta';
- if(!voiceOn&&'speechSynthesis'in window)speechSynthesis.cancel();
+ voiceOn=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';
+ if(!voiceOn&&frierenAudio){frierenAudio.pause();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila'}
 });
-$('voiceModeButton').addEventListener('click',toggleVoiceMode);
-$('voiceTest').addEventListener('click',()=>{
- loadVoices();if(!selectedVoice){toast('Nenhuma voz em português foi encontrada neste aparelho.');return}
- speak('Esta é uma prévia da voz selecionada. Você pode escolher outra voz na lista e ajustar a velocidade.');
-});
+$('voiceTest').addEventListener('click',()=>speak('Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.'));
 function setExpression(name,label){
  const portrait=$('portrait');portrait.classList.remove('expression-happy','expression-curious','expression-sleepy');
  if(name!=='calm')portrait.classList.add('expression-'+name);
