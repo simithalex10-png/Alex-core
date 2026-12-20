@@ -108,6 +108,27 @@ class CoreApiTests(unittest.TestCase):
         self.assertTrue(servidor.validate_admin_session_token(body["session_token"], "test-admin-password"))
         self.assertEqual(body["session_expires_in"], 28800)
 
+    def test_private_editor_html_requires_server_validated_admin_session(self):
+        request = urllib.request.Request(self.base + "/api/private-character-editor")
+        with self.assertRaises(urllib.error.HTTPError) as denied:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(denied.exception.code, 401)
+        self.assertIn("Acesso protegido", denied.exception.read().decode("utf-8"))
+        token = servidor.create_admin_session_token("test-admin-password")
+        request = urllib.request.Request(
+            self.base + "/api/private-character-editor",
+            headers={"X-Alex-Session": token, "Accept": "text/html"},
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:
+            body = response.read().decode("utf-8")
+            self.assertEqual(response.status, 200)
+            self.assertTrue(response.headers.get("Cache-Control", "").startswith("no-store"))
+            self.assertIn("Editor 3D de personagem", body)
+            self.assertIn("Palco 3D", body)
+
+    def test_private_editor_app_cannot_be_fetched_as_public_static_asset(self):
+        self.assertIsNone(servidor.resolve_static_asset("/private-character-editor-app.html"))
+
     def test_provider_telemetry_requires_admin_authentication(self):
         status, body = self.request("/api/provider-telemetry")
         self.assertEqual(status, 401)
