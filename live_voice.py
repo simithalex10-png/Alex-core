@@ -8,7 +8,7 @@ import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 FEMALE_CORE_VOICES = [
-    {"id": "Achernar", "description": "Suave", "gender": "female", "source": "core"},
+    {"id": "Achernar", "description": "Perfil Frieren: suave, serena e contemplativa (inspirado; não é a voz original)", "gender": "female", "source": "core"},
     {"id": "Aoede", "description": "Leve e descontraída", "gender": "female", "source": "core"},
     {"id": "Autonoe", "description": "Clara e brilhante", "gender": "female", "source": "core"},
     {"id": "Callirrhoe", "description": "Tranquila e natural", "gender": "female", "source": "core"},
