@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
+            "plan_task", "analyze_python", "draft_code_change", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -33,6 +33,18 @@ class AgentToolTests(unittest.TestCase):
         result = run_tool("creative_ideation", {"brief":"Criar um conceito para o ALEX CORE."})
         self.assertEqual(result["model"], "gemini-test-model")
         self.assertIn("Três conceitos", result["concepts"])
+        mocked.assert_called_once()
+
+    @patch("servidor.remote_chat", return_value=('{"summary":"Adicionar função","files":[{"path":"helper.py","content":"def answer():\\n    return 42\\n"}],"tests":["python -m unittest"]}', "gemini-test-model"))
+    def test_draft_code_change_returns_validated_unapplied_proposal(self, mocked):
+        result = run_tool("draft_code_change", {
+            "objective": "Criar helper",
+            "repository_context": "Projeto Python"
+        })
+        self.assertEqual(result["model"], "gemini-test-model")
+        self.assertEqual(result["files"][0]["path"], "helper.py")
+        self.assertEqual(result["execution"], "not_executed")
+        self.assertIn("não aplicada", result["note"])
         mocked.assert_called_once()
 
     def test_tool_rejects_extra_arguments(self):
