@@ -1274,6 +1274,8 @@ async function startLiveVoiceMode(){
  const accepted=window.confirm('A conversa ao vivo usa Gemini Live e exige uma chave Gemini com acesso ao plano pago da API. O uso pode consumir a cota disponível ou gerar cobrança por áudio recebido, áudio gerado e transcrições, conforme o plano e a tabela vigente do Google. Confira o consumo em Google AI Studio → Usage. Você pode encerrar a sessão a qualquer momento. Continuar?');
  if(!accepted)return;
  const button=$('voiceModeButton');button.disabled=true;button.textContent='Conectando…';$('voiceStatus').textContent='Preparando microfone e conexão segura…';
+ const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.muted=true;audio.setAttribute('playsinline','');audio.setAttribute('aria-label','Áudio da conversa ao vivo');audio.style.cssText='position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;bottom:0;left:0';document.body.appendChild(audio);liveAudioElement=audio;
+ audio.play().catch(()=>false);
  try{
   const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
@@ -1281,14 +1283,17 @@ async function startLiveVoiceMode(){
   const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:$('liveVoiceSelect')?.value||'Aoede',persona:livePersona()})});
   const credentials=await response.json();
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
-  const audio=document.createElement('audio');audio.autoplay=true;audio.playsInline=true;audio.setAttribute('playsinline','');audio.style.cssText='position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none;bottom:0;left:0';document.body.appendChild(audio);
-  liveAudioElement=audio;liveInteractionId=credentials.interactionId;
+  liveInteractionId=credentials.interactionId;
   liveClient=new sdk.GoogleGenAI({apiKey:credentials.authToken,apiVersion:'v1beta'});
   liveTransport=new sdk.InteractionWebRTCTransport({mediaStream:stream,audioElement:audio});
   const session=await liveClient.interactions.connect(credentials.interactionId,{transport:liveTransport,api_version:'v1beta'},{timeout_ms:30000});
   liveSession=session;voiceModeActive=true;$('liveVoiceSelect').disabled=true;
   button.textContent='■ Encerrar conversa ao vivo';$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Conectada ao Gemini Live. Fale naturalmente; você pode interromper a Frieren.';
-  try{await audio.play()}catch{}
+  audio.muted=false;
+  try{await audio.play()}catch{
+   audio.controls=true;audio.style.cssText='position:fixed;width:min(320px,90vw);height:42px;opacity:1;pointer-events:auto;bottom:14px;left:50%;transform:translateX(-50%);z-index:9999';
+   $('voiceStatus').textContent='Conectada, mas o Safari bloqueou a reprodução automática. Toque em ▶ no controle de áudio para ouvir a Frieren.';
+  }
   liveReceiveTask=consumeLiveEvents(session);
  }catch(error){
   if(liveMediaStream){liveMediaStream.getTracks().forEach(track=>track.stop());liveMediaStream=null}
