@@ -99,9 +99,9 @@ def _pull_request_ci_gate(task):
             pull_requests.append(str((spec.get("arguments") or {}).get("head") or ""))
     for branch in pull_requests:
         if not branch:
-            return "O PR não registrou uma branch verificável."
-        approved = False
+            return "blocked", "O PR não registrou uma branch verificável."
         observed = "ausente"
+        found_check = False
         for step in task.get("steps", []):
             if step.get("status") != "completed":
                 continue
@@ -110,14 +110,18 @@ def _pull_request_ci_gate(task):
                 args = spec.get("arguments") or {}
                 if spec.get("tool") != "github_check_ci" or args.get("branch_name") != branch:
                     continue
+                found_check = True
                 result = json.loads(step.get("result") or "{}")
                 observed = str(result.get("overall") or "inválido")
-                approved = observed == "success"
             except (TypeError, ValueError):
                 observed = "inválido"
-        if not approved:
-            return "CI da branch " + branch + " ainda não está aprovado (estado: " + observed + ")."
-    return ""
+        if not found_check:
+            return "blocked", "O plano abriu PR sem consultar o CI da branch " + branch + "."
+        if observed == "pending":
+            return "pending", "CI da branch " + branch + " continua em execução."
+        if observed != "success":
+            return "blocked", "CI da branch " + branch + " não foi aprovado (estado: " + observed + ")."
+    return "approved", ""
 
 
 def _audit_and_finish(task):
@@ -126,8 +130,11 @@ def _audit_and_finish(task):
     from agent_autonomy import build_audit_messages, parse_audit_decision, build_replan_messages, validate_replan_payload
     task_id=task["id"]
     cycle=int(task.get("autonomy_cycle") or 0)
-    ci_block = _pull_request_ci_gate(task)
-    if ci_block:
+    ci_state, ci_block = _pull_request_ci_gate(task)
+    if ci_state == "pending":
+        agent_store.record_activity(task_id, "frieren", "ci_waiting", ci_block)
+        return {"status":"waiting_ci","reason":"ci_pending"}
+    if ci_state == "blocked":
         agent_store.hold_task_for_audit(task_id, ci_block)
         agent_store.record_activity(task_id, "frieren", "ci_not_approved", ci_block)
         return {"status":"paused","reason":"ci_not_approved"}
