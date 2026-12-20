@@ -408,6 +408,13 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("providers", body)
 
+    def test_status_bootstrap_is_rate_limited_before_password_validation(self):
+        with patch.object(servidor.Handler, "allow_chat_request", return_value=False) as limiter:
+            status, body = self.request("/api/status", headers={"X-Alex-Password": "wrong-password"})
+        self.assertEqual(status, 429)
+        self.assertIn("autenticação", body["error"].lower())
+        limiter.assert_called_once()
+
     def test_status_distinguishes_configured_database_from_connection(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://unreachable"}):
             with patch("servidor.ensure_db_schema", side_effect=RuntimeError("database offline")):
