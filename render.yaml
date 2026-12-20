@@ -8,6 +8,7 @@ services:
     startCommand: python servidor.py
     healthCheckPath: /health
     autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 120
     envVars:
       - key: ALEX_ACCESS_PASSWORD
         generateValue: true
