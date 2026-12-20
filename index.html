@@ -674,9 +674,12 @@ async function loadVideoCapabilities(){
  try{
   const data=await adminRequest('/api/creative/video/providers');
   const veo=data.providers?.vertex_veo||{};
+  const generateButton=$('visionVideoGenerate');
+  generateButton.disabled=!veo.configured;
+  generateButton.title=veo.configured?'':'Configure as credenciais do Google Cloud e o bucket GCS para habilitar a geração.';
   $('visionVideoProviderStatus').textContent=veo.configured?'VEO DISPONÍVEL':'AGUARDANDO CREDENCIAIS';
-  $('visionVideoProviderDetails').textContent=veo.configured?'Google Vertex AI · '+(veo.models||[]).join(', ')+' · texto para vídeo e imagem para vídeo.':'Veo 3.1 está implementado, mas requer '+(veo.requirements||[]).join(', ')+'. O ALEX CORE não usa Sora, cuja API foi encerrada.';
- }catch(error){$('visionVideoProviderStatus').textContent='INDISPONÍVEL';$('visionVideoProviderDetails').textContent=error.message}
+  $('visionVideoProviderDetails').textContent=veo.configured?'Google Vertex AI · '+(veo.models||[]).join(', ')+' · texto para vídeo e imagem para vídeo.':'Veo 3.1 está implementado, mas requer '+(veo.requirements||[]).join(', ')+'. O botão será habilitado automaticamente após a configuração. O ALEX CORE não usa Sora, cuja API foi encerrada.';
+ }catch(error){$('visionVideoGenerate').disabled=true;$('visionVideoProviderStatus').textContent='INDISPONÍVEL';$('visionVideoProviderDetails').textContent=error.message}
 }
 function renderCinematicSceneEditor(project){
  const box=$('visionSceneEditor');box.replaceChildren();
