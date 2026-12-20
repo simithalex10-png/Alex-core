@@ -31,13 +31,17 @@ class FrierenTtsTests(unittest.TestCase):
                 self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
         request.assert_not_called()
 
-    def test_request_uses_gemini_platform_tts_generate_content(self):
-        with patch.dict("os.environ", {"Key.grmini": "test-platform-key"}, clear=True):
-            with patch.object(frieren_tts, "_request_json", return_value={"candidates": []}) as request:
-                frieren_tts._request("Teste")
+    def test_request_uses_project_scoped_gemini_platform_oauth_endpoint(self):
+        with patch.dict("os.environ", {"GOOGLE_CLOUD_LOCATION": "global"}, clear=True):
+            with patch.object(frieren_tts, "_google_access", return_value=("test-oauth-token", "alex-project")):
+                with patch.object(frieren_tts, "_request_json", return_value={"candidates": []}) as request:
+                    frieren_tts._request("Teste")
         args = request.call_args
-        self.assertEqual(args.args[0], "/models/gemini-3.8-flash-tts:generateContent")
-        self.assertEqual(args.args[1], "test-platform-key")
+        self.assertEqual(
+            args.args[0],
+            "/projects/alex-project/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent",
+        )
+        self.assertEqual(args.args[1], "test-oauth-token")
         self.assertEqual(args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
 
     def test_empty_text_is_rejected(self):
