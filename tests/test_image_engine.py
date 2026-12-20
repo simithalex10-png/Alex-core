@@ -6,6 +6,16 @@ import image_engine
 
 
 class ImageEngineTests(unittest.TestCase):
+    def test_default_gemini_image_model_uses_current_image_model(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=False):
+            with patch.object(image_engine, "_post_json", return_value={
+                "candidates": [{"content": {"parts": [{"inlineData": {
+                    "mimeType": "image/png", "data": "AA=="
+                }}]}}]
+            }) as request:
+                image_engine._gemini_image("A test image")
+        self.assertIn("/models/gemini-3.1-flash-image:generateContent", request.call_args.args[0])
+
     def test_empty_prompt_is_rejected(self):
         with self.assertRaises(ValueError):
             image_engine.generate_image(" ")
@@ -16,7 +26,7 @@ class ImageEngineTests(unittest.TestCase):
 
     def test_missing_providers_is_reported(self):
         with patch.dict(os.environ, {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "Configure GEMINI_API_KEY"):
+            with self.assertRaisesRegex(RuntimeError, "Configure ao menos um provedor"):
                 image_engine.generate_image("A city at sunset")
 
     def test_gemini_is_used_when_configured(self):
@@ -24,8 +34,18 @@ class ImageEngineTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
             with patch.object(image_engine, "_gemini_image", return_value=expected) as generate:
                 result = image_engine.generate_image("A city at sunset")
-        self.assertEqual(result, expected)
+        self.assertEqual(result["image"], expected["image"])
         generate.assert_called_once()
+
+    def test_adult_private_domain_context_is_added_before_provider_call(self):
+        expected = {"image": "data:image/png;base64,abc", "provider": "gemini", "model": "test-model"}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            with patch("creative_core.build_creative_context", return_value="PRIVATE ADULT CONTEXT"):
+                with patch.object(image_engine, "_gemini_image", return_value=expected) as generate:
+                    result = image_engine.generate_image("Adult fictional character", domain="adult_private")
+        self.assertEqual(result["image"], expected["image"])
+        self.assertIn("PRIVATE ADULT CONTEXT", generate.call_args.args[0])
+        self.assertIn("Adult fictional character", generate.call_args.args[0])
 
     def test_openai_is_fallback_when_gemini_fails(self):
         expected = {"image": "data:image/png;base64,xyz", "provider": "openai", "model": "test-model"}
@@ -33,7 +53,8 @@ class ImageEngineTests(unittest.TestCase):
             with patch.object(image_engine, "_gemini_image", side_effect=RuntimeError("temporary failure")):
                 with patch.object(image_engine, "_openai_image", return_value=expected) as fallback:
                     result = image_engine.generate_image("A city at sunset")
-        self.assertEqual(result, expected)
+        self.assertEqual(result["image"], expected["image"])
+        self.assertIn("openai", result["orchestration"]["providers_used"])
         fallback.assert_called_once()
 
 
