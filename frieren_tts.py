@@ -3,6 +3,7 @@ import base64
 import json
 import os
 import re
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,6 +24,8 @@ VOICE_STYLE = (
 )
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
+_VOICE_CACHE = {}
+_VOICE_LOCK = threading.Lock()
 
 class SpeechSynthesisError(RuntimeError):
     def __init__(self, message, status=503):
@@ -156,30 +159,40 @@ def _voice_api_request(project, access_token, method="GET", payload=None, query=
 
 
 def _resolve_voice(access_token, project):
-    """Find or create the persistent, original Frieren-inspired voice in this project."""
+    """Find or create one persistent original voice per project, without duplicate races."""
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
         return configured
-    listed = _voice_api_request(project, access_token, query=[("type", "prompted"), ("type", "replicated")])
-    for item in listed.get("voices") or []:
-        name = str(item.get("displayName") or item.get("display_name") or "").strip()
-        voice_id = str(item.get("id") or "").strip()
-        if name == VOICE_DISPLAY_NAME and re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-            return voice_id
-    created = _voice_api_request(project, access_token, method="POST", payload={
-        "store": True,
-        "voice": {
-            "type": "VOICE_TYPE_PROMPTED",
-            "displayName": VOICE_DISPLAY_NAME,
-            "gender": "female",
-            "languageCode": "pt-BR",
-            "prompted": {"input": VOICE_DESIGN_PROMPT},
-        },
-    }, timeout=90)
-    voice_id = str(created.get("id") or "").strip()
-    if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-        raise SpeechSynthesisError("O Google Cloud não retornou o identificador da voz personalizada.", 502)
-    return voice_id
+    project_key = str(project or "").strip()
+    if not project_key:
+        raise SpeechSynthesisError("Projeto Google Cloud ausente para resolver a voz personalizada.", 503)
+    with _VOICE_LOCK:
+        cached = _VOICE_CACHE.get(project_key)
+        if cached and re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", cached):
+            return cached
+        listed = _voice_api_request(project_key, access_token, query=[("type", "prompted"), ("type", "replicated")])
+        for item in listed.get("voices") or []:
+            name = str(item.get("displayName") or item.get("display_name") or "").strip()
+            voice_id = str(item.get("id") or "").strip()
+            if name == VOICE_DISPLAY_NAME and re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
+                _VOICE_CACHE[project_key] = voice_id
+                return voice_id
+        created = _voice_api_request(project_key, access_token, method="POST", payload={
+            "store": True,
+            "voice": {
+                "type": "VOICE_TYPE_PROMPTED",
+                "displayName": VOICE_DISPLAY_NAME,
+                "gender": "female",
+                "languageCode": "pt-BR",
+                "prompted": {"input": VOICE_DESIGN_PROMPT},
+            },
+        }, timeout=90)
+        voice_id = str(created.get("id") or "").strip()
+        if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
+            raise SpeechSynthesisError("O Google Cloud não retornou o identificador da voz personalizada.", 502)
+        _VOICE_CACHE[project_key] = voice_id
+        return voice_id
+
 
 def _request(text):
     access_token, project = _google_access()
