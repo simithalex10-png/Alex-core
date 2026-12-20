@@ -7,10 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UIContractTests(unittest.TestCase):
-    def test_live_voice_catalog_uses_backend_camel_case_status(self):
+    def test_frieren_neural_tts_is_the_only_default_speech_output(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
-        self.assertIn("data.providerConnected", html)
-        self.assertNotIn("data.provider_connected", html)
+        self.assertIn("/api/voice/synthesize", html)
+        self.assertIn("voiceOn=true", html)
+        self.assertIn("voice:'Achernar'", html)
+        self.assertIn("Gemini TTS", html)
+        self.assertNotIn("speechSynthesis", html)
+        self.assertNotIn("SpeechSynthesisUtterance", html)
 
     def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -25,16 +29,19 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
 
-    def test_live_voice_unlocks_audio_early_and_exposes_safari_playback_fallback(self):
+    def test_live_voice_routes_assistant_transcript_to_frieren_tts_and_keeps_live_audio_muted(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         start = html.index("async function startLiveVoiceMode")
         end = html.index("function stopVoiceMode", start)
-        voice_flow = html[start:end]
-        self.assertLess(voice_flow.index("audio.play().catch"), voice_flow.index("await import("))
-        self.assertIn("audio.muted=true", voice_flow)
-        self.assertIn("audio.controls=true", voice_flow)
-        self.assertIn("Safari bloqueou a reprodução automática", voice_flow)
-        self.assertNotIn("try{await audio.play()}catch{}", voice_flow)
+        live_flow = html[start:end]
+        self.assertLess(live_flow.index("audio.play().catch"), live_flow.index("await import("))
+        self.assertIn("audio.muted=true", live_flow)
+        self.assertIn("if(voiceOn)speak(entry.text)", html)
+        start = html.index("async function speak(text)")
+        end = html.index("function startVoiceListening", start)
+        speech_flow = html[start:end]
+        self.assertIn("audio.controls=true", speech_flow)
+        self.assertIn("Toque em ▶ para reproduzir", speech_flow)
 
     def test_private_3d_editor_cleans_import_resources_after_success_or_failure(self):
         editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
