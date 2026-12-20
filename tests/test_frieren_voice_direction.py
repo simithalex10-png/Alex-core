@@ -11,7 +11,10 @@ class FrierenVoiceDirectionTests(unittest.TestCase):
 
     def test_voice_direction_is_original_and_specific(self):
         instruction = live_voice.build_system_instruction()
-        self.assertIn("registro médio a médio-agudo", instruction)
+        self.assertIn("registro médio", instruction)
+        self.assertIn("neutralidade tranquila", instruction)
+        self.assertIn("ironia seca", instruction)
+        self.assertIn("nostalgia", instruction)
         self.assertIn("velocidade moderada e fluida", instruction)
         self.assertIn("identidade vocal original", instruction)
         self.assertIn("não tente reproduzir a voz", instruction.lower())
