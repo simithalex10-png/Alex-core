@@ -7,11 +7,13 @@ import live_voice
 class LiveVoiceTests(unittest.TestCase):
     def test_interaction_payload_is_private_and_uses_brazilian_audio(self):
         payload = live_voice.build_interaction_payload("Aoede", "Tom mais descontraído")
-        self.assertFalse(payload["store"])\n        self.assertEqual(payload["model"], "gemini-live-duplex-1")\n        self.assertEqual(payload["generationConfig"]["thinkingLevel"], "low")
+        self.assertFalse(payload["store"])
+        self.assertEqual(payload["model"], "gemini-live-duplex-1")
+        self.assertEqual(payload["generationConfig"]["thinkingLevel"], "low")
         self.assertEqual(payload["generationConfig"]["speechConfig"][0]["language"], "pt-BR")
         self.assertEqual(payload["generationConfig"]["speechConfig"][0]["voice"], "Aoede")
-        self.assertIn("português brasileiro", payload["system_instruction"])
-        self.assertIn("Tom mais descontraído", payload["system_instruction"])
+        self.assertIn("português brasileiro", payload["systemInstruction"])
+        self.assertIn("Tom mais descontraído", payload["systemInstruction"])
 
     def test_invalid_voice_id_is_rejected(self):
         with self.assertRaises(live_voice.LiveVoiceError):

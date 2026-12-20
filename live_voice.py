@@ -55,13 +55,15 @@ def build_interaction_payload(voice="Aoede", persona=""):
     voice = str(voice or "Aoede").strip()
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,160}", voice):
         raise LiveVoiceError("Identificador de voz inválido.", 400)
+    model = os.environ.get("GEMINI_LIVE_MODEL", "gemini-live-duplex-1").strip()
+    thinking_level = "low" if model == "gemini-live-duplex-1" else "minimal"
     return {
-        "model": os.environ.get("GEMINI_LIVE_MODEL", "gemini-live-duplex-1").strip(),
+        "model": model,
         "store": False,
         "systemInstruction": build_system_instruction(persona),
-        "generation_config": {
-            "thinking_level": "minimal",
-            "speech_config": [{"voice": voice, "language": "pt-BR"}],
+        "generationConfig": {
+            "thinkingLevel": thinking_level,
+            "speechConfig": [{"voice": voice, "language": "pt-BR"}],
         },
     }
 
@@ -69,7 +71,6 @@ def _request(path, method="GET", payload=None):
     key = _api_key()
     if not key:
         raise LiveVoiceError("A chave Gemini não está configurada no Render.", 503)
-    separator = "&" if "?" in path else "?"
     url = BASE_URL + path
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(url, data=body, method=method,
@@ -83,7 +84,7 @@ def _request(path, method="GET", payload=None):
         except Exception:
             detail = ""
         if exc.code in (401, 403):
-            message = "A chave Gemini foi recusada ou não tem acesso ao Gemini Live. Esse recurso exige uma chave de plano pago e faturamento habilitado no Google AI Studio."
+            message = "A chave Gemini foi recusada ou não tem acesso ao Gemini Live. Confira se a API está habilitada e se o projeto ainda tem cota disponível."
         elif exc.code == 429:
             message = "A cota do Gemini Live foi atingida. Confira limites e faturamento do projeto Google."
         elif exc.code == 400:
@@ -109,13 +110,19 @@ def list_female_voices():
         for item in data.get("voices", []) or []:
             if not isinstance(item, dict):
                 continue
-            voice_id = str(item.get("voiceId") or item.get("id") or item.get("name") or "").strip()\n            if voice_id.startswith("voices/"):\n                voice_id = voice_id.split("/", 1)[1]
-            gender = str(item.get("gender") or "").lower()\n            language = str(item.get("languageCode") or item.get("language_code") or (item.get("languageCodes") or ["pt-BR"])[0]).strip()
-            if voice_id and gender == "female" and (language.lower() in ("pt-br", "pt", "pt_br")):
+            voice_id = str(item.get("voiceId") or item.get("id") or item.get("name") or "").strip()
+            if voice_id.startswith("voices/"):
+                voice_id = voice_id.split("/", 1)[1]
+            gender = str(item.get("gender") or "").lower()
+            languages = item.get("languageCodes") or item.get("languageCode") or item.get("language_code") or "pt-BR"
+            if isinstance(languages, str):
+                languages = [languages]
+            language = next((str(code) for code in languages if str(code).lower() in ("pt-br", "pt", "pt_br")), "")
+            if voice_id and gender == "female" and language:
                 result.append({
                     "id": voice_id,
                     "description": str(item.get("description") or item.get("displayName") or item.get("persona") or item.get("accent") or "Voz feminina"),
-                    "gender": gender or "female",
+                    "gender": gender,
                     "language": language,
                     "source": "catalog",
                 })
