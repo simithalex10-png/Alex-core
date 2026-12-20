@@ -6,15 +6,14 @@ import frieren_tts
 
 
 class FrierenTtsTests(unittest.TestCase):
-    def test_default_payload_uses_gemini_38_and_frieren_fallback(self):
+    def test_default_payload_uses_supported_gemini_tts_generate_content(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
-        self.assertEqual(payload["model"], "gemini-3.8-flash-tts")
-        self.assertEqual(payload["response_format"], {"type": "audio"})
-        self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "Achernar"}])
-        part = payload["input"][0]["content"][0]
-        self.assertEqual(part["text"], "Olá, tudo bem?")
-        self.assertEqual(part["annotations"][0]["type"], "speech_metadata")
-        self.assertIn("Brazilian Portuguese", part["annotations"][0]["style"])
+        self.assertEqual(payload["generationConfig"]["responseModalities"], ["AUDIO"])
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["languageCode"], "pt-BR")
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Achernar")
+        self.assertIn("Portuguese", payload["contents"][0]["parts"][0]["text"])
+        self.assertIn("Olá, tudo bem?", payload["contents"][0]["parts"][0]["text"])
+
 
     def test_custom_voice_id_is_passed_to_tts(self):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
@@ -42,14 +41,17 @@ class FrierenTtsTests(unittest.TestCase):
         payload = frieren_tts.build_tts_payload("a" * 5000)
         self.assertEqual(len(payload["input"][0]["content"][0]["text"]), 3500)
 
-    def test_synthesize_extracts_wav_audio_from_interaction_steps(self):
-        wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
-        response = {"steps": [{"type": "model_output", "content": [{
-            "type": "audio", "mime_type": "audio/wav",
-            "data": base64.b64encode(wav).decode("ascii"),
-        }]}]}
+    def test_synthesize_extracts_pcm_audio_from_generate_content_response(self):
+        pcm = b"\\x00\\x00" * 240
+        response = {"candidates": [{"content": {"parts": [{
+            "inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000",
+                           "data": base64.b64encode(pcm).decode("ascii")}
+        }]}}]}
         with patch.object(frieren_tts, "_request", return_value=response):
-            self.assertEqual(frieren_tts.synthesize("Teste de voz"), wav)
+            audio = frieren_tts.synthesize("Teste de voz")
+        self.assertTrue(audio.startswith(b"RIFF"))
+        self.assertIn(b"WAVE", audio[:16])
+
 
     def test_synthesize_rejects_missing_audio(self):
         with patch.object(frieren_tts, "_request", return_value={"steps": []}):
