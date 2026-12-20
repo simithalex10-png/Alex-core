@@ -55,5 +55,19 @@ class CreativeAgentTests(unittest.TestCase):
         self.assertEqual(result["video_tasks"][0]["status"], "keyframe_only")
 
 
+    def test_pipeline_can_create_scenes_without_character_profile(self):
+        result = creative_agents.build_pipeline(
+            "Uma nave chega a uma estação distante. Uma exploradora atravessa o corredor.",
+            character_profile=None,
+            character_id=None,
+            video_capabilities={"configured": False},
+        )
+        project = result["project"]
+        self.assertEqual(result["execution_status"], "plan_ready_not_executed")
+        self.assertGreaterEqual(len(project["scenes"]), 2)
+        self.assertIsNone(project.get("character_id"))
+        self.assertEqual(result["agents"][1]["identity_lock"], {})
+        self.assertEqual(result["agents"][4]["references"], [])
+
 if __name__ == "__main__":
     unittest.main()
