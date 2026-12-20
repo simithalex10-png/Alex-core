@@ -128,6 +128,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_private_editor_app_cannot_be_fetched_as_public_static_asset(self):
         self.assertIsNone(servidor.resolve_static_asset("/private-character-editor-app.html"))
+        self.assertIsNone(servidor.resolve_static_asset("/%70rivate-character-editor-app.html"))
 
     def test_provider_telemetry_requires_admin_authentication(self):
         status, body = self.request("/api/provider-telemetry")
