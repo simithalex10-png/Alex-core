@@ -25,7 +25,7 @@ TOOL_SPECS = [
     {"name":"github_create_branch","description":"Cria branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
     {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
     {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
-    {"name":"github_check_ci","description":"Consulta execuções recentes do GitHub Actions para um commit e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":40},
+    {"name":"github_check_ci","description":"Consulta o CI pelo SHA completo ou pela branch autopilot/* e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
 ]
 
 
@@ -48,7 +48,7 @@ TOOL_ARGUMENTS = {
     "github_create_branch": ({"branch_name"},{"branch_name"}),
     "github_commit_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message","expected_sha"}),
     "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
-    "github_check_ci": ({"commit_sha"},{"commit_sha"}),
+    "github_check_ci": (set(),{"commit_sha","branch_name"}),
 }
 
 
@@ -340,12 +340,38 @@ def github_open_pull_request(head, title, body):
         "created": True, "merged": False,
     }
 
-def github_check_ci(commit_sha, timeout_seconds=15):
-    """Consulta somente leitura dos checks Actions associados a um SHA completo."""
+def github_check_ci(commit_sha=None, timeout_seconds=15, branch_name=None):
+    """Consulta somente leitura dos checks Actions por SHA ou branch autopilot/*."""
     sha = str(commit_sha or "").strip()
-    if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
-        raise ValueError("Informe um SHA de commit completo com 40 caracteres hexadecimais.")
+    branch = str(branch_name or "").strip()
+    if bool(sha) == bool(branch):
+        raise ValueError("Informe exatamente um SHA completo ou uma branch autopilot/*.")
     repo = _github_repo()
+    if branch:
+        if (not branch.startswith("autopilot/") or len(branch) > 120
+                or not re.fullmatch(r"autopilot/[A-Za-z0-9._/-]+", branch)
+                or ".." in branch or "//" in branch):
+            raise ValueError("A consulta por branch aceita somente nomes autopilot/* válidos.")
+        branch_url = "https://api.github.com/repos/" + repo + "/branches/" + urllib.parse.quote(branch, safe="")
+        branch_request = urllib.request.Request(branch_url, headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "ALEX-CORE-Autopilot/1.0",
+            "X-GitHub-Api-Version": "2022-11-28",
+        })
+        try:
+            with urllib.request.urlopen(branch_request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
+                branch_payload = json.loads(response.read(250_000).decode("utf-8"))
+            sha = str((branch_payload.get("commit") or {}).get("sha") or "")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                raise ValueError("Branch autopilot não encontrada.") from None
+            if exc.code in (403, 429):
+                raise RuntimeError("GitHub limitou a consulta da branch; tente mais tarde.") from None
+            raise RuntimeError("Falha ao consultar branch no GitHub (HTTP " + str(exc.code) + ").") from None
+        except (urllib.error.URLError, TimeoutError):
+            raise RuntimeError("GitHub está indisponível ou excedeu o tempo de resposta.") from None
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
+        raise ValueError("A referência consultada não retornou um SHA completo válido.")
     query = urllib.parse.urlencode({"head_sha": sha, "per_page": 10})
     url = "https://api.github.com/repos/" + repo + "/actions/runs?" + query
     request = urllib.request.Request(url, headers={
@@ -423,7 +449,7 @@ def run_tool(name, args, timeout_seconds=60):
     if name == "github_open_pull_request":
         return github_open_pull_request(args["head"], args["title"], args["body"])
     if name == "github_check_ci":
-        return github_check_ci(args["commit_sha"], timeout_seconds)
+        return github_check_ci(args.get("commit_sha"), timeout_seconds, args.get("branch_name"))
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
