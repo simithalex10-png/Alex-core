@@ -82,5 +82,14 @@ class OrchestratorDagTests(unittest.TestCase):
             validate_plan_steps(plan)
 
 
+    def test_accepts_draft_pull_request_tool_for_developer(self):
+        plan = [{
+            "id":"pr","tool":"github_open_pull_request",
+            "arguments":{"head":"autopilot/review-ready","title":"Review change","body":"Evidence and CI results."},
+            "agent_id":"developer"
+        }]
+        self.assertEqual(validate_plan_steps(plan)[0]["tool"], "github_open_pull_request")
+
+
 if __name__ == "__main__":
     unittest.main()
