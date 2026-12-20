@@ -373,7 +373,8 @@ def github_check_ci(commit_sha, timeout_seconds=15):
         if not isinstance(run, dict):
             continue
         summaries.append({
-            "id": run.get("id"), "name": str(run.get("name") or "")[:120],
+            "id": run.get("id"), "workflow_id": run.get("workflow_id"),
+            "name": str(run.get("name") or "")[:120],
             "status": str(run.get("status") or "")[:40],
             "conclusion": str(run.get("conclusion") or "")[:40],
             "event": str(run.get("event") or "")[:40],
@@ -381,10 +382,21 @@ def github_check_ci(commit_sha, timeout_seconds=15):
             "created_at": str(run.get("created_at") or "")[:40],
             "updated_at": str(run.get("updated_at") or "")[:40],
         })
-    completed = [item for item in summaries if item["status"] == "completed"]
-    if not summaries:
+    # O endpoint pode devolver tentativas anteriores do mesmo workflow.
+    # Só a tentativa mais recente deve determinar o estado atual desse workflow.
+    latest_by_workflow = {}
+    for item in summaries:
+        key = str(item.get("workflow_id") or item.get("name") or item.get("id"))
+        current = latest_by_workflow.get(key)
+        if current is None or (item.get("updated_at") or item.get("created_at") or "") > (
+            current.get("updated_at") or current.get("created_at") or ""
+        ):
+            latest_by_workflow[key] = item
+    latest_runs = list(latest_by_workflow.values())
+    completed = [item for item in latest_runs if item["status"] == "completed"]
+    if not latest_runs:
         overall = "not_found"
-    elif any(item["status"] != "completed" for item in summaries):
+    elif any(item["status"] != "completed" for item in latest_runs):
         overall = "pending"
     elif any(item["conclusion"] in ("failure", "cancelled", "timed_out", "action_required") for item in completed):
         overall = "failure"
@@ -393,7 +405,8 @@ def github_check_ci(commit_sha, timeout_seconds=15):
     else:
         overall = "neutral"
     return {"repository": repo, "commit_sha": sha, "overall": overall,
-            "workflow_runs": summaries, "count": len(summaries), "read_only": True}
+            "workflow_runs": summaries, "latest_workflow_runs": latest_runs,
+            "count": len(summaries), "latest_count": len(latest_runs), "read_only": True}
 
 
 def run_tool(name, args, timeout_seconds=60):
