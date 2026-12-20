@@ -79,5 +79,10 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():', server)
 
 
+    def test_google_oauth_transport_dependency_is_installed_for_render_tts(self):
+        requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")
+        self.assertIn("google-auth[requests]>=2.40,<3.0", requirements)
+
+
 if __name__ == "__main__":
     unittest.main()
