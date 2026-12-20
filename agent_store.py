@@ -114,6 +114,13 @@ def ensure_schema():
                 version INTEGER NOT NULL, cycle INTEGER NOT NULL, reason TEXT NOT NULL,
                 plan JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(owner_id,task_id,version))""")
+            cur.execute("""CREATE TABLE IF NOT EXISTS alex_agent_worker_heartbeats (
+                worker_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('running','paused','stopped')),
+                process_id INTEGER NOT NULL, details JSONB NOT NULL DEFAULT '{}'::jsonb,
+                started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())""")
+            cur.execute("CREATE INDEX IF NOT EXISTS alex_agent_worker_heartbeats_recent ON alex_agent_worker_heartbeats(owner_id,updated_at DESC)")
 
             # Recupera tarefas primeiro e etapas depois para manter a ordem de locks
             # usada pelas operações da fila (task -> step) e evitar deadlocks.
@@ -757,3 +764,33 @@ def list_agent_memory(agent_id, query="", limit=20):
 # Isso permite paralelismo entre missões sem permitir duas claims da mesma etapa.
 def advance_task(task_id, actor="admin"):
     return _advance_task_unlocked(task_id, actor)
+
+def heartbeat_worker(worker_id, status="running", details=None):
+    """Persiste a vida do worker para que processos separados sejam observáveis."""
+    ensure_schema()
+    worker_id=str(worker_id or "").strip()[:160]
+    if not worker_id or status not in ("running","paused","stopped"):
+        raise ValueError("Identidade ou estado do worker inválido.")
+    safe_details=details if isinstance(details,dict) else {}
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agent_worker_heartbeats
+            (worker_id,owner_id,status,process_id,details)
+            VALUES(%s,%s,%s,%s,%s::jsonb)
+            ON CONFLICT(worker_id) DO UPDATE SET status=EXCLUDED.status,
+                process_id=EXCLUDED.process_id,details=EXCLUDED.details,updated_at=NOW()""",
+            (worker_id,OWNER,status,os.getpid(),json.dumps(safe_details,ensure_ascii=False)[:2000]))
+        return True
+
+
+def list_worker_heartbeats(stale_after_seconds=45, limit=20):
+    """Lista workers e distingue processos ativos de heartbeats expirados."""
+    ensure_schema()
+    stale_after_seconds=max(15,min(300,int(stale_after_seconds)))
+    limit=max(1,min(50,int(limit)))
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT worker_id,status,process_id,details,started_at,updated_at,
+            (status<>'stopped' AND updated_at > NOW()-(%s * INTERVAL '1 second')) AS alive
+            FROM alex_agent_worker_heartbeats WHERE owner_id=%s
+            ORDER BY updated_at DESC LIMIT %s""",(stale_after_seconds,OWNER,limit))
+        return cur.fetchall()
+\n
