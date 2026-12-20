@@ -101,6 +101,48 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             )
         self.assertTrue(result)
 
+    def test_schema_migration_alters_task_table_before_step_table(self):
+        class Cursor:
+            def __init__(self): self.statements = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.statements.append(" ".join(str(sql).split()))
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch.object(agent_store, "_READY", False), patch("agent_store._connect", return_value=connection):
+            agent_store.ensure_schema()
+        self.assertIn("SELECT pg_advisory_xact_lock(1095515480,1129270853)", connection.cur.statements[0])
+        task_alter = next(i for i, sql in enumerate(connection.cur.statements) if sql.startswith("ALTER TABLE alex_agent_tasks"))
+        step_alter = next(i for i, sql in enumerate(connection.cur.statements) if sql.startswith("ALTER TABLE alex_agent_steps"))
+        self.assertLess(task_alter, step_alter)
+
+    def test_stale_recovery_locks_tasks_before_updating_steps(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self): self.statements = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.statements.append(" ".join(str(sql).split()))
+            def fetchall(self): return [{"id": "task-1"}]
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertEqual(agent_store.recover_stale_steps(), 1)
+        statements = connection.cur.statements
+        task_lock = next(i for i, sql in enumerate(statements) if sql.startswith("SELECT t.id FROM alex_agent_tasks"))
+        task_update = next(i for i, sql in enumerate(statements) if sql.startswith("UPDATE alex_agent_tasks"))
+        step_update = next(i for i, sql in enumerate(statements) if sql.startswith("UPDATE alex_agent_steps"))
+        self.assertLess(task_lock, task_update)
+        self.assertLess(task_update, step_update)
+
 
 if __name__ == "__main__":
     unittest.main()
