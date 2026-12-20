@@ -34,7 +34,7 @@ Ferramentas permitidas no registro atual:
 
 ## Execução isolada e evidências de CI
 
-A execução automatizada de testes de código ocorre no workflow versionado do GitHub Actions, em runner efêmero, acionado pelo PR. O Autopilot não recebe um shell genérico nem escolhe comandos arbitrários: ele consulta o estado dos workflows por SHA ou branch `autopilot/*`. A ferramenta considera a tentativa mais recente de cada workflow. Somente `success` é evidência de aprovação; `pending`, `failure`, `neutral` e `not_found` devem ser relatados sem alegar validação concluída.
+A execução automatizada de testes de código ocorre no workflow versionado do GitHub Actions, em runner efêmero, acionado pelo PR. O Autopilot não recebe um shell genérico nem escolhe comandos arbitrários: ele consulta o estado dos workflows por SHA ou branch `autopilot/*`. A ferramenta considera a tentativa mais recente de cada workflow. Somente `success` é evidência de aprovação; `pending`, `failure`, `neutral` e `not_found` devem ser relatados sem alegar validação concluída. A auditoria de missão também bloqueia a conclusão se um PR aberto pelo próprio plano não tiver uma etapa `github_check_ci` concluída com `success` para a mesma branch.
 
 Essa abordagem reutiliza o executor de CI já configurado e evita provisionar um Render Sandbox ou expor credenciais do serviço ao código testado. Ainda não existe executor local/isolado controlado diretamente pelo Autopilot, nem capacidade de diagnosticar logs completos de falha.
 
