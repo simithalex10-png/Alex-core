@@ -267,6 +267,22 @@ class AgentToolTests(unittest.TestCase):
         self.assertTrue(result["read_only"])
         self.assertIn("head_sha=" + "a" * 40, open_url.call_args.args[0].full_url)
 
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_check_ci_uses_latest_attempt_per_workflow(self, open_url):
+        import json
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = json.dumps({"workflow_runs":[
+            {"id":9,"workflow_id":44,"name":"Validate","status":"completed","conclusion":"success",
+             "updated_at":"2026-12-20T22:10:00Z"},
+            {"id":8,"workflow_id":44,"name":"Validate","status":"completed","conclusion":"failure",
+             "updated_at":"2026-12-20T22:00:00Z"}
+        ]}).encode()
+        from agent_tools import github_check_ci
+        result = github_check_ci("d" * 40)
+        self.assertEqual(result["overall"], "success")
+        self.assertEqual(result["latest_count"], 1)
+        self.assertEqual(result["latest_workflow_runs"][0]["id"], 9)
+
     def test_github_check_ci_rejects_incomplete_or_injected_sha(self):
         from agent_tools import github_check_ci
         for sha in ("abc", "a" * 39 + "g", "a" * 40 + "&per_page=100"):
