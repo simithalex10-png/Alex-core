@@ -253,7 +253,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main>
-<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="status-pill"><i class="dot"></i><span id="connection">Verificando núcleo</span></div></div></header>
+<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill"><i class="dot"></i><span id="connection">Verificando núcleo</span></div></div></header>
 <section class="page" id="chat">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
@@ -1139,7 +1139,55 @@ $('agentPlanForm').addEventListener('submit',async event=>{
  finally{button.disabled=false;button.textContent='Criar tarefa persistente'}
 });
 
-setInterval(()=>{if(accessPassword&&document.visibilityState==='visible')refreshAgentTasks()},15000);
+let realtimeEnabled=true,realtimeBusy=false,lastRealtimeSync=0;
+function renderRealtimeControls(){
+ const toggle=$('realtimeToggle');if(!toggle)return;
+ toggle.textContent=realtimeEnabled?'● AUTO · LIGADO':'○ AUTO · PAUSADO';
+ toggle.setAttribute('aria-pressed',String(realtimeEnabled));
+ toggle.classList.toggle('is-paused',!realtimeEnabled);
+}
+async function refreshRealtimeData(manual=false){
+ if(!realtimeEnabled&&!manual)return;
+ if(realtimeBusy||document.visibilityState!=='visible')return;
+ realtimeBusy=true;
+ const label=$('realtimeLastSync');
+ if(label)label.textContent='Sincronizando…';
+ try{
+  if(accessPassword&&adminAuth){
+   const response=await fetch('/api/status',{headers:{'X-Alex-Session':accessPassword,'Accept':'application/json'},cache:'no-store'});
+   const status=await response.json().catch(()=>({}));
+   if(response.status===401||response.status===403){expireAdminSession();throw Error('Sessão administrativa expirada.')}
+   if(response.ok){
+    lastStatus=status;
+    const providers=(status.providers||[]).filter(p=>p.id!=='local'&&p.configured);
+    const local=!!status.ollama&&(status.models||[]).length>0;
+    $('connection').textContent=providers.length?'Chave de IA detectada':local?'IA local detectada':'Núcleo conectado';
+    $('modeTag').textContent=providers.length?'CHAVE DETECTADA':local?'IA LOCAL':'NÚCLEO CONECTADO';
+    $('adminServer').textContent='Conectado';
+    $('adminProviders').textContent=String(providers.length);
+    $('adminLocal').textContent=local?(status.models.length+' modelo(s)'):'Indisponível';
+   }
+   if($('admin').classList.contains('active')){
+    await Promise.allSettled([refreshAgentTasks(),refreshProviderTelemetry(),loadMemoryManager()]);
+   }
+  }else{
+   const response=await fetch('/health',{cache:'no-store'});
+   if(!response.ok)throw Error('Núcleo indisponível · HTTP '+response.status);
+   $('connection').textContent='Núcleo conectado';
+  }
+  lastRealtimeSync=Date.now();
+  if(label)label.textContent='Atualizado às '+new Date(lastRealtimeSync).toLocaleTimeString('pt-BR');
+ }catch(error){
+  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');
+ }finally{realtimeBusy=false}
+}
+$('realtimeToggle')?.addEventListener('click',()=>{
+ realtimeEnabled=!realtimeEnabled;renderRealtimeControls();
+ if(realtimeEnabled)refreshRealtimeData(true);
+});
+$('realtimeRefresh')?.addEventListener('click',()=>refreshRealtimeData(true));
+renderRealtimeControls();
+setInterval(()=>{if(realtimeEnabled)refreshRealtimeData(false)},15000);
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 </script><script type="importmap">
