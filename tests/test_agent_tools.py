@@ -112,9 +112,10 @@ class AgentToolTests(unittest.TestCase):
     @patch("agent_tools._github_api")
     def test_github_read_file_decodes_text_and_reports_truncation(self, api):
         import base64
-        api.return_value = {"type":"file","size":18,"content":base64.b64encode("conteúdo seguro".encode()).decode()}
+        api.return_value = {"type":"file","size":18,"sha":"blob-sha-123","content":base64.b64encode("conteúdo seguro".encode()).decode()}
         result = run_tool("github_read_file", {"path":"README.md"})
         self.assertEqual(result["content"], "conteúdo seguro")
+        self.assertEqual(result["file_sha"], "blob-sha-123")
         self.assertFalse(result["truncated"])
         self.assertTrue(result["read_only"])
 
