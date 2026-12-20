@@ -25,6 +25,8 @@ try {
 
   await page.locator('.nav button[data-page="companion"]').click();
   await page.locator("#companion.page.active").waitFor({ state: "visible" });
+  await page.waitForFunction(() => { const image = document.querySelector("#avatarMount img"); return !!image && image.complete && image.naturalWidth > 0; }, null, { timeout: 10000 });
+  assert.ok(await page.locator("#avatarMount img").getAttribute("src"), "Frieren portrait must load an actual image asset");
   await page.locator('[data-expression="curious"]').click();
   assert.match(await page.locator("#mood").innerText(), /Curiosa/);
   await page.locator("#wave").click();
