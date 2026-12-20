@@ -17,7 +17,7 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_custom_voice_id_is_passed_to_tts(self):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
-        self.assertEqual(payload["generation_config"]["speech_config"], [{"voice": "voice_abcdef123"}])
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "voice_abcdef123")
 
     def test_voice_resolution_uses_explicit_custom_id_or_prebuilt_fallback(self):
         with patch.dict("os.environ", {}, clear=True):
@@ -39,7 +39,7 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_text_is_capped(self):
         payload = frieren_tts.build_tts_payload("a" * 5000)
-        self.assertEqual(len(payload["input"][0]["content"][0]["text"]), 3500)
+        self.assertEqual(len(payload["contents"][0]["parts"][0]["text"]), 3500)
 
     def test_synthesize_extracts_pcm_audio_from_generate_content_response(self):
         pcm = b"\\x00\\x00" * 240
@@ -59,10 +59,10 @@ class FrierenTtsTests(unittest.TestCase):
                 frieren_tts.synthesize("Teste de voz")
 
     def test_synthesize_rejects_invalid_wav_header(self):
-        response = {"steps": [{"type": "model_output", "content": [{
-            "type": "audio", "mime_type": "audio/wav",
-            "data": base64.b64encode(b"not-a-wav").decode("ascii"),
-        }]}]}
+        response = {"candidates": [{"content": {"parts": [{
+            "inlineData": {"mimeType": "audio/wav",
+                           "data": base64.b64encode(b"not-a-wav").decode("ascii")}
+        }]}}]}
         with patch.object(frieren_tts, "_request", return_value=response):
             with self.assertRaises(frieren_tts.SpeechSynthesisError):
                 frieren_tts.synthesize("Teste de voz")
