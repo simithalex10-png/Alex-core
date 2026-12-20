@@ -30,7 +30,13 @@ Ferramentas permitidas no registro atual:
 - `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
 - `github_check_ci`: consulta até dez execuções recentes do GitHub Actions por SHA completo ou resolve uma branch `autopilot/*` para seu SHA atual; considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
 
-**Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação. Ainda não executa shell arbitrário, não abre PRs automaticamente, não faz merge e não publica deploys.
+**Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação, além de abrir PRs em rascunho quando essa etapa estiver no plano. Não executa shell arbitrário dentro do processo web, não faz merge e não publica deploys.
+
+## Execução isolada e evidências de CI
+
+A execução automatizada de testes de código ocorre no workflow versionado do GitHub Actions, em runner efêmero, acionado pelo PR. O Autopilot não recebe um shell genérico nem escolhe comandos arbitrários: ele consulta o estado dos workflows por SHA ou branch `autopilot/*`. A ferramenta considera a tentativa mais recente de cada workflow. Somente `success` é evidência de aprovação; `pending`, `failure`, `neutral` e `not_found` devem ser relatados sem alegar validação concluída.
+
+Essa abordagem reutiliza o executor de CI já configurado e evita provisionar um Render Sandbox ou expor credenciais do serviço ao código testado. Ainda não existe executor local/isolado controlado diretamente pelo Autopilot, nem capacidade de diagnosticar logs completos de falha.
 
 ## Integração GitHub
 
@@ -84,11 +90,11 @@ Para operação dedicada, o comando de start de um serviço de background worker
 
 ## Próximas etapas para um agente de engenharia real
 
-1. Criar integração GitHub com OAuth/App e permissões mínimas, usando credenciais armazenadas como segredos no servidor.
-2. Implementar ferramentas read-only para listar branches, ler arquivos, issues, PRs e checks.
+1. Evoluir a integração GitHub baseada em token do servidor para GitHub App/OAuth com permissões mínimas, se necessário.
+2. Ampliar ferramentas read-only para issues, PRs e detalhes de jobs/logs; leitura de arquivos, branches e checks básicos já existe.
 3. Implementado parcialmente: criação de branches isoladas `autopilot/*` e atualização de arquivos com allowlist de caminhos e SHA esperado; ainda faltam limite agregado de diff, testes isolados e abertura automatizada de PR.
-4. Executar testes em ambiente isolado e efêmero, sem credenciais de produção.
-5. Implementado parcialmente: consultar execuções do GitHub Actions por SHA e registrar evidências de CI; a execução isolada local ainda não existe.
+4. Implementado parcialmente: o GitHub Actions executa os testes em runner efêmero sem credenciais de produção; ainda falta um executor isolado gerenciado diretamente pelo Autopilot.
+5. Implementado: consulta de checks por SHA ou branch autopilot/*, usando a tentativa mais recente de cada workflow. Falta buscar e resumir logs detalhados de jobs.
 6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
 7. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
 8. Separar worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
