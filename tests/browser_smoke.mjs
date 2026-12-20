@@ -23,6 +23,9 @@ try {
   assert.match(await page.locator("#mood").innerText(), /Curiosa/);
   await page.locator("#wave").click();
   assert.ok((await page.locator("#speech").innerText()).length > 0);
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.locator("#voiceModeButton").click();
+  await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
   await page.locator("#adminEntry").click();
   await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
