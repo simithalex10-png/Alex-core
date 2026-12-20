@@ -79,5 +79,29 @@ class FrierenTtsTests(unittest.TestCase):
                 frieren_tts.synthesize("Teste de voz")
 
 
+    def test_custom_voice_is_created_and_reused_through_project_voices_api(self):
+        created = {"id": "voice_abcdef123"}
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(frieren_tts, "_voice_api_request", side_effect=[{"voices": []}, created]) as request:
+                self.assertEqual(frieren_tts._resolve_voice("token", "project"), "voice_abcdef123")
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_args.kwargs["payload"]["store"], True)
+        self.assertEqual(request.call_args.kwargs["payload"]["voice"]["languageCode"], "pt-BR")
+
+    def test_custom_voice_is_reused_without_creating_duplicate(self):
+        existing = {"voices": [{"id": "voice_abcdef123", "displayName": frieren_tts.VOICE_DISPLAY_NAME}]}
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(frieren_tts, "_voice_api_request", return_value=existing) as request:
+                self.assertEqual(frieren_tts._resolve_voice("token", "project"), "voice_abcdef123")
+        request.assert_called_once()
+        self.assertEqual(request.call_args.kwargs["method"], "GET")
+
+    def test_custom_voice_id_env_skips_voice_api(self):
+        with patch.dict("os.environ", {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}):
+            with patch.object(frieren_tts, "_voice_api_request") as request:
+                self.assertEqual(frieren_tts._resolve_voice("token", "project"), "voice_abcdef123")
+        request.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
