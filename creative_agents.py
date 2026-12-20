@@ -31,9 +31,9 @@ def creative_director(request):
             "trace_id": str(uuid.uuid4())}
 
 
-def character_designer(profile):
-    if not isinstance(profile, dict):
-        raise ValueError("Perfil do personagem ausente.")
+def character_designer(profile=None):
+    # Projetos de cena podem existir sem personagem vinculado.
+    profile = profile if isinstance(profile, dict) else {}
     lock = {k: profile.get(k) for k in ("name", "age", "face", "eye_color", "hairstyle", "accessories", "proportions", "immutable_traits") if profile.get(k) not in (None, "", [])}
     return {"agent": "character_designer", "identity_lock": lock,
             "allowed_changes": ["wardrobe", "pose", "expression", "scene", "lighting", "camera"]}
@@ -59,6 +59,9 @@ def scene_planner(script_result, aspect_ratio="16:9"):
 
 
 def visual_consistency(character_id, request):
+    if not character_id:
+        return {"agent": "visual_consistency", "references": [],
+                "constraints": ["nenhum personagem vinculado", "não inventar identidade visual fixa"]}
     references = visual_memory.search_text(character_id, request, limit=5)
     return {"agent": "visual_consistency", "references": [
         {"asset_id": x["asset_id"], "score": x["lexical_score"], "method": x["search_method"], "status": x["review_status"]}
@@ -94,8 +97,10 @@ def quality_evaluator(scenes, identity_lock):
             "approval_required": any(not all(v for k, v in row.items() if k != "scene_order") for row in checks) or True}
 
 
-def build_pipeline(request, character_profile, character_id, video_capabilities, model_plan=None):
+def build_pipeline(request, character_profile=None, character_id=None, video_capabilities=None, model_plan=None):
     director = creative_director(request)
+    character_profile = character_profile if isinstance(character_profile, dict) else {}
+    video_capabilities = video_capabilities if isinstance(video_capabilities, dict) else {}
     designer = character_designer(character_profile)
     script_source = (model_plan.get("script") if isinstance(model_plan, dict) else None) or director["creative_brief"]
     script = script_writer(script_source)
