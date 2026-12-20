@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -95,6 +95,46 @@ class AgentToolTests(unittest.TestCase):
             with self.subTest(namespace=namespace):
                 with self.assertRaisesRegex(PermissionError, "chats privados"):
                     run_tool("search_memory", {"query": "projeto", "character_id": namespace})
+
+
+    @patch("agent_tools._github_api")
+    def test_github_list_files_is_read_only_and_filters_secret_files(self, api):
+        api.return_value = [
+            {"name":"servidor.py","type":"file","path":"servidor.py","size":100},
+            {"name":".env","type":"file","path":".env","size":20},
+            {"name":"docs","type":"dir","path":"docs","size":0},
+        ]
+        result = run_tool("github_list_files", {})
+        self.assertEqual([item["name"] for item in result["items"]], ["servidor.py","docs"])
+        self.assertTrue(result["read_only"])
+        api.assert_called_once_with("", 60)
+
+    @patch("agent_tools._github_api")
+    def test_github_read_file_decodes_text_and_reports_truncation(self, api):
+        import base64
+        api.return_value = {"type":"file","size":18,"content":base64.b64encode("conteúdo seguro".encode()).decode()}
+        result = run_tool("github_read_file", {"path":"README.md"})
+        self.assertEqual(result["content"], "conteúdo seguro")
+        self.assertFalse(result["truncated"])
+        self.assertTrue(result["read_only"])
+
+    def test_github_path_blocks_traversal_and_secret_material(self):
+        from agent_tools import _github_safe_path
+        for path in ("../servidor.py", "/etc/passwd", ".env", "config/service-account.json", "keys/private.pem"):
+            with self.subTest(path=path):
+                with self.assertRaises((ValueError, PermissionError)):
+                    _github_safe_path(path)
+
+    def test_github_repository_is_fixed_to_authorized_project(self):
+        from agent_tools import _github_repo
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_REPO":"someone/other-repo"}):
+            with self.assertRaises(PermissionError):
+                _github_repo()
+
+    @patch("agent_tools._github_api", return_value={"type":"file","size":0,"content":""})
+    def test_github_read_rejects_non_file_and_empty_content(self, api):
+        with self.assertRaises(ValueError):
+            run_tool("github_read_file", {"path":"docs"})
 
 
 if __name__ == "__main__":
