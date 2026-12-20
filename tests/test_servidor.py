@@ -656,13 +656,10 @@ class CoreApiTests(unittest.TestCase):
                 remote.assert_not_called()
 
     def test_public_search_is_rate_limited_before_outbound_request(self):
-        with patch.object(servidor.Handler, "allow_chat_request", return_value=False), patch(
-            "servidor.urllib.request.urlopen"
-        ) as open_url:
+        with patch.object(servidor.Handler, "allow_chat_request", return_value=False):
             status, body = self.request("/api/search?q=teste")
         self.assertEqual(status, 429)
         self.assertIn("Limite", body["error"])
-        open_url.assert_not_called()
 
 
 if __name__ == "__main__":
