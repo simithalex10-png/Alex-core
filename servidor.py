@@ -1408,7 +1408,7 @@ class Handler(BaseHTTPRequestHandler):
                     video_prompt = str(data.get("prompt", "")).strip()
                     domain = str(data.get("domain", "general")).strip().lower()
                     import creative_core
-                    video_prompt = creative_core.build_creative_context(domain) + "\\n\\n" + video_prompt
+                    video_prompt = creative_core.build_creative_context(domain) + "\n\n" + video_prompt
                     visual_preproduction = None
                     if image_bytes is None:
                         # The same image team creates and judges a cinematic keyframe before Veo animates it.
@@ -1424,7 +1424,7 @@ class Handler(BaseHTTPRequestHandler):
                             profile = character.get("profile")
                             references = creative_assets.provider_references(character_id, limit=5, query=video_prompt)
                         keyframe_prompt = ("Create the opening cinematic frame for this video. Establish the subject, "
-                            "composition, lighting, camera angle and visual continuity. Do not add titles or text.\\n\\n"
+                            "composition, lighting, camera angle and visual continuity. Do not add titles or text.\n\n"
                             + video_prompt)
                         keyframe = image_engine.generate_image(keyframe_prompt, character_profile=profile,
                             references=references, provider="auto", domain=domain)
