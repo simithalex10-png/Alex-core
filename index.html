@@ -220,6 +220,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .frieren-3d-light input{flex:1;min-width:100px;accent-color:#b99aff}
 @media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
 
+#portrait.expression-happy #avatarMount img{transform:translateY(-3px) scale(1.015);filter:drop-shadow(0 0 24px #e5c5ff88)}#portrait.expression-curious #avatarMount img{transform:rotate(-1.5deg) scale(1.01);filter:drop-shadow(0 0 20px #b9a0ff88)}#portrait.expression-sleepy #avatarMount img{filter:brightness(.82) saturate(.78);transform:translateY(4px)}#avatarMount img{transition:transform .28s ease,filter .28s ease;cursor:pointer}@media(prefers-reduced-motion:reduce){#avatarMount img{transition:none}}
 .voice-preferences{display:grid;grid-template-columns:1fr;gap:7px;margin-top:10px;padding:12px;border:1px solid #a88bd933;border-radius:13px;background:#100d19}.voice-preferences label{font-size:11px;color:#cfc2e8}.voice-preferences select,.voice-preferences input{width:100%;min-height:40px;border:1px solid #6f5a8c66;border-radius:9px;background:#0b0913;color:#f4efff;padding:8px 10px}.voice-preferences input[type=range]{accent-color:#b99aff;min-height:24px;padding:0}@media(max-width:520px){.voice-preferences{margin-bottom:8px}}
 /* Frieren companion: visual fiel às pranchas do documento mestre */
 .frieren-dashboard{grid-template-columns:minmax(0,1.12fr) minmax(340px,.88fr);align-items:stretch;min-height:760px;overflow:hidden;background:linear-gradient(145deg,#100d1a,#171126 55%,#0d0b15)}
@@ -1127,6 +1128,7 @@ $('voiceSelect')?.addEventListener('change',()=>{
  selectedVoice=voices.find(v=>v.name===$('voiceSelect').value)||null;
  if(selectedVoice){store.set('frierenVoiceName',selectedVoice.name);$('voiceStatus').textContent='Voz selecionada: '+selectedVoice.name+' · '+selectedVoice.lang}
 });
+const savedVoiceRate=Number(store.get('frierenVoiceRate',0.92));if(Number.isFinite(savedVoiceRate)&&$('voiceRate')){$('voiceRate').value=String(Math.max(0.75,Math.min(1.2,savedVoiceRate)));$('voiceRateValue').textContent=Number($('voiceRate').value).toFixed(2).replace('.',',')+'×'}
 $('voiceRate')?.addEventListener('input',()=>{
  const rate=Number($('voiceRate').value);$('voiceRateValue').textContent=rate.toFixed(2).replace('.',',')+'×';store.set('frierenVoiceRate',rate);
 });
@@ -1139,7 +1141,31 @@ $('voiceTest').addEventListener('click',()=>{
  loadVoices();if(!selectedVoice){toast('Nenhuma voz em português foi encontrada neste aparelho.');return}
  speak('Esta é uma prévia da voz selecionada. Você pode escolher outra voz na lista e ajustar a velocidade.');
 });
-function setExpression(name,label){const svg=$('avatarMount').querySelector('svg');if(svg){svg.classList.remove('expression-happy','expression-curious','expression-sleepy');if(name!=='calm')svg.classList.add('expression-'+name);}const preset={calm:'relaxed',happy:'happy',curious:'surprised',sleepy:'blink'}[name]||name;const applied=frieren3dRuntime?.setExpression(preset,1);if(frieren3dRuntime&&!applied&&frieren3dActive)setFrieren3DStatus('O modelo carregado não oferece a expressão "'+preset+'".');$('mood').textContent='● '+label;}document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{const name=button.dataset.expression;setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');$('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Conte-me mais. Estou ouvindo.':'Até uma maga precisa descansar um pouco.';}));$('wave').addEventListener('click',()=>{const lines=['Oi! Estou aqui.','Que bom ver você de novo.','Vamos explorar alguma ideia?'];$('speech').textContent=lines[Math.floor(Math.random()*lines.length)];setExpression('calm','Acenando');const avatarSvg=$('avatarMount').querySelector('svg');if(avatarSvg){avatarSvg.classList.remove('waving');void avatarSvg.getBoundingClientRect().width;avatarSvg.classList.add('waving');}if(frieren3dRuntime&&!frieren3dRuntime.playAnimation('waving'))setFrieren3DStatus('Este modelo não contém um clipe de animação chamado waving.');$('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-7px)'},{transform:'translateY(0)'}],{duration:700});});$('avatarMount').addEventListener('click',()=>{const svg=$('avatarMount').querySelector('svg');if(!svg)return;const next=svg.classList.contains('expression-happy')?'curious':'happy';setExpression(next,next==='happy'?'Feliz':'Curiosa');$('speech').textContent=next==='happy'?'Você tocou no meu cabelo?':'Está tentando chamar minha atenção?';});
+function setExpression(name,label){
+ const portrait=$('portrait');portrait.classList.remove('expression-happy','expression-curious','expression-sleepy');
+ if(name!=='calm')portrait.classList.add('expression-'+name);
+ const preset={calm:'relaxed',happy:'happy',curious:'surprised',sleepy:'blink'}[name]||name;
+ const applied=frieren3dRuntime?.setExpression(preset,1);
+ if(frieren3dRuntime&&!applied&&frieren3dActive)setFrieren3DStatus('O modelo carregado não oferece a expressão "'+preset+'".');
+ $('mood').textContent='● '+label;
+}
+document.querySelectorAll('[data-expression]').forEach(button=>button.addEventListener('click',()=>{
+ const name=button.dataset.expression;
+ setExpression(name,name==='happy'?'Feliz':name==='curious'?'Curiosa':'Com sono');
+ $('speech').textContent=name==='happy'?'Fico feliz em conversar com você.':name==='curious'?'Estou curiosa. Continue, quero entender melhor.':'Até uma maga precisa descansar um pouco.';
+}));
+$('wave').addEventListener('click',()=>{
+ const lines=['Oi. Você chamou?','Estou aqui. O que aconteceu?','Voltei minha atenção para você.'];
+ $('speech').textContent=lines[Math.floor(Math.random()*lines.length)];
+ setExpression('calm','Acenando');
+ if(frieren3dRuntime&&!frieren3dRuntime.playAnimation('waving'))setFrieren3DStatus('O modelo 3D atual não possui animação de aceno.');
+ $('portrait').animate([{transform:'translateY(0)'},{transform:'translateY(-9px)'},{transform:'translateY(0)'}],{duration:700,easing:'ease-out'});
+});
+$('avatarMount').addEventListener('click',()=>{
+ const next=$('portrait').classList.contains('expression-happy')?'curious':'happy';
+ setExpression(next,next==='happy'?'Feliz':'Curiosa');
+ $('speech').textContent=next==='happy'?'Você chamou minha atenção.':'Está tentando me contar alguma coisa?';
+});
 async function refreshAgentTasks(){
  const box=$('agentTaskList');if(!box||!accessPassword)return;
  box.replaceChildren();
