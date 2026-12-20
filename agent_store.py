@@ -793,4 +793,4 @@ def list_worker_heartbeats(stale_after_seconds=45, limit=20):
             FROM alex_agent_worker_heartbeats WHERE owner_id=%s
             ORDER BY updated_at DESC LIMIT %s""",(stale_after_seconds,OWNER,limit))
         return cur.fetchall()
-\n
+
