@@ -6,6 +6,9 @@ import frieren_tts
 
 
 class FrierenTtsTests(unittest.TestCase):
+    def setUp(self):
+        frieren_tts._VOICE_CACHE.clear()
+
     def test_default_payload_uses_supported_gemini_tts_generate_content(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
         self.assertEqual(payload["generationConfig"]["responseModalities"], ["AUDIO"])
@@ -77,6 +80,29 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         self.assertEqual(request.call_args.kwargs["payload"]["store"], True)
         self.assertEqual(request.call_args.kwargs["payload"]["voice"]["languageCode"], "pt-BR")
+
+    def test_custom_voice_resolver_caches_persistent_id_per_project(self):
+        created = {"id": "voice_abcdef123"}
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(frieren_tts, "_voice_api_request", side_effect=[{"voices": []}, created]) as request:
+                first = frieren_tts._resolve_voice("token", "project-cache")
+                second = frieren_tts._resolve_voice("token", "project-cache")
+        self.assertEqual(first, "voice_abcdef123")
+        self.assertEqual(second, first)
+        self.assertEqual(request.call_count, 2)
+
+    def test_concurrent_voice_resolution_does_not_provision_duplicate_voices(self):
+        from concurrent.futures import ThreadPoolExecutor
+        created = {"id": "voice_abcdef123"}
+        with patch.dict("os.environ", {}, clear=True):
+            with patch.object(frieren_tts, "_voice_api_request", side_effect=[{"voices": []}, created]) as request:
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results = list(pool.map(
+                        lambda _: frieren_tts._resolve_voice("token", "project-concurrent"),
+                        range(2),
+                    ))
+        self.assertEqual(results, ["voice_abcdef123", "voice_abcdef123"])
+        self.assertEqual(request.call_count, 2)
 
     def test_custom_voice_is_reused_without_creating_duplicate(self):
         existing = {"voices": [{"id": "voice_abcdef123", "displayName": frieren_tts.VOICE_DISPLAY_NAME}]}
