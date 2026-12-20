@@ -624,6 +624,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         print("[ALEX CORE] " + (fmt % args))
 
+    def send_audio(self, status, audio, content_type="audio/wav"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(audio)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Disposition", "inline; filename= frieren.wav")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(audio)
+
     def send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
@@ -1232,15 +1243,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/live/session", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if request_path not in ("/api/chat", "/api/live/session") and not self.require_access():
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():
             return
         if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
-        if request_path in ("/api/chat", "/api/live/session") and not self.allow_chat_request():
+        if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
             return
         try:
@@ -1256,6 +1267,17 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/voice/synthesize":
+                try:
+                    import frieren_tts
+                    audio = frieren_tts.synthesize(data.get("text", ""))
+                    self.send_audio(200, audio)
+                except frieren_tts.SpeechSynthesisError as exc:
+                    self.send_json(exc.status, {"error": str(exc)})
+                except Exception as exc:
+                    print("[ALEX TTS] Síntese falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível gerar a voz da Frieren."})
                 return
             if request_path == "/api/live/session":
                 try:
