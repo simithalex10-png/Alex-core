@@ -855,6 +855,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"ok": False, "error": "Telemetria indisponível no momento."})
             return
         if path == "/api/status":
+            # O bootstrap autentica com a senha mestra; limite também tentativas inválidas
+            # para impedir força bruta no endpoint de emissão de sessão administrativa.
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Limite de tentativas de autenticação atingido. Aguarde um minuto."})
+                return
             if not self.require_access():
                 return
             try:
