@@ -90,6 +90,12 @@ class AgentToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_tool("generate_report", {"title": "", "content": ""})
 
+    def test_search_memory_cannot_access_private_chat_namespaces(self):
+        for namespace in ("admin_adult_chat", "admin_creator_chat"):
+            with self.subTest(namespace=namespace):
+                with self.assertRaisesRegex(PermissionError, "chats privados"):
+                    run_tool("search_memory", {"query": "projeto", "character_id": namespace})
+
 
 if __name__ == "__main__":
     unittest.main()

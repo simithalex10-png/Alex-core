@@ -1591,6 +1591,9 @@ class Handler(BaseHTTPRequestHandler):
             if context:
                 system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
             character_id = str(data.get("character_id") or "frieren-default")[:100]
+            if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
+                self.send_json(403, {"error": "O chat público não pode acessar memórias de ambientes privados."})
+                return
             if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
                 try:
                     temporary_match = re.match(r"^(temporariamente|por enquanto) (?:lembre|guarde|anote)(?:-se)? que\s+", message, re.I)
