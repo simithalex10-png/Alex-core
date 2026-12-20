@@ -292,7 +292,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="mood" id="mood">● Tranquila</div>
    <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Ativar leitura em voz alta</button><button class="btn" id="voiceTest" type="button">Testar voz local</button></div>
    <div class="voice-preferences live-voice-preferences"><label for="liveVoiceSelect">Voz feminina da conversa em tempo real</label><select id="liveVoiceSelect" aria-label="Selecionar voz feminina do Gemini Live"><option value="Aoede">Aoede · leve e descontraída</option></select><small>Vozes reais do catálogo Gemini. A escolha é aplicada ao iniciar uma nova conversa ao vivo.</small></div>
-<div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.92"></div>
+<div class="voice-preferences"><label for="voiceSelect">Voz da Frieren</label><select id="voiceSelect" aria-label="Selecionar voz em português"><option value="">Detectando vozes disponíveis…</option></select><label for="voiceRate">Velocidade <span id="voiceRateValue">0,92×</span></label><input id="voiceRate" type="range" min="0.75" max="1.2" step="0.05" value="0.96"></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -1194,8 +1194,8 @@ function speak(text){
  speechSynthesis.cancel();
  const utterance=new SpeechSynthesisUtterance(String(text).slice(0,3500));
  utterance.lang=selectedVoice?.lang||'pt-BR';
- utterance.rate=Number($('voiceRate')?.value||0.92);
- utterance.pitch=1.08;utterance.volume=1;
+ utterance.rate=Number($('voiceRate')?.value||0.96);
+ utterance.pitch=1.0;utterance.volume=1;
  if(selectedVoice)utterance.voice=selectedVoice;
  utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Falando'};
  utterance.onend=utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive)startVoiceListening()};
@@ -1337,7 +1337,7 @@ $('voiceSelect')?.addEventListener('change',()=>{
  selectedVoice=voices.find(v=>v.name===$('voiceSelect').value)||null;
  if(selectedVoice){store.set('frierenVoiceName',selectedVoice.name);$('voiceStatus').textContent='Voz selecionada: '+selectedVoice.name+' · '+selectedVoice.lang}
 });
-const savedVoiceRate=Number(store.get('frierenVoiceRate',0.92));if(Number.isFinite(savedVoiceRate)&&$('voiceRate')){$('voiceRate').value=String(Math.max(0.75,Math.min(1.2,savedVoiceRate)));$('voiceRateValue').textContent=Number($('voiceRate').value).toFixed(2).replace('.',',')+'×'}
+const savedVoiceRate=Number(store.get('frierenVoiceRate',0.96));if(Number.isFinite(savedVoiceRate)&&$('voiceRate')){$('voiceRate').value=String(Math.max(0.75,Math.min(1.2,savedVoiceRate)));$('voiceRateValue').textContent=Number($('voiceRate').value).toFixed(2).replace('.',',')+'×'}
 $('voiceRate')?.addEventListener('input',()=>{
  const rate=Number($('voiceRate').value);$('voiceRateValue').textContent=rate.toFixed(2).replace('.',',')+'×';store.set('frierenVoiceRate',rate);
 });
