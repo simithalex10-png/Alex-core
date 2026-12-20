@@ -57,7 +57,10 @@ class UIContractTests(unittest.TestCase):
         end = html.index("function startVoiceListening", start)
         speech_flow = html[start:end]
         self.assertIn("if(frierenAudio===audio)frierenAudio=null", speech_flow)
-        self.assertIn("URL.revokeObjectURL(frierenAudioUrl)", speech_flow)
+        self.assertIn("if(frierenAudioUrl===audioUrl){URL.revokeObjectURL(audioUrl);frierenAudioUrl=null}", speech_flow)
+        error_flow = speech_flow[speech_flow.index("audio.onerror="):speech_flow.index("try{await audio.play()}")]
+        self.assertIn("cleanup();audio.remove()", error_flow)
+        self.assertIn("Tentar novamente", error_flow)
         self.assertIn("if(voiceModeActive)startVoiceListening()", speech_flow)
 
     def test_private_3d_editor_cleans_import_resources_after_success_or_failure(self):
