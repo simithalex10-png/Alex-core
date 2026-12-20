@@ -107,6 +107,7 @@ class CoreApiTests(unittest.TestCase):
         for path, expected_type in (
             ("/alex-core-redesign.css?v=6", "text/css"),
             ("/frieren3d-runtime.js", "application/javascript"),
+            ("/assets/frieren-hero.webp", "image/webp"),
             ("/assets/frieren-2d.jpg", "image/jpeg"),
         ):
             with urllib.request.urlopen(self.base + path, timeout=5) as response:
