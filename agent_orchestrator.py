@@ -5,7 +5,8 @@ AGENT_IDS = {"frieren", "researcher", "developer", "analyst", "creative", "audit
 TOOL_OWNERS = {
     "search_web": "researcher", "search_memory": "analyst",
     "task_history": "analyst", "compare_tasks": "analyst",
-    "analyze_python": "developer", "analyze_text_file": "analyst",
+    "analyze_python": "developer",
+    "draft_code_change": "developer", "analyze_text_file": "analyst",
     "generate_report": "analyst", "creative_ideation": "creative", "plan_task": "frieren",
 }
 
