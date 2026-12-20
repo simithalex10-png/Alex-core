@@ -282,7 +282,7 @@ class CoreApiTests(unittest.TestCase):
             )
         self.assertEqual(status, 200)
         get_character.assert_called_once_with("frieren-visual")
-        generate.assert_called_once_with("Interior noturno", character_profile=profile, references=[], provider="auto")
+        generate.assert_called_once_with("Interior noturno", character_profile=profile, references=[], provider="auto", domain="general")
 
  
     def test_visual_asset_upload_requires_admin_authentication(self):
@@ -323,6 +323,22 @@ class CoreApiTests(unittest.TestCase):
     def test_visual_asset_download_requires_admin_authentication(self):
         status, body = self.request("/api/creative/assets?id=private-asset")
         self.assertEqual(status, 401)
+
+    def test_video_download_requires_admin_authentication(self):
+        status, body = self.request("/api/creative/video/download?id=task-1")
+        self.assertEqual(status, 401)
+
+    def test_video_download_returns_private_mp4_after_authentication(self):
+        req = urllib.request.Request(
+            self.base + "/api/creative/video/download?id=task-1",
+            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+        )
+        with patch("servidor.video_engine.download_task_video", return_value=b"fake-mp4") as download:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get("Content-Type"), "video/mp4")
+                self.assertEqual(response.read(), b"fake-mp4")
+        download.assert_called_once_with("task-1")
 
     def test_generation_review_requires_admin_authentication(self):
         status, body = self.request("/api/creative/generations/review", {"id": "g-1", "decision": "approved"})
