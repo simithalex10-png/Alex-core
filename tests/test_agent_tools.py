@@ -107,7 +107,7 @@ class AgentToolTests(unittest.TestCase):
         result = run_tool("github_list_files", {})
         self.assertEqual([item["name"] for item in result["items"]], ["servidor.py","docs"])
         self.assertTrue(result["read_only"])
-        api.assert_called_once_with("", 60)
+        api.assert_called_once_with("", 60, "")
 
     @patch("agent_tools._github_api")
     def test_github_read_file_decodes_text_and_reports_truncation(self, api):
@@ -135,6 +135,24 @@ class AgentToolTests(unittest.TestCase):
     def test_github_read_rejects_non_file_and_empty_content(self, api):
         with self.assertRaises(ValueError):
             run_tool("github_read_file", {"path":"docs"})
+
+
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_api_uses_validated_ref_in_query(self, open_url):
+        from agent_tools import _github_api
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = b"[]"
+        _github_api("src", 10, "audit/full-ui-browser-smoke")
+        request = open_url.call_args.args[0]
+        self.assertIn("ref=audit%2Ffull-ui-browser-smoke", request.full_url)
+        self.assertEqual(open_url.call_args.kwargs["timeout"], 10)
+
+    def test_github_ref_rejects_url_injection(self):
+        from agent_tools import _github_ref_url
+        for ref in ("main&per_page=100", "../main", "https://evil.example"):
+            with self.subTest(ref=ref):
+                with self.assertRaises(ValueError):
+                    _github_ref_url(ref)
 
 
 if __name__ == "__main__":
