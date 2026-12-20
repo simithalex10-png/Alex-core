@@ -58,6 +58,8 @@ def resolve_static_asset(path):
         candidate = (ROOT / urllib.parse.unquote(path).lstrip("/")).resolve()
         if not candidate.is_relative_to(ROOT):
             return None
+        if candidate == (ROOT / "private-character-editor-app.html").resolve():
+            return None
         if candidate.suffix.lower() not in STATIC_EXTENSIONS or not candidate.is_file():
             return None
         return candidate
