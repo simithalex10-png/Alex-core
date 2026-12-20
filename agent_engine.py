@@ -22,8 +22,8 @@ Use SOMENTE estas ferramentas e schemas:
 - github_read_file: {path:string, ref?:string}
 - github_create_branch: {branch_name:string, base_ref?:string} (somente autopilot/* a partir de main)
 - github_commit_file: {path:string, branch:string, content:string, message:string, expected_sha?:string} (somente agent_*.py, tests/test_*.py, docs/*.md; SHA obrigatório para atualizar)
-- github_create_branch: {branch:string, base_ref:string}
-- github_write_file: {path:string, content:string, branch:string, message:string, sha?:string}
+- github_create_branch: {branch_name:string}
+- github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha?:string}
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
