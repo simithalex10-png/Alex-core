@@ -188,15 +188,32 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 401)
         agent_worker.RUNNING.set()
         try:
+            with patch("servidor.agent_store.list_worker_heartbeats", return_value=[]):
+                status, body = self.request(
+                    "/api/agents/worker",
+                    headers={"X-Alex-Password": "test-admin-password"},
+                )
+            self.assertEqual(status, 200)
+            self.assertTrue(body["running"])
+            self.assertEqual(body["queue"], "postgresql")
+            self.assertEqual(body["worker_count"], 0)
+        finally:
+            agent_worker.RUNNING.clear()
+
+    def test_agent_worker_status_detects_separate_live_worker(self):
+        workers = [{
+            "worker_id": "worker-host:123", "status": "running",
+            "process_id": 123, "alive": True, "details": {"max_concurrency": 1}
+        }]
+        with patch("servidor.agent_store.list_worker_heartbeats", return_value=workers):
             status, body = self.request(
                 "/api/agents/worker",
                 headers={"X-Alex-Password": "test-admin-password"},
             )
-            self.assertEqual(status, 200)
-            self.assertTrue(body["running"])
-            self.assertEqual(body["queue"], "postgresql")
-        finally:
-            agent_worker.RUNNING.clear()
+        self.assertEqual(status, 200)
+        self.assertTrue(body["running"])
+        self.assertEqual(body["worker_count"], 1)
+        self.assertEqual(body["workers"][0]["worker_id"], "worker-host:123")
 
     def test_agent_message_and_memory_routes_require_admin_authentication(self):
         for path in ("/api/agents/messages", "/api/agents/memory"):
