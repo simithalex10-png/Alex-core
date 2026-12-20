@@ -28,7 +28,7 @@ Ferramentas permitidas no registro atual:
 - `github_create_branch`: cria branch isolada `autopilot/*` a partir de `main`.
 - `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
 - `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
-- `github_check_ci`: consulta até dez execuções recentes do GitHub Actions para um SHA completo, considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
+- `github_check_ci`: consulta até dez execuções recentes do GitHub Actions por SHA completo ou resolve uma branch `autopilot/*` para seu SHA atual; considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
 
 **Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação. Ainda não executa shell arbitrário, não abre PRs automaticamente, não faz merge e não publica deploys.
 
