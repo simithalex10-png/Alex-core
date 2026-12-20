@@ -642,6 +642,19 @@ class CoreApiTests(unittest.TestCase):
         except urllib.error.HTTPError as exc:
             self.assertEqual(exc.code, 400)
 
+    def test_public_chat_cannot_access_private_memory_namespaces(self):
+        for namespace in ("admin_adult_chat", "admin_creator_chat"):
+            with self.subTest(namespace=namespace):
+                with patch("servidor.remote_chat") as remote:
+                    status, body = self.request(
+                        "/api/chat",
+                        {"message": "Olá", "provider": "gemini", "character_id": namespace},
+                        {"X-Alex-Password": "test-admin-password"},
+                    )
+                self.assertEqual(status, 403)
+                self.assertIn("memórias", body["error"])
+                remote.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
