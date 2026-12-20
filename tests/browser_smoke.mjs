@@ -1,0 +1,47 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+
+const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const pageErrors = [];
+page.on("pageerror", error => pageErrors.push(error.message));
+
+try {
+  const response = await page.goto(baseURL, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200, "homepage must load");
+  await page.locator("#chat").waitFor({ state: "visible" });
+
+  for (const tab of ["chat", "companion", "characters", "vision"]) {
+    await page.locator('.nav button[data-page="' + tab + '"]').click();
+    await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+  }
+
+  await page.locator('[data-prompt]').first().click();
+  assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+  await page.locator('[data-expression="curious"]').click();
+  assert.match(await page.locator("#mood").innerText(), /Curiosa/);
+  await page.locator("#wave").click();
+  assert.ok((await page.locator("#speech").innerText()).length > 0);
+
+  await page.locator("#adminEntry").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  await page.locator("#accessPassword").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
+  await page.locator("#accessForm button[type=submit]").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
+
+  for (const id of ["refreshStatus", "refreshGatewayStatus", "refreshProviderTelemetry", "refreshMemories", "refreshAgentTasks"]) {
+    const control = page.locator("#" + id);
+    if (await control.count()) await control.click();
+  }
+
+  await page.locator("#logoutButton").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
+
+  assert.deepEqual(pageErrors, [], "browser must not emit uncaught JavaScript errors");
+  console.log("Browser smoke passed: mobile navigation, quick actions, expression, greeting, admin login, admin refresh controls and logout.");
+} finally {
+  await browser.close();
+}
