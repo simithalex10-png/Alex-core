@@ -70,6 +70,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(agent_worker.TOOL_AGENT["analyze_python"][0],"developer")
         self.assertEqual(agent_worker.TOOL_AGENT["github_create_branch"][0],"developer")
         self.assertEqual(agent_worker.TOOL_AGENT["github_commit_file"][0],"developer")
+        self.assertEqual(agent_worker.TOOL_AGENT["github_open_pull_request"][0],"developer")
         self.assertEqual(agent_worker.TOOL_AGENT["compare_tasks"][0],"analyst")
 
     def test_final_report_is_local_and_uses_only_completed_evidence(self):
