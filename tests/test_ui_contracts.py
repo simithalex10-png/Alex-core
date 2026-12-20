@@ -47,6 +47,19 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("original.forEach(entry=>", editor)
         self.assertIn("material?.dispose?.()", editor)
 
+    def test_scene_planner_does_not_require_a_saved_character(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        start = html.index("$('visionPipelinePlan').addEventListener")
+        end = html.index("$('visionVideoGenerate').addEventListener", start)
+        planner = html[start:end]
+        self.assertNotIn("if(!characterId)", planner)
+        self.assertIn("character_id:characterId||undefined", planner)
+
+    def test_adult_and_creator_provider_selectors_reflect_configured_keys(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("syncPrivateProviderSelectors(data.providers||[])", html)
+        self.assertIn("option.disabled=!configured.has(option.value)", html)
+
     def test_video_generation_is_disabled_until_vertex_credentials_exist(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("generateButton.disabled=!veo.configured", html)
