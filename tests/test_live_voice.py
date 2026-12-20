@@ -6,7 +6,8 @@ import live_voice
 
 class LiveVoiceTests(unittest.TestCase):
     def test_interaction_payload_is_private_and_uses_brazilian_audio(self):
-        payload = live_voice.build_interaction_payload("Aoede", "Tom mais descontraído")
+        with patch.dict("os.environ", {"GEMINI_LIVE_MODEL": "gemini-live-duplex-1"}):
+            payload = live_voice.build_interaction_payload("Aoede", "Tom mais descontraído")
         self.assertFalse(payload["store"])
         self.assertEqual(payload["model"], "gemini-live-duplex-1")
         self.assertEqual(payload["generation_config"]["thinking_level"], "low")
