@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     region: virginia
-    buildCommand: pip install -r requirements.txt && python -m unittest discover -s tests -v && python -m py_compile servidor.py image_engine.py agent_core.py agent_store.py agent_tools.py agent_engine.py agent_worker.py
+    buildCommand: pip install -r requirements.txt && python -m unittest discover -s tests -v && python -m compileall -q .
     startCommand: python servidor.py
     healthCheckPath: /health
     envVars:
