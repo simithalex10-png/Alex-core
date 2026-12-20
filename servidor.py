@@ -634,6 +634,17 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
+        if path == "/api/live/voices":
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Muitas consultas de voz. Aguarde um minuto."})
+                return
+            try:
+                import live_voice
+                self.send_json(200, {"voices": live_voice.list_female_voices(), "provider": "Gemini Live"})
+            except Exception as exc:
+                print("[ALEX LIVE] Catálogo de vozes indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(200, {"voices": live_voice.FEMALE_CORE_VOICES, "provider": "Gemini Live", "fallback": True})
+            return
         if path == "/api/creative/assets":
             if not self.require_access():
                 return
@@ -1039,7 +1050,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache" if target.name in ("index.html", "sw.js") else "public, max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(content)
@@ -1141,15 +1152,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if request_path != "/api/chat" and not self.require_access():
+        if request_path not in ("/api/chat", "/api/live/session") and not self.require_access():
             return
         if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/video/generate")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
-        if request_path == "/api/chat" and not self.allow_chat_request():
+        if request_path in ("/api/chat", "/api/live/session") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
             return
         try:
@@ -1165,6 +1176,19 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if request_path == "/api/live/session":
+                try:
+                    import live_voice
+                    voice = str(data.get("voice") or "Aoede")[:160]
+                    persona = str(data.get("persona") or "")[:6000]
+                    session = live_voice.create_live_session(voice, persona)
+                    self.send_json(201, session)
+                except live_voice.LiveVoiceError as exc:
+                    self.send_json(exc.status, {"error": str(exc)})
+                except Exception as exc:
+                    print("[ALEX LIVE] Criação de sessão falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível iniciar a sessão de voz em tempo real."})
                 return
             if request_path == "/api/creative/assets":
                 import base64
