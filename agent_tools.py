@@ -27,7 +27,7 @@ TOOL_SPECS = [
     {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
     {"name":"github_check_ci","description":"Consulta o CI pelo SHA completo ou pela branch autopilot/* e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
     {"name":"github_ci_details","description":"Inspeciona jobs e etapas de uma execução Actions e identifica etapas que falharam; somente leitura.","parameters":{"run_id":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":20},
-    {"name":"github_ci_details","description":"Lê jobs e etapas de uma execução Actions e identifica quais etapas falharam; somente leitura.","parameters":{"run_id":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":24},
+    {"name":"github_ci_details","description":"Lê jobs e etapas de uma execução Actions e identifica quais etapas falharam; somente leitura.","parameters":{"run_id":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":24},
 ]
 
 
