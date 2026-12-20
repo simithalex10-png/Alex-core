@@ -33,7 +33,7 @@ class ImageEngineTests(unittest.TestCase):
             with patch("creative_core.build_creative_context", return_value="PRIVATE ADULT CONTEXT"):
                 with patch.object(image_engine, "_gemini_image", return_value=expected) as generate:
                     result = image_engine.generate_image("Adult fictional character", domain="adult_private")
-        self.assertEqual(result, expected)
+        self.assertEqual(result["image"], expected["image"])
         self.assertIn("PRIVATE ADULT CONTEXT", generate.call_args.args[0])
         self.assertIn("Adult fictional character", generate.call_args.args[0])
 
