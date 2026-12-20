@@ -39,13 +39,13 @@ jobs:
           }
           new Function(runtime.replace(/^import .*$/gm, "").replace(/^export /gm, ""));
           console.log("Validated Frieren 3D runtime module syntax.");
-          const scripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(match => !match[1].includes("importmap"));
+          const scripts = [...html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)].filter(match => !match[1].includes("importmap"));
           if (!scripts.length) throw new Error("No executable scripts found");
           for (const script of scripts) if (!script[1].includes("type=\"module\"")) new Function(script[2]);
           console.log("Validated " + scripts.length + " executable script tag(s).");
           const editor = fs.readFileSync("private-character-editor-app.html", "utf8");
-          const editorModules = [...editor.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
-            .filter(match => /\btype=["']module["']/.test(match[1]));
+          const editorModules = [...editor.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)]
+            .filter(match => /\\btype=["']module["']/.test(match[1]));
           if (!editorModules.length) throw new Error("No executable module found in private 3D editor");
           const { spawnSync } = require("child_process");
           for (const [index, script] of editorModules.entries()) {
@@ -56,3 +56,29 @@ jobs:
           }
           console.log("Validated " + editorModules.length + " private 3D editor module script(s).");
           NODE
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Start isolated test server
+        env:
+          PORT: 8765
+          HOST: 127.0.0.1
+          ALEX_ACCESS_PASSWORD: ci-test-password
+          AGENT_WORKER_ENABLED: "false"
+          DATABASE_URL: ""
+          GEMINI_API_KEY: ""
+        run: |
+          python servidor.py > /tmp/alex-core-test-server.log 2>&1 &
+          echo $! > /tmp/alex-core-test-server.pid
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:8765/health >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/alex-core-test-server.log
+          exit 1
+      - name: Run mobile browser smoke tests
+        env:
+          ALEX_TEST_BASE_URL: http://127.0.0.1:8765
+          ALEX_TEST_ADMIN_PASSWORD: ci-test-password
+        run: node tests/browser_smoke.mjs
