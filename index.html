@@ -1182,11 +1182,11 @@ async function loadLiveVoices(){
   if(!response.ok)throw Error(data.error||'Catálogo indisponível');
   const list=Array.isArray(data.voices)?data.voices:[];
   if(!list.length)throw Error('Nenhuma voz feminina retornada pelo provedor');
-  const previous=store.get('frierenLiveVoice','Aoede');
+  const previous=store.get('frierenLiveVoice','Achernar');
   select.replaceChildren();
   list.forEach(item=>{
    const option=document.createElement('option');option.value=item.id;
-   option.textContent=item.id+' · '+(item.description||'Voz feminina')+(item.language?' · '+item.language:'');
+   option.textContent=item.id==='Achernar'?'Frieren · suave e serena (perfil inspirado, não é a voz original)':item.id+' · '+(item.description||'Voz feminina')+(item.language?' · '+item.language:'');
    select.appendChild(option);
   });
   select.value=list.some(item=>item.id===previous)?previous:list[0].id;
