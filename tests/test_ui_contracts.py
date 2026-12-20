@@ -73,5 +73,11 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Configure as credenciais do Google Cloud e o bucket GCS", html)
 
 
+    def test_billable_frieren_tts_endpoint_requires_admin_session(self):
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('if request_path not in ("/api/chat", "/api/live/session") and not self.require_access():', server)
+        self.assertNotIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():', server)
+
+
 if __name__ == "__main__":
     unittest.main()
