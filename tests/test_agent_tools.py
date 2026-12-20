@@ -338,5 +338,33 @@ class AgentToolTests(unittest.TestCase):
             github_open_pull_request("main", "Unsafe", "Body")
 
 
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_ci_details_identifies_failed_job_steps(self, open_url):
+        import json
+        response = open_url.return_value.__enter__.return_value
+        response.read.return_value = json.dumps({"jobs": [{
+            "id": 77, "name": "validate", "status": "completed",
+            "conclusion": "failure", "html_url": "https://github.com/example/job/77",
+            "steps": [
+                {"name": "Install dependencies", "number": 1, "status": "completed", "conclusion": "success"},
+                {"name": "Run backend tests", "number": 2, "status": "completed", "conclusion": "failure"},
+                {"name": "Upload report", "number": 3, "status": "completed", "conclusion": "skipped"}
+            ]
+        }]}).encode()
+        from agent_tools import github_ci_details
+        result = github_ci_details("12345")
+        self.assertEqual(result["failure_count"], 1)
+        self.assertEqual(result["failures"][0]["name"], "Run backend tests")
+        self.assertEqual(result["failures"][0]["job"], "validate")
+        self.assertTrue(result["read_only"])
+        self.assertIn("/actions/runs/12345/jobs", open_url.call_args.args[0].full_url)
+
+    def test_github_ci_details_rejects_invalid_run_ids(self):
+        from agent_tools import github_ci_details
+        for value in ("", "0", "-1", "abc", "123?per_page=100"):
+            with self.subTest(run_id=value):
+                with self.assertRaises(ValueError):
+                    github_ci_details(value)
+
 if __name__ == "__main__":
     unittest.main()
