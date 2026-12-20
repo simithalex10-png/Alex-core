@@ -47,6 +47,16 @@ class AgentToolTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run_tool("search_web", {"query":123})
 
+    def test_tool_enforces_declared_per_tool_input_budget(self):
+        with self.assertRaisesRegex(ValueError, "300 caracteres"):
+            run_tool("search_web", {"query":"x" * 301})
+        with self.assertRaisesRegex(ValueError, "220 caracteres"):
+            run_tool("search_memory", {"query":"x" * 120, "character_id":"y" * 101})
+
+    def test_tool_accepts_input_at_declared_limit(self):
+        result = run_tool("search_web", {"query":"x" * 300})
+        self.assertEqual(result["query"], "x" * 300)
+
     @patch("urllib.request.urlopen")
     def test_web_search_uses_bounded_step_timeout(self, open_url):
         response=open_url.return_value.__enter__.return_value
