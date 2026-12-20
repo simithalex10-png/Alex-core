@@ -14,7 +14,8 @@ class WorkerTests(unittest.TestCase):
                 "agent_id":"researcher","status":"completed","result":"evidência observada"}]
         }
 
-    def test_pull_request_ci_gate_requires_success_for_the_same_branch(self):
+    @patch("agent_tools.github_check_ci")
+    def test_pull_request_ci_gate_requires_live_success_for_the_same_branch(self, check_ci):
         from agent_worker import _pull_request_ci_gate
         task = self.task("completed")
         task["steps"].append({
@@ -28,8 +29,10 @@ class WorkerTests(unittest.TestCase):
             "detail":json.dumps({"tool":"github_check_ci","arguments":{"branch_name":"autopilot/feature"}}),
             "result":json.dumps({"overall":"pending"})
         })
+        check_ci.return_value = {"overall":"pending"}
         self.assertEqual(_pull_request_ci_gate(task)[0], "pending")
-        task["steps"][-1]["result"] = json.dumps({"overall":"success","commit_sha":"a"*40})
+        check_ci.assert_called_with(branch_name="autopilot/feature")
+        check_ci.return_value = {"overall":"success","commit_sha":"a"*40}
         self.assertEqual(_pull_request_ci_gate(task), ("approved", ""))
 
     @patch("agent_worker.agent_store.record_activity")
@@ -47,9 +50,10 @@ class WorkerTests(unittest.TestCase):
         hold.assert_called_once()
         activity.assert_called_once()
 
+    @patch("agent_tools.github_check_ci",return_value={"overall":"pending"})
     @patch("agent_worker.agent_store.record_activity")
     @patch("agent_worker.agent_store.hold_task_for_audit")
-    def test_audit_waits_for_pending_ci_without_pausing_task(self, hold, activity):
+    def test_audit_waits_for_pending_ci_without_pausing_task(self, hold, activity, check_ci):
         task = self.task("completed")
         task["steps"].extend([
             {"step_key":"pr","status":"completed",
