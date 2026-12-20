@@ -1407,7 +1407,6 @@ class Handler(BaseHTTPRequestHandler):
                         image_bytes, image_mime = bytes(asset["content"]), asset["mime_type"]
                     video_prompt = str(data.get("prompt", "")).strip()
                     domain = str(data.get("domain", "general")).strip().lower()
-                    import creative_core
                     video_prompt = creative_core.build_creative_context(domain) + "\n\n" + video_prompt
                     visual_preproduction = None
                     if image_bytes is None:
