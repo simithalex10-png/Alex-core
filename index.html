@@ -1237,19 +1237,28 @@ async function talk(message,target='chat'){
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
 async function speak(text){
  const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
+ const status=$('voiceStatus');
  try{
   if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
   if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
-  $('voiceStatus').textContent='Gerando áudio da Frieren…';
+  status.textContent='Gerando áudio da Frieren…';
   const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
-  const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
-  frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
-  audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Português brasileiro'};
+  const blob=await response.blob();if(!blob.size||!blob.type.toLowerCase().includes('audio'))throw Error('O serviço não retornou áudio válido.');
+  frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';audio.playsInline=true;
+  audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';status.textContent='Voz neural Gemini · Português brasileiro'};
   audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
-  audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado. Tente ouvir novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.remove();if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive)startVoiceListening()};
-  try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
- }catch(error){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast(error.message||'Falha na voz neural da Frieren.')}
+  const cleanup=()=>{if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}};
+  audio.onerror=()=>{status.textContent='O navegador não conseguiu decodificar o áudio. Use o controle de reprodução ou tente novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.controls=true;audio.style.cssText='display:block;width:min(420px,100%);height:44px;margin:12px 0';if(!audio.isConnected)status.after(audio);if(voiceModeActive)startVoiceListening()};
+  try{await audio.play()}
+  catch(error){
+   audio.controls=true;audio.setAttribute('aria-label','Reproduzir áudio da Frieren');audio.style.cssText='display:block;width:min(420px,100%);height:44px;margin:12px 0';
+   const retry=document.createElement('button');retry.type='button';retry.className='btn primary';retry.textContent='▶ Tocar voz da Frieren';retry.style.cssText='display:block;width:100%;margin:10px 0;min-height:48px';
+   retry.addEventListener('click',async()=>{try{await audio.play();retry.remove()}catch(playError){status.textContent='O iPhone ainda bloqueou a reprodução. Toque no player de áudio abaixo.'}});
+   status.textContent='Áudio gerado. O Safari precisa de um toque para começar a reproduzir.';
+   status.after(retry);retry.after(audio);
+  }
+ }catch(error){status.textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast(error.message||'Falha na voz neural da Frieren.')}
 }
 function startVoiceListening(){
  if(!voiceModeActive||working||(frierenAudio&&!frierenAudio.paused)||!voiceRecognition)return;
