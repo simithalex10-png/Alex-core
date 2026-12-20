@@ -23,6 +23,26 @@ try {
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
   await page.locator("#refreshStatus").click();
 
+  await page.locator('.nav button[data-page="characters"]').click();
+  await page.locator("#characters.page.active").waitFor({ state: "visible" });
+  await page.locator("#newCharacter").click();
+  await page.locator("#characterName").fill("Smoke QA");
+  await page.locator("#characterDescription").fill("Personagem criado pelo teste automatizado.");
+  await page.locator("#characterPersonality").fill("Responda de forma clara e objetiva.");
+  await page.locator("#characterGreeting").fill("Olá do teste.");
+  await page.locator("#saveCharacter").click();
+  const smokeCard = page.locator(".character-card").filter({ hasText: "Smoke QA" });
+  await smokeCard.waitFor({ state: "visible" });
+  await smokeCard.getByRole("button", { name: "Usar" }).click();
+  assert.equal(await page.locator("#speech").innerText(), "Olá do teste.");
+  await smokeCard.getByRole("button", { name: "Editar" }).click();
+  await page.locator("#characterDescription").fill("Descrição atualizada pelo teste.");
+  await page.locator("#saveCharacter").click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.nav button[data-page="characters"]').click();
+  await page.locator("#characters.page.active").waitFor({ state: "visible" });
+  await page.locator(".character-card").filter({ hasText: "Descrição atualizada pelo teste." }).waitFor({ state: "visible" });
+
   await page.locator('.nav button[data-page="companion"]').click();
   await page.locator("#companion.page.active").waitFor({ state: "visible" });
   await page.waitForFunction(() => { const image = document.querySelector("#avatarMount img"); return !!image && image.complete && image.naturalWidth > 0; }, null, { timeout: 10000 });
