@@ -56,9 +56,9 @@ def build_interaction_payload(voice="Aoede", persona=""):
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,160}", voice):
         raise LiveVoiceError("Identificador de voz inválido.", 400)
     return {
-        "model": os.environ.get("GEMINI_LIVE_MODEL", "gemini-live-1").strip(),
+        "model": os.environ.get("GEMINI_LIVE_MODEL", "gemini-live-duplex-1").strip(),
         "store": False,
-        "system_instruction": build_system_instruction(persona),
+        "systemInstruction": build_system_instruction(persona),
         "generation_config": {
             "thinking_level": "minimal",
             "speech_config": [{"voice": voice, "language": "pt-BR"}],
@@ -70,10 +70,10 @@ def _request(path, method="GET", payload=None):
     if not key:
         raise LiveVoiceError("A chave Gemini não está configurada no Render.", 503)
     separator = "&" if "?" in path else "?"
-    url = BASE_URL + path + separator + urllib.parse.urlencode({"key": key})
+    url = BASE_URL + path
     body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = urllib.request.Request(url, data=body, method=method,
-        headers={"Content-Type": "application/json", "Accept": "application/json"})
+        headers={"Content-Type": "application/json", "Accept": "application/json", "x-goog-api-key": key})
     try:
         with urllib.request.urlopen(request, timeout=25) as response:
             return json.loads(response.read(1_000_000).decode("utf-8"))
@@ -109,14 +109,14 @@ def list_female_voices():
         for item in data.get("voices", []) or []:
             if not isinstance(item, dict):
                 continue
-            voice_id = str(item.get("id") or item.get("name") or "").strip()
-            gender = str(item.get("gender") or "").lower()
-            if voice_id and (not gender or gender == "female"):
+            voice_id = str(item.get("voiceId") or item.get("id") or item.get("name") or "").strip()\n            if voice_id.startswith("voices/"):\n                voice_id = voice_id.split("/", 1)[1]
+            gender = str(item.get("gender") or "").lower()\n            language = str(item.get("languageCode") or item.get("language_code") or (item.get("languageCodes") or ["pt-BR"])[0]).strip()
+            if voice_id and gender == "female" and (language.lower() in ("pt-br", "pt", "pt_br")):
                 result.append({
                     "id": voice_id,
-                    "description": str(item.get("description") or item.get("persona") or item.get("accent") or "Voz feminina"),
+                    "description": str(item.get("description") or item.get("displayName") or item.get("persona") or item.get("accent") or "Voz feminina"),
                     "gender": gender or "female",
-                    "language": str(item.get("language_code") or "pt-BR"),
+                    "language": language,
                     "source": "catalog",
                 })
         if result:
@@ -135,7 +135,7 @@ def create_live_session(voice="Aoede", persona=""):
         "/interactions/" + urllib.parse.quote(interaction_id, safe="") + "/auth_tokens",
         method="POST", payload={},
     )
-    token = str(token_data.get("auth_token") or token_data.get("token") or "").strip()
+    token = str(token_data.get("authToken") or token_data.get("auth_token") or token_data.get("token") or "").strip()
     if not token:
         raise LiveVoiceError("O Gemini não emitiu o token temporário para a sessão.", 502)
     return {"interactionId": interaction_id, "authToken": token, "model": payload["model"]}
