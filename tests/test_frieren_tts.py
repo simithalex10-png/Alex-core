@@ -23,8 +23,8 @@ class FrierenTtsTests(unittest.TestCase):
         with patch.dict("os.environ", {"GOOGLE_CLOUD_LOCATION": "global"}, clear=True):
             with patch.object(frieren_tts, "_google_access", return_value=("test-oauth-token", "alex-project")):
                 with patch.object(frieren_tts, "_resolve_voice", return_value="voice_abcdef123"):
-                with patch.object(frieren_tts, "_request_json", return_value={"candidates": []}) as request:
-                    frieren_tts._request("Teste")
+                    with patch.object(frieren_tts, "_request_json", return_value={"candidates": []}) as request:
+                        frieren_tts._request("Teste")
         args = request.call_args
         self.assertEqual(
             args.args[0],
