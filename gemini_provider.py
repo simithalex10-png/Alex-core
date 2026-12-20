@@ -112,9 +112,18 @@ def chat(messages, model=None):
     base = "https://generativelanguage.googleapis.com/v1beta"
     started = time.monotonic()
 
-    # Valida existência e disponibilidade do modelo antes de gerar conteúdo.
+    # Valida o modelo antes de gerar conteúdo. Se a configuração do Render
+    # apontar para um modelo descontinuado, tenta o modelo padrão atual uma vez.
     model_url = base + "/models/" + urllib.parse.quote(model, safe="")
-    status, model_info, _ = _request(model_url, key, timeout=timeout)
+    try:
+        status, model_info, _ = _request(model_url, key, timeout=timeout)
+    except GeminiProviderError as exc:
+        fallback_model = "gemini-3.5-flash-lite"
+        if exc.category not in ("model_unavailable", "invalid_model") or model == fallback_model:
+            raise
+        model = fallback_model
+        model_url = base + "/models/" + urllib.parse.quote(model, safe="")
+        status, model_info, _ = _request(model_url, key, timeout=timeout)
     methods = model_info.get("supportedGenerationMethods", [])
     if methods and "generateContent" not in methods:
         raise GeminiProviderError("model_unavailable", "O modelo existe, mas não oferece generateContent.", status, True)
