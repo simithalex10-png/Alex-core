@@ -1113,3 +1113,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
+
+
+/* Five primary destinations fit on one mobile navigation row. */
+@media(max-width:760px){
+  .nav{grid-template-columns:repeat(5,minmax(0,1fr))}
+  main{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
