@@ -690,6 +690,22 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX LIVE] Catálogo de vozes indisponível: " + type(exc).__name__, flush=True)
                 self.send_json(200, {"voices": live_voice.FEMALE_CORE_VOICES, "provider": "Gemini Live", "fallback": True})
             return
+        if path == "/api/voice/status":
+            try:
+                import frieren_tts
+                self.send_json(200, frieren_tts.status())
+            except Exception as exc:
+                self.send_json(503, {"configured": False, "error": "Estado da voz indisponível: " + type(exc).__name__})
+            return
+        if path == "/api/creative/image/providers":
+            if not self.require_access():
+                return
+            try:
+                import image_engine
+                self.send_json(200, {"providers": image_engine.provider_capabilities()})
+            except Exception:
+                self.send_json(503, {"error": "Estado dos provedores de imagem indisponível."})
+            return
         if path == "/api/creative/assets":
             if not self.require_access():
                 return
@@ -1357,18 +1373,18 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if request_path == "/api/creative/pipeline/plan":
                 try:
-                    character_id = str(data.get("character_id", "")).strip()
+                    character_id = str(data.get("character_id", "")).strip() or None
                     profile = character_core.get_character(character_id) if character_id else None
-                    if not profile:
-                        self.send_json(404, {"error": "Selecione um personagem visual salvo."})
+                    if character_id and not profile:
+                        self.send_json(404, {"error": "O personagem vinculado não foi encontrado."})
                         return
+                    visual_profile = (profile or {}).get("profile", {})
                     model_plan = None
                     planner_model = None
                     if bool(data.get("use_model", False)):
                         if not provider_key(PROVIDERS["gemini"]):
                             self.send_json(503, {"error": "Gemini não está configurado para planejamento criativo."})
                             return
-                        visual_profile = profile.get("profile", {})
                         safe_identity = {key: visual_profile.get(key) for key in (
                             "name", "age", "face", "eye_color", "hairstyle", "accessories",
                             "proportions", "art_direction", "palette", "immutable_traits",
@@ -1397,7 +1413,7 @@ class Handler(BaseHTTPRequestHandler):
                         if not isinstance(model_plan, dict) or not isinstance(model_plan.get("scenes"), list):
                             raise ValueError("O plano do Gemini precisa conter script e scenes.")
                     result = creative_agents.build_pipeline(
-                        data.get("request", ""), profile.get("profile", {}), character_id,
+                        data.get("request", ""), visual_profile, character_id,
                         video_engine.provider_capabilities().get("vertex_veo", {}), model_plan=model_plan)
                     result["planner_provider"] = "gemini" if model_plan else "local_deterministic"
                     result["planner_model"] = planner_model
@@ -1550,8 +1566,12 @@ class Handler(BaseHTTPRequestHandler):
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
+                    detail = str(exc or "erro desconhecido")
+                    detail = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[credencial ocultada]", detail)
+                    detail = re.sub(r"(?i)(bearer\\s+)[A-Za-z0-9._-]+", r"\\1[oculto]", detail)
+                    detail = re.sub(r"(?i)(api[_-]?key\\s*[=:]\\s*)\\S+", r"\\1[oculto]", detail)
                     print("[ALEX CORE] Chat adulto privado falhou: " + type(exc).__name__)
-                    self.send_json(502, {"ok": False, "error": "O chat adulto privado não conseguiu responder pelo provedor selecionado."})
+                    self.send_json(502, {"ok": False, "error": "Falha em " + PROVIDERS[provider_name]["label"] + ": " + detail[:220]})
                 return
             if request_path == "/api/admin/chat":
                 message = str(data.get("message", "")).strip()[:5000]
