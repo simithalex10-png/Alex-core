@@ -12,7 +12,7 @@ MAX_TOTAL_CHARS = 100000
 ALLOWED_SUFFIXES = {".py", ".js", ".mjs", ".cjs", ".html", ".css", ".json", ".md", ".yml", ".yaml", ".txt"}
 BLOCKED_PREFIXES = (".git/", ".github/workflows/", "secrets/", "credentials/")
 SECRET_PATTERNS = (
-    re.compile(r"(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\\s*[:=]\\s*['\"][^'\"]{8,}"),
+    re.compile(r"(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\s*[:=]\s*['\"][^'\"]{8,}"),
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}"),
 )
@@ -86,7 +86,7 @@ def build_code_change_messages(objective, repository_context):
 def parse_code_proposal(answer):
     raw = str(answer or "").strip()
     if raw.startswith("```"):
-        raw = raw.split("\\n", 1)[-1]
+        raw = raw.split("\n", 1)[-1]
         if raw.endswith("```"):
             raw = raw[:-3].strip()
     try:
