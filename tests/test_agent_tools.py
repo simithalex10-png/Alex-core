@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file"
+            "plan_task", "analyze_python", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -220,6 +220,42 @@ class AgentToolTests(unittest.TestCase):
         with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
             with self.assertRaisesRegex(ValueError, "Conflito otimista"):
                 github_commit_file("agent_tools.py", "autopilot/fix", "content", "Update", "0" * 40)
+
+
+    @patch("agent_tools._github_write_api")
+    def test_github_open_pull_request_creates_draft_without_merging(self, api):
+        from agent_tools import github_open_pull_request
+        api.side_effect = [
+            {"ref": "refs/heads/autopilot/review-ready"},
+            [],
+            {"number": 91, "html_url": "https://github.com/simithalex10-png/Alex-core/pull/91", "draft": True},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_open_pull_request("autopilot/review-ready", "Review agent update", "CI and tests are ready.")
+        payload = api.call_args.args[2]
+        self.assertTrue(payload["draft"])
+        self.assertEqual(payload["base"], "main")
+        self.assertTrue(result["created"])
+        self.assertFalse(result["merged"])
+        self.assertEqual(result["number"], 91)
+
+    @patch("agent_tools._github_write_api")
+    def test_github_open_pull_request_is_idempotent_for_existing_open_pr(self, api):
+        from agent_tools import github_open_pull_request
+        api.side_effect = [
+            {"ref": "refs/heads/autopilot/review-ready"},
+            [{"number": 91, "html_url": "https://github.com/example/pull/91", "draft": True}],
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_open_pull_request("autopilot/review-ready", "Review agent update", "Body")
+        self.assertFalse(result["created"])
+        self.assertEqual(result["number"], 91)
+        self.assertEqual(api.call_count, 2)
+
+    def test_github_open_pull_request_rejects_non_autopilot_branch(self):
+        from agent_tools import github_open_pull_request
+        with self.assertRaises(PermissionError):
+            github_open_pull_request("main", "Unsafe", "Body")
 
 
 if __name__ == "__main__":
