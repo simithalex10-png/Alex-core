@@ -27,6 +27,15 @@ Ferramentas permitidas no registro atual:
 
 **Limite importante:** a lista acima não contém ferramentas para editar arquivos do repositório, executar uma suíte de testes arbitrária, criar commits, abrir PRs ou publicar deploys. Portanto, a fila multiagente atual é um executor supervisionado de pesquisa/análise, não um agente de engenharia de software com acesso completo ao GitHub.
 
+## Integração GitHub somente leitura
+
+- O repositório permitido é fixado em `simithalex10-png/Alex-core`; uma configuração diferente é recusada.
+- A API pública do GitHub é consultada sem token, com timeout e resposta limitada.
+- Caminhos absolutos, traversal (`..`), `.git`, `.ssh`, arquivos `.env`, nomes com `secret`, `credential`, `token`, chaves privadas e certificados são bloqueados ou omitidos.
+- Arquivos devem ser UTF-8, ter no máximo 200 KB e a saída é truncada em 16 mil caracteres.
+- A integração não altera branches, arquivos, issues, PRs ou configurações.
+- O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
+
 ## Persistência e recuperação
 
 - Missões, etapas, aprovações, revisões, mensagens e atividade são armazenadas no PostgreSQL.
