@@ -243,7 +243,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=4">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=5">
 </head>
 <body>
 <div class="shell">
@@ -527,7 +527,7 @@ $('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimatio
 $('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
 
 document.addEventListener('visibilitychange',()=>frieren3dRuntime?.setActive(!document.hidden&&frieren3dActive&&$('companion').classList.contains('active')));
-async function mountAvatar(){try{const r=await fetch('/alex-avatar.svg',{cache:'no-cache'});if(!r.ok)throw Error();$('avatarMount').innerHTML=await r.text();const svg=$('avatarMount').querySelector('svg');if(svg){svg.setAttribute('aria-hidden','true');$('portrait').classList.add('avatar-ready')}}catch{$('avatarMount').textContent='Frieren'}}
+async function mountAvatar(){const mount=$('avatarMount');if(!mount)return;const image=document.createElement('img');image.src='/assets/frieren-2d.jpg';image.alt='Frieren, maga élfica de cabelos prateados e olhos verdes, em sua roupa clássica branca e dourada';image.decoding='async';image.fetchPriority='high';image.className='frieren-2d-portrait';image.addEventListener('load',()=>{$('portrait').classList.add('avatar-ready')},{once:true});image.addEventListener('error',()=>{mount.textContent='Não foi possível carregar o retrato 2D da Frieren.'},{once:true});mount.replaceChildren(image)}
 function trackGaze(event){const svg=$('avatarMount').querySelector('svg');const eyes=svg&&svg.querySelector('.eyes');if(!eyes)return;const rect=$('portrait').getBoundingClientRect();const x=(event.clientX-rect.left)/rect.width-.5;const y=(event.clientY-rect.top)/rect.height-.36;eyes.style.translate=(Math.max(-1,Math.min(1,x))*5)+'px '+(Math.max(-1,Math.min(1,y))*3)+'px'}
 $('portrait').addEventListener('pointermove',trackGaze);$('portrait').addEventListener('pointerleave',()=>{const eyes=$('avatarMount').querySelector('.eyes');if(eyes)eyes.style.translate='0 0'});
 $('persona').value=persona;$('memory').value=memory;
