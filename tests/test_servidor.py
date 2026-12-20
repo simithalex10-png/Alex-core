@@ -80,6 +80,20 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
 
+    def test_live_voice_route_exposes_frontend_contract(self):
+        catalog = {
+            "voices": [{"id": "Aoede", "name": "Aoede"}],
+            "provider_connected": True,
+            "catalog_source": "api",
+            "warning": None,
+        }
+        with patch("live_voice.get_female_voice_catalog", return_value=catalog):
+            status, body = self.request("/api/live/voices")
+        self.assertEqual(status, 200)
+        self.assertTrue(body["providerConnected"])
+        self.assertEqual(body["catalogSource"], "api")
+        self.assertNotIn("provider_connected", body)
+
     def test_css_javascript_and_frieren_image_assets_are_served(self):
         for path, expected_type in (
             ("/alex-core-redesign.css?v=6", "text/css"),
