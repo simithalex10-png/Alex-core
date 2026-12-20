@@ -9,6 +9,7 @@ import os
 import re
 import uuid
 import urllib.request
+import urllib.parse
 import urllib.error
 import base64
 
@@ -207,13 +208,15 @@ def download_task_video(task_id):
     if not bucket_uri.startswith("gs://") or not output_uri.startswith(bucket_uri + "/"):
         raise RuntimeError("O arquivo retornado não pertence ao bucket privado configurado.")
     relative = output_uri[len(bucket_uri) + 1:]
-    bucket = bucket_uri[5:]
-    if not relative or not bucket:
+    bucket_path = bucket_uri[5:]
+    bucket, separator, prefix = bucket_path.partition("/")
+    object_name = (prefix.rstrip("/") + "/" if separator and prefix else "") + relative
+    if not relative or not bucket or not object_name:
         raise RuntimeError("Caminho de armazenamento de vídeo inválido.")
     token, _ = _credentials()
     url = ("https://storage.googleapis.com/storage/v1/b/" +
            urllib.parse.quote(bucket, safe="") + "/o/" +
-           urllib.parse.quote(relative, safe="") + "?alt=media")
+           urllib.parse.quote(object_name, safe="") + "?alt=media")
     request = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
     try:
         with urllib.request.urlopen(request, timeout=120) as response:
