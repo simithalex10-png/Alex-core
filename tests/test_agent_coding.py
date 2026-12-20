@@ -22,6 +22,9 @@ class CodeProposalTests(unittest.TestCase):
             validate_code_proposal(self.proposal(files=[{"path":"settings.py","content":"API_KEY = 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890'"}]))
         with self.assertRaises(ValueError):
             validate_code_proposal(self.proposal(files=[{"path":".env","content":"KEY=x"}]))
+        for path in (".ENV.production", ".github/Actions/CI.yml", "render.yaml", "requirements.txt"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                validate_code_proposal(self.proposal(files=[{"path":path,"content":"KEY=x"}]))
 
     def test_rejects_workflow_changes_and_duplicate_files(self):
         with self.assertRaises(ValueError):
