@@ -48,6 +48,14 @@ def validate_tool_arguments(name, args):
             raise ValueError("O parâmetro "+key+" deve ser texto.")
         elif len(value)>20000:
             raise ValueError("O parâmetro "+key+" excede o limite de tamanho.")
+    # Enforce the per-tool budget advertised in TOOL_SPECS. Previously the
+    # registry exposed these limits but validation only applied a 20k global
+    # ceiling, allowing oversized prompts to reach providers and database lookups.
+    spec = next((item for item in TOOL_SPECS if item["name"] == name), None)
+    max_chars = int(spec.get("max_input_chars", 20000)) if spec else 20000
+    total_chars = sum(len(value) for value in args.values() if isinstance(value, str))
+    if total_chars > max_chars:
+        raise ValueError("Os parâmetros de "+name+" excedem o limite de "+str(max_chars)+" caracteres.")
     return args
 
 
