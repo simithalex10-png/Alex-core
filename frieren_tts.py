@@ -134,7 +134,6 @@ def _resolve_voice(key):
         created = _request_json("/voices", key, method="POST", payload={
             "store": True,
             "voice": {
-                "model": _model_name(),
                 "type": "prompted",
                 "display_name": VOICE_DISPLAY_NAME,
                 "gender": "female",
