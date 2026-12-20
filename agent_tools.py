@@ -262,8 +262,13 @@ GITHUB_WRITE_ALLOWED_PATHS = {
 }
 def _github_write_path(path):
     safe = _github_safe_path(path)
-    if safe not in GITHUB_WRITE_ALLOWED_PATHS and not safe.startswith(("tests/","docs/")):
-        raise PermissionError("O Autopilot não tem permissão para alterar este caminho.")
+    allowed = (
+        safe in GITHUB_WRITE_ALLOWED_PATHS
+        or re.fullmatch(r"tests/test_[a-z0-9_]+\\.py", safe) is not None
+        or re.fullmatch(r"docs/[a-z0-9_.-]+\\.md", safe) is not None
+    )
+    if not allowed:
+        raise PermissionError("Escrita limitada a módulos do agente, testes test_*.py e documentação Markdown.")
     return safe
 
 
@@ -300,10 +305,6 @@ def run_tool(name, args, timeout_seconds=60):
         return github_list_files(args.get("path", ""), args.get("ref", ""), timeout_seconds)
     if name == "github_read_file":
         return github_read_file(args["path"], args.get("ref", ""), timeout_seconds)
-    if name == "github_create_branch":
-        return github_create_branch(args["branch_name"], args.get("base_ref", "main"))
-    if name == "github_commit_file":
-        return github_commit_file(args["path"], args["branch"], args["content"], args["message"], args.get("expected_sha", ""))
     if name == "github_create_branch":
         return github_create_branch(args["branch_name"], timeout_seconds)
     if name == "github_commit_file":
