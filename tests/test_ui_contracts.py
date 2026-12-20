@@ -16,6 +16,14 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn("speechSynthesis", html)
         self.assertNotIn("SpeechSynthesisUtterance", html)
 
+    def test_homepage_uses_primary_frieren_portrait_with_fallback(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
+        self.assertIn("/assets/frieren-hero.webp", html)
+        self.assertIn("/assets/frieren-2d.jpg", html)
+        self.assertIn("#avatarMount .frieren-2d-portrait", css)
+        self.assertIn("object-fit:contain", css)
+
     def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
