@@ -107,46 +107,19 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
 
 
 def _resolve_voice(key):
+    """Use an explicitly provisioned custom voice, otherwise a supported prebuilt voice.
+
+    Voice Design is a Vertex AI feature (v1beta1, project/location + OAuth), not
+    the Gemini Developer API key used for Interactions. Do not call the unrelated
+    /voices path on generativelanguage.googleapis.com or stall every speech request.
+    """
     global _cached_voice_id
     configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
     if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
         return configured
     if _cached_voice_id:
         return _cached_voice_id
-    with _voice_lock:
-        if _cached_voice_id:
-            return _cached_voice_id
-        query = urllib.parse.urlencode({
-            "type": "prompted",
-            "search": VOICE_DISPLAY_NAME,
-            "page_size": "50",
-        })
-        try:
-            listed = _request_json("/voices?" + query, key)
-            for item in listed.get("voices") or []:
-                if str(item.get("display_name") or item.get("displayName") or "").strip() == VOICE_DISPLAY_NAME:
-                    voice_id = str(item.get("id") or item.get("voice_id") or "").strip()
-                    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-                        _cached_voice_id = voice_id
-                        return voice_id
-        except SpeechSynthesisError as exc:
-            print("[ALEX TTS] Voice Library indisponível; tentando criar a voz: " + str(exc)[:160], flush=True)
-        created = _request_json("/voices", key, method="POST", payload={
-            "store": True,
-            "voice": {
-                "type": "prompted",
-                "display_name": VOICE_DISPLAY_NAME,
-                "gender": "female",
-                "language_code": "pt-BR",
-                "prompted": {"input": VOICE_DESIGN_PROMPT},
-            },
-        }, timeout=60)
-        voice_id = str(created.get("id") or (created.get("voice") or {}).get("id") or "").strip()
-        if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-            raise SpeechSynthesisError("O Gemini não retornou o identificador da voz personalizada da Frieren.", 502)
-        _cached_voice_id = voice_id
-        return voice_id
-
+    return FALLBACK_VOICE
 
 def _request(text):
     key = _api_key()
