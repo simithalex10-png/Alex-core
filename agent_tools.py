@@ -277,6 +277,10 @@ def run_tool(name, args, timeout_seconds=60):
     if name == "github_read_file":
         return github_read_file(args["path"], args.get("ref", ""), timeout_seconds)
     if name == "github_create_branch":
+        return github_create_branch(args["branch_name"], args.get("base_ref", "main"))
+    if name == "github_commit_file":
+        return github_commit_file(args["path"], args["branch"], args["content"], args["message"], args.get("expected_sha", ""))
+    if name == "github_create_branch":
         return github_create_branch(args["branch"], args["base_ref"], timeout_seconds)
     if name == "github_write_file":
         return github_write_file(args["path"], args["content"], args["branch"], args["message"], args.get("sha", ""), timeout_seconds)
