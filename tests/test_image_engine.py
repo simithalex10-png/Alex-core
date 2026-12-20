@@ -66,5 +66,23 @@ class ImageEngineTests(unittest.TestCase):
                     image_engine._gemini_image("A city at sunset")
         generate.assert_called_once()
 
+    def test_gemini_image_uses_current_model_and_falls_back_when_model_is_missing(self):
+        expected = {"image": "data:image/png;base64,abc", "provider": "gemini", "model": "gemini-2.5-flash-image"}
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            with patch.object(image_engine, "_gemini_image_once",
+                              side_effect=[RuntimeError("HTTP 404: model not found"), expected]) as generate:
+                result = image_engine._gemini_image("A city at sunset")
+        self.assertEqual(result["model"], "gemini-2.5-flash-image")
+        self.assertEqual(generate.call_args_list[0].args[3], "gemini-3.1-flash-image")
+        self.assertEqual(generate.call_args_list[1].args[3], "gemini-2.5-flash-image")
+
+    def test_gemini_image_exposes_quota_failure_without_silent_success(self):
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "test-key"}, clear=True):
+            with patch.object(image_engine, "_gemini_image_once",
+                              side_effect=RuntimeError("HTTP 429: RESOURCE_EXHAUSTED")) as generate:
+                with self.assertRaisesRegex(RuntimeError, "cota de geração de imagens Gemini"):
+                    image_engine._gemini_image("A city at sunset")
+        generate.assert_called_once()
+
 if __name__ == "__main__":
     unittest.main()
