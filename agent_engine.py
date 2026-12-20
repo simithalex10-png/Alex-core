@@ -18,6 +18,8 @@ Use SOMENTE estas ferramentas e schemas:
 - creative_ideation: {brief:string}
 - analyze_python: {source:string}
 - analyze_text_file: {filename:string, content:string}
+- github_list_files: {path?:string, ref?:string}
+- github_read_file: {path:string, ref?:string}
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
