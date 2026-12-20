@@ -144,12 +144,14 @@ def _openai_image(prompt, references=None):
             "provider": "openai", "model": model, "task": task}
 
 
-def generate_image(prompt, character_profile=None, references=None, provider="auto"):
+def generate_image(prompt, character_profile=None, references=None, provider="auto", domain="general"):
     prompt = str(prompt or "").strip()
     if not prompt:
         raise ValueError("Descreva a imagem que deseja criar.")
     if len(prompt) > 5000:
         raise ValueError("A descrição deve ter no máximo 5.000 caracteres.")
+    import creative_core
+    prompt = creative_core.build_creative_context(domain) + "\n\n" + prompt
     refs = _refs(references)
     if character_profile is not None:
         prompt = character_core.build_identity_prompt(character_profile, prompt)
