@@ -702,11 +702,32 @@ function renderCinematicSceneEditor(project){
    input.addEventListener('input',()=>{scene[key]=type==='number'?Number(input.value):input.value});
    wrap.append(caption,input);card.appendChild(wrap);
   });
+  if(scene.generated_asset_id){
+   const preview=document.createElement('img');preview.alt='Quadro gerado para '+(scene.title||'cena');preview.style.cssText='display:block;width:min(100%,420px);max-height:260px;object-fit:contain;border-radius:12px;margin:10px 0;background:#090811';
+   fetch('/api/creative/assets?id='+encodeURIComponent(scene.generated_asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{preview.src=URL.createObjectURL(blob)}).catch(()=>{preview.alt='Quadro salvo, mas a prévia não pôde ser carregada.'});
+   card.appendChild(preview);
+  }
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover cena';
   remove.addEventListener('click',()=>{project.scenes.splice(index,1);project.scenes.forEach((item,i)=>item.order=i+1);renderCinematicSceneEditor(project)});
   card.appendChild(remove);box.appendChild(card);
  });
- const actions=document.createElement('div');actions.className='settings-actions';
+ const actions=document.createElement('div');actions.className='settings-actions'; const generateFrames=document.createElement('button');generateFrames.type='button';generateFrames.className='btn primary';generateFrames.textContent='Gerar quadros das cenas';
+ generateFrames.addEventListener('click',async()=>{
+  if(!project.id){toast('Salve o projeto antes de gerar os quadros.');return}
+  if(!project.scenes.length){toast('Adicione pelo menos uma cena.');return}
+  if(project.scenes.length>8){toast('Gere no máximo 8 cenas por lote. Remova ou divida as demais.');return}
+  generateFrames.disabled=true;generateFrames.textContent='Gerando quadros…';
+  try{
+   const data=await adminRequest('/api/creative/scenes/generate',{method:'POST',body:JSON.stringify({character_id:project.character_id,domain:$('visionDomain').value,scenes:project.scenes})});
+   (data.generated||[]).forEach(item=>{const scene=project.scenes[item.scene_order-1];if(scene){scene.generated_asset_id=item.asset_id;scene.generation_id=item.generation_id;scene.generated_provider=item.provider;scene.generated_model=item.model}});
+   const saved=await adminRequest('/api/creative/video-projects',{method:'POST',body:JSON.stringify({id:project.id,project})});
+   const stored=saved.project.project||saved.project;window.visionCurrentProject=stored;renderCinematicSceneEditor(stored);
+   const failed=(data.failures||[]).length;
+   toast((data.generated||[]).length+' quadro(s) gerado(s) e salvo(s).'+(failed?' '+failed+' falharam.':''));
+  }catch(error){toast('Falha ao gerar quadros: '+error.message)}
+  finally{generateFrames.disabled=false;generateFrames.textContent='Gerar quadros das cenas'}
+ });
+
  const add=document.createElement('button');add.type='button';add.className='btn';add.textContent='Adicionar cena';
  add.addEventListener('click',()=>{project.scenes.push({title:'Nova cena',description:'',duration_seconds:6,keyframes:[]});renderCinematicSceneEditor(project)});
  const versions=document.createElement('button');versions.type='button';versions.className='btn';versions.textContent='Versões do projeto';
@@ -719,7 +740,7 @@ function renderCinematicSceneEditor(project){
   }catch(error){toast('Falha ao salvar cenas: '+error.message)}
   finally{save.disabled=false}
  });
- actions.append(add,versions,save);box.appendChild(actions);
+ actions.append(add,versions,save,generateFrames);box.appendChild(actions);
 }
 $('visionPipelinePlan').addEventListener('click',async()=>{
  const characterId=$('visionIdentitySelect').value,request=$('visionPipelineRequest').value.trim();
@@ -1097,6 +1118,22 @@ async function requestStatus(){
  $('chatHint').textContent=(online.length?'Chaves detectadas: '+online.map(x=>x.label).join(', ')+'. A conexão real precisa ser confirmada no botão Testar do painel administrativo. ':'')+(local?'Modelos locais: '+data.models.join(', ')+'. ':'')+'No iPhone hospedado, use um provedor online. Offline exige servidor com Ollama acessível.';
  $('adminServer').textContent='Conectado';
  $('adminProviders').textContent=String(online.length);
+ const privateProviderMap=new Map((data.providers||[]).map(item=>[item.id,item]));
+ ['creatorProvider','adultProvider'].forEach(id=>{
+  const select=$(id);if(!select)return;
+  Array.from(select.options).forEach(option=>{
+   const item=privateProviderMap.get(option.value);
+   if(!item)return;
+   option.disabled=!item.configured;
+   option.textContent=(item.label||option.textContent.replace(/ · sem chave$/,''))+(item.configured?'':' · sem chave');
+  });
+  const selected=privateProviderMap.get(select.value);
+  if(!selected?.configured){const first=Array.from(select.options).find(option=>!option.disabled);if(first)select.value=first.value}
+ });
+ if($('adultStatus'))$('adultStatus').textContent=online.some(item=>item.id==='gemini')
+  ?'Provedores sem chave ficam desativados. O Gemini está conectado, mas aplica suas próprias políticas e pode recusar pedidos explícitos.'
+  :'Nenhum provedor de chat está configurado. Adicione uma chave compatível no Render para ativar este espaço.';
+
  $('adminLocal').textContent=local?(data.models.length+' modelo(s)'):'Indisponível';
  const list=$('providerList');list.replaceChildren();
  (data.providers||[]).forEach(provider=>{const row=document.createElement('div');row.className='provider-row';const name=document.createElement('strong');name.textContent=provider.label||provider.id||'Provedor';const detail=document.createElement('span');detail.textContent=provider.configured?'Chave detectada · teste pendente':'Não configurado';const test=document.createElement('button');test.type='button';test.className='provider-test';test.textContent=provider.configured?'Testar':'Sem chave';test.disabled=!provider.configured;test.dataset.testProvider=provider.id;const state=document.createElement('i');state.className='provider-state '+(provider.configured?'pending':'offline');state.setAttribute('aria-label',provider.configured?'Chave detectada; conexão não testada':'Não configurado');row.append(name,detail,test,state);list.appendChild(row)});
