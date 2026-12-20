@@ -662,6 +662,12 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("connect-src 'self' https://cdn.jsdelivr.net", policy)
         self.assertIn("frame-ancestors 'none'", policy)
 
+    def test_public_search_is_rate_limited_before_outbound_request(self):
+        with patch.object(servidor.Handler, "allow_chat_request", return_value=False):
+            status, body = self.request("/api/search?q=teste")
+        self.assertEqual(status, 429)
+        self.assertIn("Limite", body["error"])
+
 
 if __name__ == "__main__":
     unittest.main()
