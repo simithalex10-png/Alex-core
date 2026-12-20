@@ -107,7 +107,7 @@ def _request(path, method="GET", payload=None):
         except Exception:
             detail = ""
         if exc.code in (401, 403):
-            message = "A chave Gemini foi recusada ou não tem acesso ao Gemini Live. Confira se a API está habilitada e se o projeto ainda tem cota disponível."
+            message = "A chave Gemini foi recusada ou não tem acesso ao Gemini Live. Esse recurso exige uma chave com acesso ao plano pago da Gemini API. Confira também se a API está habilitada, se o faturamento está ativo e se ainda há cota disponível."
         elif exc.code == 429:
             message = "A cota do Gemini Live foi atingida. Confira limites e faturamento do projeto Google."
         elif exc.code == 400:
