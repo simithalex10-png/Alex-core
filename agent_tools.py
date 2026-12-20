@@ -100,7 +100,7 @@ def _github_repo():
 
 
 def _github_safe_path(path, allow_root=False):
-    value = str(path or "").strip().replace("\\\\", "/")
+    value = str(path or "").strip().replace("\\", "/")
     if not value and allow_root:
         return ""
     if (not value or value.startswith("/") or len(value) > 240
@@ -113,7 +113,7 @@ def _github_safe_path(path, allow_root=False):
     if any(part in (".git", ".ssh") for part in lowered):
         raise PermissionError("Este caminho não está disponível para o Autopilot.")
     if (basename in GITHUB_BLOCKED_NAMES or basename.startswith(".env")
-            or any(term in basename for term in ("secret", "credential", "private_key", "token")) 
+            or any(term in part for part in lowered for term in ("secret", "credential", "private_key", "token"))
             or basename.endswith((".pem", ".key", ".p12", ".pfx"))):
         raise PermissionError("Arquivos de credenciais e segredos não podem ser lidos.")
     return value
