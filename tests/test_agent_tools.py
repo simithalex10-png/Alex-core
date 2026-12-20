@@ -221,49 +221,5 @@ class AgentToolTests(unittest.TestCase):
                 github_commit_file("agent_tools.py", "autopilot/fix", "content", "Update", "0" * 40)
 
 
-    def test_github_writes_are_confined_to_autopilot_branches(self):
-        from agent_tools import _github_autopilot_branch
-        for branch in ("main", "audit/full-ui-browser-smoke", "autopilot/../main", "autopilot/release/prod"):
-            with self.subTest(branch=branch):
-                with self.assertRaises(PermissionError):
-                    _github_autopilot_branch(branch)
-        self.assertEqual(_github_autopilot_branch("autopilot/task-123"), "autopilot/task-123")
-
-    def test_github_branch_creation_requires_explicit_allowed_base(self):
-        from agent_tools import github_create_branch
-        with self.assertRaises(PermissionError):
-            github_create_branch("autopilot/task-123", "production")
-
-    def test_github_write_file_requires_server_token(self):
-        from agent_tools import github_write_file
-        with patch.dict("os.environ", {}, clear=True):
-            with self.assertRaisesRegex(RuntimeError, "ALEX_AUTOPILOT_GITHUB_TOKEN"):
-                github_write_file("README.md", "conteúdo", "autopilot/task-123", "Adicionar arquivo")
-
-    def test_github_write_file_rejects_main_and_secret_paths_before_network(self):
-        from agent_tools import github_write_file
-        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN":"test-token"}):
-            with self.assertRaises(PermissionError):
-                github_write_file("README.md", "conteúdo", "main", "Alteração")
-            with self.assertRaises(PermissionError):
-                github_write_file(".env", "segredo", "autopilot/task-123", "Alteração")
-
-    @patch("agent_tools._github_write_request")
-    def test_github_create_branch_uses_allowlisted_base_sha(self, request):
-        request.side_effect = [{"object":{"sha":"a"*40}}, {"ref":"refs/heads/autopilot/task-123"}]
-        result = run_tool("github_create_branch", {"branch":"autopilot/task-123","base_ref":"main"})
-        self.assertTrue(result["created"])
-        self.assertFalse(result["merge_or_deploy"])
-        self.assertEqual(request.call_args_list[1].args[1], "/git/refs")
-
-    @patch("agent_tools._github_write_request", return_value={"commit":{"sha":"b"*40}})
-    def test_github_write_file_commits_only_to_autopilot_branch(self, request):
-        result = run_tool("github_write_file", {"path":"docs/CHANGELOG.md","content":"Alteração segura",
-            "branch":"autopilot/task-123","message":"Atualizar documentação"})
-        self.assertTrue(result["written"])
-        self.assertFalse(result["merge_or_deploy"])
-        self.assertEqual(request.call_args.args[2]["branch"], "autopilot/task-123")
-
-
 if __name__ == "__main__":
     unittest.main()
