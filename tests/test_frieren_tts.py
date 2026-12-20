@@ -21,8 +21,7 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_voice_resolution_uses_explicit_custom_id_or_prebuilt_fallback(self):
         with patch.dict("os.environ", {}, clear=True):
-            with patch.object(frieren_tts, "_cached_voice_id", None):
-                self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
+            self.assertEqual(frieren_tts._resolve_voice("test-key"), "Achernar")
         with patch.dict("os.environ", {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}):
             self.assertEqual(frieren_tts._resolve_voice("test-key"), "voice_abcdef123")
 
