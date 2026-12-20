@@ -112,7 +112,7 @@ def _github_safe_path(path, allow_root=False):
     basename = lowered[-1]
     if any(part in (".git", ".ssh") for part in lowered):
         raise PermissionError("Este caminho não está disponível para o Autopilot.")
-    if (basename in GITHUB_BLOCKED_NAMES or basename.startswith(".env")
+    if (basename in GITHUB_BLOCKED_NAMES or any(part.startswith(".env") for part in lowered)
             or any(term in part for part in lowered for term in ("secret", "credential", "private_key", "token"))
             or basename.endswith((".pem", ".key", ".p12", ".pfx"))):
         raise PermissionError("Arquivos de credenciais e segredos não podem ser lidos.")
