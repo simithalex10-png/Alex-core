@@ -891,7 +891,8 @@ function showPage(id){
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
-function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(content));if(meta){const small=document.createElement('small');small.textContent=meta;node.appendChild(small)}if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
+function cleanAIMessage(content){return String(content??'').replace(/\\n{2,}\\[[^\\]\\n]{1,100}\\s·\\s[^\\]\\n]{1,160}\\]\\s*$/,'').trimEnd()}
+ function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(role==='ai'?cleanAIMessage(content):content));if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
 function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
 function expireAdminSession(){accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
 async function adminRequest(path,options={}){
@@ -906,7 +907,7 @@ let creatorHistory=[];
 function renderCreatorHistory(){
  const box=$('creatorMessages');if(!box)return;box.replaceChildren();
  if(!creatorHistory.length){const empty=document.createElement('div');empty.className='message ai';empty.textContent='Conversa privada separada do chat público.';box.appendChild(empty)}
- creatorHistory.slice(-30).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.content;box.appendChild(item)});
+ creatorHistory.slice(-30).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.role==='assistant'?cleanAIMessage(entry.content):entry.content;box.appendChild(item)});
  box.scrollTop=box.scrollHeight;
 }
 $('creatorChatForm')?.addEventListener('submit',async event=>{
@@ -915,7 +916,7 @@ $('creatorChatForm')?.addEventListener('submit',async event=>{
  const button=$('creatorSend');button.disabled=true;creatorHistory.push({role:'user',content:message});renderCreatorHistory();$('creatorPrompt').value='';$('creatorStatus').textContent='Frieren está processando...';
  try{
   const data=await adminRequest('/api/admin/chat',{method:'POST',body:JSON.stringify({message,provider:$('creatorProvider').value,history:creatorHistory.slice(-16,-1)})});
-  creatorHistory.push({role:'assistant',content:data.reply+'\\n\\n['+data.provider+' · '+data.model+']'});renderCreatorHistory();$('creatorStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
+  creatorHistory.push({role:'assistant',content:data.reply});renderCreatorHistory();$('creatorStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
  }catch(error){creatorHistory.push({role:'assistant',content:'Falha: '+error.message});renderCreatorHistory();$('creatorStatus').textContent='A solicitação não foi concluída.'}
  finally{button.disabled=false;$('creatorPrompt').focus()}
 });
@@ -938,7 +939,7 @@ let adultHistory=[];
 function renderAdultHistory(){
  const box=$('adultMessages');if(!box)return;box.replaceChildren();
  if(!adultHistory.length){const empty=document.createElement('div');empty.className='message ai';empty.textContent='Chat adulto privado. Histórico independente de Frieren e dos demais chats.';box.appendChild(empty)}
- adultHistory.slice(-40).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.content;box.appendChild(item)});
+ adultHistory.slice(-40).forEach(entry=>{const item=document.createElement('div');item.className='message '+(entry.role==='user'?'user':'ai');item.textContent=entry.role==='assistant'?cleanAIMessage(entry.content):entry.content;box.appendChild(item)});
  box.scrollTop=box.scrollHeight;
 }
 async function loadPrivateConversations(){
@@ -960,7 +961,7 @@ $('adultChatForm')?.addEventListener('submit',async event=>{
  const prior=adultHistory.slice(-30);adultHistory.push({role:'user',content:message});renderAdultHistory();$('adultPrompt').value='';$('adultStatus').textContent='Consultando o provedor selecionado...';
  try{
   const data=await adminRequest('/api/admin/adult/chat',{method:'POST',body:JSON.stringify({message,provider,history:prior})});
-  adultHistory.push({role:'assistant',content:data.reply+'\\n\\n['+data.provider+' · '+data.model+']'});renderAdultHistory();
+  adultHistory.push({role:'assistant',content:data.reply});renderAdultHistory();
   $('adultStatus').textContent='Resposta recebida de '+data.provider+' · '+data.model;
  }catch(error){adultHistory.push({role:'assistant',content:'Falha: '+error.message});renderAdultHistory();$('adultStatus').textContent='A solicitação não foi concluída.'}
  finally{button.disabled=false;$('adultPrompt').focus()}
