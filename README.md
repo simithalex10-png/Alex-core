@@ -172,3 +172,11 @@ Defina como variáveis privadas:
 - Há uma opção explícita no Creative Studio para enviar o roteiro e os atributos textuais de identidade ao Gemini e receber um plano JSON de cenas.
 - A opção vem desmarcada por padrão e não envia imagens de referência. A saída é validada contra o schema de cenas e os traços imutáveis antes de ser salva.
 - Os oito especialistas continuam sendo componentes locais determinísticos com responsabilidades separadas; não são oito LLMs independentes.
+
+## Validação de produção e limites operacionais
+
+- O endpoint `/api/status` aplica limitação por IP antes de validar a senha mestra, protegendo o bootstrap da sessão administrativa contra tentativas repetidas.
+- O modelo de texto padrão do Gemini no Render é `gemini-3.5-flash-lite`; confirme a disponibilidade e a cota da chave privada no provedor antes de usar recursos que chamem o modelo.
+- O worker multiagente executa tarefas aprovadas por meio de uma fila PostgreSQL, com ferramentas allowlist, revisões e auditoria. Os testes automatizados simulam os provedores externos; eles não substituem um teste operacional com uma chave Gemini válida.
+- No plano gratuito do Render, o worker roda dentro do processo web e pode parar quando a instância hiberna ou reinicia. Não há garantia de processamento 24/7.
+- A validação do deploy cobre testes automatizados e compilação. A conclusão de uma missão real deve ser confirmada separadamente no histórico de tarefas e nas atividades dos agentes.

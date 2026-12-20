@@ -450,7 +450,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div id="adminMemoryList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as memórias.</div></div>
   </div>
   <div class="admin-integrations">
-   <div class="admin-section-title"><div><h3>Laboratório de evolução · Planejador de agentes</h3><p>Transforme um objetivo em etapas revisáveis. Nesta versão, o agente planeja, mas não executa ferramentas nem altera produção.</p></div><span class="tag">MODO SEGURO</span></div>
+   <div class="admin-section-title"><div><h3>Laboratório de evolução · Planejador de agentes</h3><p>Crie uma missão persistida. Após aprovação administrativa, o worker executa somente ferramentas autorizadas, registra resultados e exige revisão e auditoria. Alterações de produção não são permitidas.</p></div><span class="tag">MODO SEGURO</span></div>
    <form id="agentPlanForm" class="settings">
     <div class="field-wrap wide"><label for="agentTaskTitle">Objetivo</label><input id="agentTaskTitle" maxlength="120" required placeholder="Ex.: Melhorar a memória contextual"></div>
     <div class="field-wrap wide"><label for="agentTaskDescription">Descrição</label><textarea id="agentTaskDescription" maxlength="1000" required placeholder="Explique o resultado esperado e o contexto..."></textarea></div>
@@ -466,12 +466,12 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div id="agentToolList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
   </div>
   <div class="admin-grid">
-   <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A próxima etapa ligará estes controles ao núcleo do servidor.</p></div>
+   <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A disponibilidade depende das chaves privadas, das cotas e dos provedores configurados no servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Biblioteca funcional com personalidades independentes. Com PostgreSQL conectado, os personagens são sincronizados entre sessões.</p></div>
    <div class="admin-tile"><h3>◈ Memória e conhecimento</h3><p>Notas persistentes por personagem, captura de lembretes em conversa e histórico sincronizado quando o banco estiver conectado.</p></div>
    <div class="admin-tile"><h3>⚙ Segurança e permissões</h3><p>Controles de acesso, ferramentas autorizadas e histórico de ações administrativas.</p></div>
   </div>
-  <p class="foot" id="adminNotice" style="margin-top:18px">Os indicadores acima refletem dados reais retornados pelo servidor. Configurações avançadas ainda serão conectadas em etapas próprias.</p>
+  <p class="foot" id="adminNotice" style="margin-top:18px">Os indicadores refletem dados retornados pelo servidor. Recursos que dependem de provedores externos exigem chaves válidas e cota disponível; execução de agentes exige aprovação administrativa e o worker ativo.</p>
  </div>
 </section>
 </main></div><div class="toast" id="toast" role="status"></div>
