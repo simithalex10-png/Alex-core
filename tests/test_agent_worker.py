@@ -70,6 +70,40 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(agent_worker.TOOL_AGENT["analyze_python"][0],"developer")
         self.assertEqual(agent_worker.TOOL_AGENT["compare_tasks"][0],"analyst")
 
+    def test_final_report_is_local_and_uses_only_completed_evidence(self):
+        task = self.task("completed")
+        task["steps"].append({
+            "step_key": "pending", "title": "Etapa pendente",
+            "status": "pending", "result": "não deve aparecer"
+        })
+        with patch("servidor.remote_chat", side_effect=AssertionError("não deve chamar provedor externo")):
+            report, model = agent_worker._final_report(task)
+        self.assertEqual(model, "ALEX CORE (local)")
+        self.assertIn("Pesquisar e resumir", report)
+        self.assertIn("evidência observada", report)
+        self.assertNotIn("Etapa pendente", report)
+        self.assertNotIn("não deve aparecer", report)
+
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.record_agent_final", return_value=True)
+    @patch("agent_worker.agent_store.list_agent_reviews", return_value=[
+        {"cycle": 0, "review_type": "audit", "decision": "complete",
+         "content": {"decision": "complete", "reason": "Evidências suficientes.",
+                     "model": "Gemini (veredito persistido)"}}
+    ])
+    @patch("agent_worker.agent_store.get_task")
+    def test_persisted_complete_audit_builds_final_report_without_provider_call(
+        self, get_task, reviews, record_final, activity
+    ):
+        get_task.return_value = self.task("completed")
+        with patch("servidor.remote_chat", side_effect=AssertionError("não deve chamar Gemini")) as remote:
+            result = agent_worker.process_audit_once("task-1")
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["audit"], "approved")
+        record_final.assert_called_once()
+        self.assertIn("evidência observada", record_final.call_args.args[1])
+        remote.assert_not_called()
+
 
 if __name__=="__main__":
     unittest.main()
