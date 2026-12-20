@@ -39,6 +39,27 @@ import asset_storage
 PROVIDER_DIAGNOSTICS = threading.local()
 
 ROOT = Path(__file__).resolve().parent
+
+STATIC_EXTENSIONS = {
+    ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico",
+    ".webmanifest", ".woff", ".woff2", ".ttf", ".otf",
+    ".glb", ".vrm", ".mp3", ".wav", ".ogg", ".mp4", ".webm",
+}
+
+def resolve_static_asset(path):
+    """Resolve only public web assets inside the repository root."""
+    if path in ("/", "/index.html"):
+        return ROOT / "index.html"
+    try:
+        candidate = (ROOT / urllib.parse.unquote(path).lstrip("/")).resolve()
+        if not candidate.is_relative_to(ROOT):
+            return None
+        if candidate.suffix.lower() not in STATIC_EXTENSIONS or not candidate.is_file():
+            return None
+        return candidate
+    except (OSError, ValueError):
+        return None
+
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
 MAX_UPLOAD_BODY = 12_000_000
@@ -1031,11 +1052,8 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith("/api/"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if path in ("/", "/index.html"):
-            target = ROOT / "index.html"
-        elif path in ("/alex-avatar.svg", "/app.webmanifest", "/sw.js"):
-            target = ROOT / path.lstrip("/")
-        else:
+        target = resolve_static_asset(path)
+        if target is None:
             self.send_json(404, {"error": "Arquivo não encontrado."})
             return
         try:
@@ -1043,7 +1061,30 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             self.send_json(404, {"error": "Arquivo não encontrado."})
             return
-        content_type = {".html": "text/html; charset=utf-8", ".svg": "image/svg+xml", ".json": "application/manifest+json; charset=utf-8", ".js": "application/javascript; charset=utf-8"}.get(target.suffix, "application/octet-stream")
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".json": "application/json; charset=utf-8",
+            ".webmanifest": "application/manifest+json; charset=utf-8",
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+            ".ico": "image/x-icon",
+            ".woff": "font/woff",
+            ".woff2": "font/woff2",
+            ".ttf": "font/ttf",
+            ".otf": "font/otf",
+            ".glb": "model/gltf-binary",
+            ".vrm": "application/octet-stream",
+            ".mp3": "audio/mpeg",
+            ".wav": "audio/wav",
+            ".ogg": "audio/ogg",
+            ".mp4": "video/mp4",
+            ".webm": "video/webm",
+        }.get(target.suffix.lower(), "application/octet-stream")
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))

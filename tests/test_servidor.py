@@ -80,6 +80,21 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(body["status"], "ok")
 
+    def test_css_javascript_and_frieren_image_assets_are_served(self):
+        for path, expected_type in (
+            ("/alex-core-redesign.css?v=6", "text/css"),
+            ("/frieren3d-runtime.js", "application/javascript"),
+            ("/assets/frieren-2d.jpg", "image/jpeg"),
+        ):
+            with urllib.request.urlopen(self.base + path, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(response.headers.get("Content-Type", "").startswith(expected_type))
+
+    def test_static_asset_resolver_rejects_source_files_and_path_traversal(self):
+        self.assertIsNone(servidor.resolve_static_asset("/servidor.py"))
+        self.assertIsNone(servidor.resolve_static_asset("/../servidor.py"))
+        self.assertIsNone(servidor.resolve_static_asset("/%2e%2e/servidor.py"))
+
     def test_admin_session_token_is_signed_and_expires(self):
         token = servidor.create_admin_session_token("secret", issued_at=1000)
         self.assertTrue(servidor.validate_admin_session_token(token, "secret", now=2000, ttl_seconds=28800))

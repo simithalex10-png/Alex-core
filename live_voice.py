@@ -60,10 +60,10 @@ def build_interaction_payload(voice="Aoede", persona=""):
     return {
         "model": model,
         "store": False,
-        "systemInstruction": build_system_instruction(persona),
-        "generationConfig": {
-            "thinkingLevel": thinking_level,
-            "speechConfig": [{"voice": voice, "language": "pt-BR"}],
+        "system_instruction": build_system_instruction(persona),
+        "generation_config": {
+            "thinking_level": thinking_level,
+            "speech_config": [{"voice": voice, "language": "pt-BR"}],
         },
     }
 
@@ -100,10 +100,7 @@ def _request(path, method="GET", payload=None):
         raise LiveVoiceError("O Gemini Live retornou uma resposta inválida.", 502) from None
 
 def list_female_voices():
-    query = urllib.parse.urlencode([
-        ("type", "prebuilt"), ("gender", "female"),
-        ("languageCode", "pt-BR"), ("pageSize", "100"),
-    ])
+    query = urllib.parse.urlencode([("type", "prebuilt")])
     try:
         data = _request("/voices?" + query)
         result = []
