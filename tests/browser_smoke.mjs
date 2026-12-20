@@ -102,8 +102,33 @@ try {
   await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
   assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
 
-  assert.deepEqual(pageErrors, [], "browser must not emit uncaught JavaScript errors");
-  console.log("Browser smoke passed: mobile navigation, quick prompt, chat refresh, companion actions, live voice entry, admin authentication, admin refresh controls and logout.");
+  assert.deepEqual(pageErrors, [], "mobile browser must not emit uncaught JavaScript errors");
+
+  // Desktop regression pass: verify navigation and prevent horizontal overflow.
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const desktopErrors = [];
+  desktop.on("pageerror", error => desktopErrors.push(error.message));
+  const desktopResponse = await desktop.goto(baseURL, { waitUntil: "domcontentloaded" });
+  assert.equal(desktopResponse?.status(), 200, "desktop homepage must load");
+  for (const tab of ["chat", "companion", "characters", "vision"]) {
+    await desktop.locator('.nav button[data-page="' + tab + '"]').click();
+    await desktop.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+    const dimensions = await desktop.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth
+    }));
+    assert.ok(dimensions.content <= dimensions.viewport + 1,
+      "desktop page " + tab + " must not introduce horizontal overflow");
+  }
+  await desktop.locator('.nav button[data-page="companion"]').click();
+  await desktop.locator("#companion.page.active").waitFor({ state: "visible" });
+  await desktop.locator("#wave").click();
+  assert.ok((await desktop.locator("#speech").innerText()).length > 0,
+    "desktop Companion action must produce speech text");
+  assert.deepEqual(desktopErrors, [], "desktop browser must not emit uncaught JavaScript errors");
+  await desktop.close();
+
+  console.log("Browser smoke passed: mobile and desktop navigation, responsive overflow, quick prompt, companion actions, neural voice endpoint UI, admin authentication and logout.");
 } finally {
   await browser.close();
 }
