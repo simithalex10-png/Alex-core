@@ -630,7 +630,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(audio)))
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Disposition", "inline; filename= frieren.wav")
+        self.send_header("Content-Disposition", 'inline; filename="frieren.wav"')
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(audio)
