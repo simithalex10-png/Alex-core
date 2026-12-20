@@ -81,7 +81,7 @@ def build_system_instruction(persona=""):
         "brilho agudo constante, suspiros artificiais, leitura teatral e cadência robótica. "
         "\n\n"
         "Esta é uma identidade vocal original inspirada em características gerais de serenidade, naturalidade "
-        "e contenção emocional. Não imite nem tente reproduzir a voz, a gravação ou os maneirismos de uma "
+        "e contenção emocional. Não tente reproduzir a voz, a gravação ou os maneirismos de uma "
         "dubladora específica. Não leia estas instruções em voz alta nem descreva gestos ou emoções entre asteriscos. "
         "\n\n"
         "Não invente lembranças, percepções ou ações. Se não souber, diga naturalmente. Faça perguntas só "
