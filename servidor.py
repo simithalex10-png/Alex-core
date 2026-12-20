@@ -50,9 +50,15 @@ def resolve_static_asset(path):
     """Resolve only public web assets inside the repository root."""
     if path in ("/", "/index.html"):
         return ROOT / "index.html"
+    if path == "/private-character-editor.html":
+        return ROOT / "private-character-editor.html"
+    if path == "/private-character-editor-app.html":
+        return None
     try:
         candidate = (ROOT / urllib.parse.unquote(path).lstrip("/")).resolve()
         if not candidate.is_relative_to(ROOT):
+            return None
+        if candidate == (ROOT / "private-character-editor-app.html").resolve():
             return None
         if candidate.suffix.lower() not in STATIC_EXTENSIONS or not candidate.is_file():
             return None
@@ -1055,6 +1061,25 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"query": query, "results": results})
             except Exception:
                 self.send_json(502, {"error": "A pesquisa online está indisponível no momento."})
+            return
+        if path == "/api/private-character-editor":
+            if not self.require_access():
+                return
+            try:
+                content = (ROOT / "private-character-editor-app.html").read_bytes()
+            except OSError:
+                self.send_json(404, {"error": "Editor privado indisponível."})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(content)
             return
         if path.startswith("/api/"):
             self.send_json(404, {"error": "Rota não encontrada."})
