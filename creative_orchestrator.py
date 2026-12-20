@@ -35,7 +35,7 @@ def _judge(image_engine, prompt, candidates):
         mime, raw = _decode_image(candidate["image"])
         parts.append({"text": "Candidate " + str(index)})
         parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(raw).decode("ascii")}})
-    model = os.environ.get("GEMINI_VISION_JUDGE_MODEL", "gemini-2.5-flash").strip()
+    model = os.environ.get("GEMINI_VISION_JUDGE_MODEL", "gemini-3.5-flash-lite").strip()
     url = ("https://generativelanguage.googleapis.com/v1beta/models/" +
            urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
     response = image_engine._post_json(url, {
@@ -88,9 +88,11 @@ def generate(image_engine, creative_prompt, references):
         judge = "fallback"
     selected = dict(candidates[winner])
     selected["orchestration"] = {
-        "mode": "collaborative", "providers_used": [item.get("provider") for item in candidates],
+        "mode": "multi_provider" if len(candidates) > 1 else "single_provider",
+        "providers_used": [item.get("provider") for item in candidates],
         "candidate_count": len(candidates), "judge": judge, "decision": reason,
         "provider_errors": errors
     }
-    selected["model"] = str(selected.get("model", "")) + " · equipe multimodelo"
+    if len(candidates) > 1:
+        selected["model"] = str(selected.get("model", "")) + " · equipe multimodelo"
     return selected
