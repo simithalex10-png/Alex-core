@@ -27,6 +27,7 @@ Ferramentas permitidas no registro atual:
 - `github_list_files` e `github_read_file`: inspecionam o repositório autorizado.
 - `github_create_branch`: cria branch isolada `autopilot/*` a partir de `main`.
 - `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
+- `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
 
 **Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação. Ainda não executa shell arbitrário, não abre PRs automaticamente, não faz merge e não publica deploys.
 
@@ -40,7 +41,7 @@ Ferramentas permitidas no registro atual:
 - A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`; não conceder Actions, Administration, Secrets ou Deployments.
 - A criação de branch aceita somente nomes `autopilot/<identificador>` e parte exclusivamente de `main`.
 - Escrita é limitada aos módulos de agente autorizados, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
-- A leitura retorna o SHA do blob (`file_sha`), que deve ser enviado como `expected_sha` na atualização (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy.
+- A leitura retorna o SHA do blob (`file_sha`), que deve ser enviado como `expected_sha` na atualização (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy. A abertura de PR é idempotente e sempre começa como rascunho para revisão humana.
 - Sem a variável de token, as ferramentas de escrita falham de forma fechada; a leitura pública continua disponível.
 - O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
 
