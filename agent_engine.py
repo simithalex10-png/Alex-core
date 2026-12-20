@@ -24,6 +24,7 @@ Use SOMENTE estas ferramentas e schemas:
 - github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha?:string}
 - github_open_pull_request: {head:string, title:string, body:string} (abre PR em rascunho para main; nunca faz merge)
 - github_check_ci: {commit_sha:string} ou {branch_name:string} (consulta checks Actions; branch_name aceita apenas autopilot/*; somente leitura).\n- github_ci_details: {run_id:string} (lista jobs e etapas de uma execução Actions e identifica etapas com falha; somente leitura). Quando github_check_ci indicar failure, use o run_id retornado para localizar a etapa que falhou.
+- github_ci_details: {run_id:integer} (lista jobs e etapas e destaca falhas; somente leitura). Quando CI falhar, inspecione o run_id antes de propor correções; logs completos podem não estar disponíveis.
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
