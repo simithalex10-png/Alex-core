@@ -26,6 +26,7 @@ TOOL_SPECS = [
     {"name":"github_commit_file","description":"Atualiza arquivo de código permitido em branch autopilot/* usando SHA esperado para impedir sobrescrita concorrente.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
     {"name":"github_open_pull_request","description":"Abre PR em rascunho da branch autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
     {"name":"github_check_ci","description":"Consulta o CI pelo SHA completo ou pela branch autopilot/* e resume o resultado dos checks; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
+    {"name":"github_ci_details","description":"Lê jobs e etapas de uma execução Actions e identifica quais etapas falharam; somente leitura.","parameters":{"run_id":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":24},
 ]
 
 
@@ -49,6 +50,7 @@ TOOL_ARGUMENTS = {
     "github_commit_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message","expected_sha"}),
     "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
     "github_check_ci": (set(),{"commit_sha","branch_name"}),
+    "github_ci_details": ({"run_id"},{"run_id"}),
 }
 
 
@@ -435,6 +437,66 @@ def github_check_ci(commit_sha=None, timeout_seconds=15, branch_name=None):
             "count": len(summaries), "latest_count": len(latest_runs), "read_only": True}
 
 
+def github_ci_details(run_id, timeout_seconds=15):
+    """Retorna jobs/etapas e falhas de uma execução Actions, sem executar ou alterar nada."""
+    value = str(run_id or "").strip()
+    if not re.fullmatch(r"[1-9][0-9]{0,19}", value):
+        raise ValueError("run_id deve ser um identificador numérico positivo.")
+    repo = _github_repo()
+    url = "https://api.github.com/repos/" + repo + "/actions/runs/" + value + "/jobs?" + urllib.parse.urlencode({"per_page": 50})
+    request = urllib.request.Request(url, headers={
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "ALEX-CORE-Autopilot/1.0",
+        "X-GitHub-Api-Version": "2022-11-28",
+    })
+    try:
+        with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
+            payload = json.loads(response.read(500_000).decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise ValueError("Execução ou jobs do GitHub Actions não encontrados.") from None
+        if exc.code in (403, 429):
+            raise RuntimeError("GitHub limitou a leitura dos jobs; tente novamente mais tarde.") from None
+        raise RuntimeError("Falha ao consultar jobs no GitHub (HTTP " + str(exc.code) + ").") from None
+    except (urllib.error.URLError, TimeoutError):
+        raise RuntimeError("GitHub está indisponível ou excedeu o tempo de resposta.") from None
+    jobs = payload.get("jobs") if isinstance(payload, dict) else None
+    if not isinstance(jobs, list):
+        raise RuntimeError("GitHub retornou uma lista de jobs inválida.")
+    summaries = []
+    failures = []
+    for job in jobs[:50]:
+        if not isinstance(job, dict):
+            continue
+        steps = []
+        for step in (job.get("steps") or [])[:100]:
+            if not isinstance(step, dict):
+                continue
+            item = {
+                "name": str(step.get("name") or "")[:160],
+                "number": step.get("number"),
+                "status": str(step.get("status") or "")[:32],
+                "conclusion": str(step.get("conclusion") or "")[:32],
+            }
+            steps.append(item)
+            if item["conclusion"] in ("failure", "cancelled", "timed_out", "action_required"):
+                failures.append({"job": str(job.get("name") or "")[:120], **item})
+        summaries.append({
+            "id": job.get("id"),
+            "name": str(job.get("name") or "")[:120],
+            "status": str(job.get("status") or "")[:32],
+            "conclusion": str(job.get("conclusion") or "")[:32],
+            "html_url": str(job.get("html_url") or "")[:500],
+            "steps": steps,
+        })
+    return {
+        "repository": repo, "run_id": int(value), "jobs": summaries,
+        "job_count": len(summaries), "failures": failures,
+        "failure_count": len(failures), "read_only": True,
+        "note": "Detalhes de etapas; logs completos ainda não são baixados por esta ferramenta.",
+    }
+
+
 def run_tool(name, args, timeout_seconds=60):
     validate_tool_arguments(name,args)
     timeout_seconds=max(10,min(120,int(timeout_seconds)))
@@ -450,6 +512,8 @@ def run_tool(name, args, timeout_seconds=60):
         return github_open_pull_request(args["head"], args["title"], args["body"])
     if name == "github_check_ci":
         return github_check_ci(args.get("commit_sha"), timeout_seconds, args.get("branch_name"))
+    if name == "github_ci_details":
+        return github_ci_details(args["run_id"], timeout_seconds)
     if name == "plan_task":
         return build_plan(args.get("title",""), args.get("description",""))
     if name == "analyze_python":
