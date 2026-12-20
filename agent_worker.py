@@ -100,7 +100,6 @@ def _pull_request_ci_gate(task):
     for branch in pull_requests:
         if not branch:
             return "blocked", "O PR não registrou uma branch verificável."
-        observed = "ausente"
         found_check = False
         for step in task.get("steps", []):
             if step.get("status") != "completed":
@@ -108,15 +107,20 @@ def _pull_request_ci_gate(task):
             try:
                 spec = json.loads(step.get("detail") or "{}")
                 args = spec.get("arguments") or {}
-                if spec.get("tool") != "github_check_ci" or args.get("branch_name") != branch:
-                    continue
-                found_check = True
-                result = json.loads(step.get("result") or "{}")
-                observed = str(result.get("overall") or "inválido")
+                if spec.get("tool") == "github_check_ci" and args.get("branch_name") == branch:
+                    found_check = True
             except (TypeError, ValueError):
-                observed = "inválido"
+                continue
         if not found_check:
             return "blocked", "O plano abriu PR sem consultar o CI da branch " + branch + "."
+        try:
+            # Reconsulta a branch em cada ciclo de auditoria; o resultado gravado
+            # na etapa pode ter ficado obsoleto enquanto o workflow executava.
+            from agent_tools import github_check_ci
+            latest = github_check_ci(branch_name=branch)
+            observed = str(latest.get("overall") or "invalid")
+        except Exception as exc:
+            return "pending", "Não foi possível atualizar o CI da branch " + branch + " (" + type(exc).__name__ + ")."
         if observed == "pending":
             return "pending", "CI da branch " + branch + " continua em execução."
         if observed != "success":
