@@ -93,7 +93,7 @@ class UIContractTests(unittest.TestCase):
         end = html.index("function startVoiceListening", start)
         flow = html[start:end]
         self.assertIn("'X-Alex-Session':accessPassword", flow)
-        self.assertIn("if(!accessPassword)", flow)
+        self.assertIn("if(!accessPassword||!adminAuth)", flow)
 
 
 if __name__ == "__main__":
