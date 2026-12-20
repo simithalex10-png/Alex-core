@@ -23,6 +23,7 @@ Use SOMENTE estas ferramentas e schemas:
 - github_create_branch: {branch_name:string}
 - github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha?:string}
 - github_open_pull_request: {head:string, title:string, body:string} (abre PR em rascunho para main; nunca faz merge)
+- github_check_ci: {commit_sha:string} (consulta checks GitHub Actions em modo somente leitura)
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
