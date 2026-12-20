@@ -36,6 +36,6 @@ If GitHub checks pass but no Render deploy appears:
 
 ## Worker and database limitations
 
-The agent worker currently runs inside the web service process. On a free web instance, sleep/restarts can interrupt polling; this is not a 24/7 worker guarantee.
+The agent worker currently runs inside the web service process. On a free web instance, sleep/restarts can interrupt polling; this is not a 24/7 worker guarantee. The free service plan also rejects a custom `maxShutdownDelaySeconds`, so the platform default shutdown grace period applies.
 
 The PostgreSQL instance is on a time-limited free plan. Export or migrate the data before the provider's expiration date. Do not assume the database will remain available indefinitely.
