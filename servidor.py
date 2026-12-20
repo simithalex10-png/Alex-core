@@ -1638,17 +1638,17 @@ class Handler(BaseHTTPRequestHandler):
                         result = image_engine.generate_image(prompt, character_profile=character_profile,
                             references=references, provider=provider, domain=domain)
                         generation_id = None
-                        if character_id:
-                            try:
-                                generation_id, _ = creative_assets.create_generation(
-                                    character_id, result.get("image"), prompt, result.get("provider"),
-                                    result.get("model"), {"variation": index + 1, "requested_count": count,
-                                    "task": result.get("task"), "reference_count": len(references),
-                                    "scene_components": data.get("scene_components", {}) if isinstance(data.get("scene_components", {}), dict) else {}})
-                                generation_ids.append(generation_id)
-                            except Exception as persist_error:
-                                print("[ALEX VISION] Histórico não salvo: " + type(persist_error).__name__)
-                        results.append({**result, "generation_id": generation_id})
+                        asset_id = None
+                        try:
+                            generation_id, asset_id = creative_assets.create_generation(
+                                character_id or None, result.get("image"), prompt, result.get("provider"),
+                                result.get("model"), {"variation": index + 1, "requested_count": count,
+                                "task": result.get("task"), "reference_count": len(references),
+                                "scene_components": data.get("scene_components", {}) if isinstance(data.get("scene_components", {}), dict) else {}})
+                            generation_ids.append(generation_id)
+                        except Exception as persist_error:
+                            print("[ALEX VISION] Histórico não salvo: " + type(persist_error).__name__)
+                        results.append({**result, "generation_id": generation_id, "asset_id": asset_id})
                     self.send_json(200, {"ok": True, **results[0], "variations": results,
                         "generation_ids": generation_ids, "reference_count": len(references),
                         "reference_processing_authorized": bool(references),
