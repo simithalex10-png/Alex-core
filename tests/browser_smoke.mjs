@@ -55,6 +55,16 @@ try {
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
+  await page.locator('.nav button[data-page="vision"]').click();
+  await page.locator("#vision.page.active").waitFor({ state: "visible" });
+  await page.locator("#visionCharacter").click();
+  assert.match(await page.locator("#visionPrompt").inputValue(), /Smoke QA/);
+  await page.locator("#visionClear").click();
+  assert.equal(await page.locator("#visionPrompt").inputValue(), "");
+  await page.locator("#visionPrompt").fill("Teste de autorização de geração.");
+  await page.locator("#visionGenerate").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+
   await page.locator("#adminEntry").click();
   await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
   await page.locator("#accessPassword").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
