@@ -150,6 +150,7 @@ try {
   await editorPage.locator("#password").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
   await editorPage.locator("#login button[type=submit]").click();
   await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
+  await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
   assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
   assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
   const editorErrors = [];
