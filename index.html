@@ -441,6 +441,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel studio-fields">
    <div class="field-wrap"><label for="studioCharacter">Personagem salvo (opcional)</label><select class="select" id="studioCharacter"><option value="">Criar sem identidade vinculada</option></select><p class="foot">Selecione um perfil já salvo em Vision para manter a identidade visual entre criações.</p></div>
    <div class="field-wrap"><label for="studioAge">Idade do personagem</label><input class="field" id="studioAge" type="number" min="25" max="3000" value="25"><p class="foot">O estúdio exige personagens adultos com idade definida de 25 anos ou mais.</p></div>
+   <div class="field-wrap"><label for="studioNewName">Nome para salvar um personagem</label><input class="field" id="studioNewName" maxlength="80" placeholder="Nome do personagem"></div>
+   <div class="field-wrap"><label for="studioNewDescription">Aparência permanente</label><textarea class="field" id="studioNewDescription" maxlength="1200" placeholder="Rosto, olhos, cabelo, traços visuais e estilo..."></textarea><button class="btn" id="studioSaveCharacter" type="button">Salvar perfil fictício</button></div>
    <div class="field-wrap"><label for="studioPrompt">Descrição da criação</label><textarea class="field" id="studioPrompt" maxlength="4000" placeholder="Descreva aparência, figurino, pose, cenário, iluminação e direção artística..."></textarea></div>
    <label class="studio-consent"><input id="studioFictional" type="checkbox"> Confirmo que o personagem é inteiramente fictício e não representa uma pessoa real.</label>
    <label class="studio-consent"><input id="studioAdult" type="checkbox"> Confirmo que o personagem é adulto e tem pelo menos 25 anos.</label>
@@ -970,6 +972,7 @@ $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('vis
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
+ if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
@@ -1557,7 +1560,7 @@ async function studioLoad(){
   const [characters,video]=await Promise.all([adminRequest('/api/creative/characters'),adminRequest('/api/creative/video/providers')]);
   const select=$('studioCharacter'),selected=select.value;
   select.innerHTML='<option value="">Criar sem identidade vinculada</option>';
-  (characters.characters||[]).forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=(item.profile&&item.profile.name)||item.id;select.appendChild(option)});
+  (characters.characters||[]).filter(item=>Number(item.profile?.age||0)>=25).forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=(item.profile&&item.profile.name)||item.id;select.appendChild(option)});
   if(selected&&Array.from(select.options).some(item=>item.value===selected))select.value=selected;
   const veo=video.providers?.vertex_veo||{};
   $('studioProviderStatus').textContent='Imagem: motor ALEX VISION · Vídeo: '+(veo.configured?'Veo 3.1 disponível':'aguardando credenciais Google Cloud e bucket GCS');
@@ -1570,6 +1573,18 @@ function studioValidate(){
  if(!$('studioPrompt').value.trim()){toast('Descreva o personagem e a cena.');$('studioPrompt').focus();return false}
  return true;
 }
+$('studioSaveCharacter').addEventListener('click',async()=>{
+ if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ if(!$('studioFictional').checked||!$('studioAdult').checked||Number($('studioAge').value)<25){toast('Confirme o personagem fictício e idade mínima de 25 anos.');return}
+ const name=$('studioNewName').value.trim(),description=$('studioNewDescription').value.trim();
+ if(!name||!description){toast('Informe o nome e a aparência permanente do personagem.');return}
+ const button=$('studioSaveCharacter');button.disabled=true;
+ try{
+  const data=await adminRequest('/api/creative/characters',{method:'POST',body:JSON.stringify({profile:{name,age:Number($('studioAge').value),description,face:description,art_direction:'Fictional adult character design, non-explicit',wardrobe:'Fully clothed, non-explicit styling'}})});
+  await studioLoad();$('studioCharacter').value=data.character.id;toast('Perfil fictício salvo no PostgreSQL.');
+ }catch(error){toast('Não foi possível salvar o perfil: '+error.message)}
+ finally{button.disabled=false}
+});
 $('studioGenerateImage').addEventListener('click',async()=>{
  if(!studioValidate())return;
  const button=$('studioGenerateImage');button.disabled=true;button.textContent='Gerando…';
@@ -1604,7 +1619,14 @@ $('studioCheckVideo').addEventListener('click',async()=>{
  try{
   const data=await adminRequest('/api/creative/video/tasks?id='+encodeURIComponent(studioVideoTaskId));
   const task=data.task||{};$('studioTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
-  if(task.status==='succeeded'){$('studioResult').innerHTML='<div class="studio-empty">Vídeo concluído. Use Baixar MP4 para abrir o arquivo.</div>';$('studioResultType').textContent='VÍDEO PRONTO';$('studioDownloadVideo').disabled=false}
+  if(task.status==='succeeded'){
+   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+   if(!response.ok)throw Error('O vídeo concluiu, mas o arquivo não pôde ser carregado.');
+   const blob=await response.blob(),url=URL.createObjectURL(blob),video=document.createElement('video');
+   video.controls=true;video.playsInline=true;video.src=url;video.style.maxWidth='100%';video.style.maxHeight='560px';
+   $('studioResult').replaceChildren(video);$('studioResultType').textContent='VÍDEO PRONTO';$('studioDownloadVideo').disabled=false;
+   $('studioResultMeta').textContent='Vídeo concluído · '+(blob.size/1024/1024).toFixed(1)+' MB.';
+  }
  }catch(error){$('studioTaskStatus').textContent='Consulta falhou: '+error.message}
  finally{button.disabled=false}
 });
