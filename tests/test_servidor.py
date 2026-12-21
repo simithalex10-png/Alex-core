@@ -764,7 +764,7 @@ class CoreApiTests(unittest.TestCase):
         with urllib.request.urlopen(self.base + "/") as response:
             policy = response.headers.get("Content-Security-Policy", "")
         self.assertIn("script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net", policy)
-        self.assertIn("connect-src 'self' https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com", policy)
+        self.assertIn("connect-src 'self' blob: https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com", policy)
         self.assertIn("frame-ancestors 'none'", policy)
 
     def test_public_search_is_rate_limited_before_outbound_request(self):
