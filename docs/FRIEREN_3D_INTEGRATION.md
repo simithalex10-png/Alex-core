@@ -106,3 +106,16 @@ The web integration is an importer/viewer, not a character-authoring tool. It ca
 The local importer intentionally does not upload private character files. A user must choose the final asset from the device. The six prototype GLBs remain excluded from production outfit selection because the audit found no skeleton, animation clips, or facial morph targets in them.
 
 A real production acceptance run must verify: iPhone Safari WebGL startup, portrait/landscape resizing, touch orbit/zoom, model load failure fallback, all required expressions, all authored clips, repeated outfit swaps without GPU leaks, speech start/end state, and server-side isolation of the character's chat/memory. Phoneme lip sync requires a separate audio/viseme source and is not accepted as complete based on the browser speech synthesis event alone.
+
+
+## Temporary Frieren preview (Sketchfab)
+
+The companion page includes an optional embedded 3D preview for a temporary stopgap:
+- Model: [VRchat Frieren](https://sketchfab.com/3d-models/vrchat-frieren-7a8121c761644ab6b88b95a45351253e), uploaded by VRChat Preview.
+- Listing license: Creative Commons Attribution (CC BY). The companion UI shows the creator/source credit and identifies it as fan art, not official.
+- The model is embedded from Sketchfab; the ALEX CORE repository does not download, rehost, or redistribute the model files.
+- This is a viewer-only fallback. It does not expose the mesh to the local clothing/material editor, and the listing metadata alone does not establish that humanoid rigging, facial expressions, or animation clips are present.
+- The original local VRM/GLB importer remains available. Use the fallback control to return to the 2D avatar, or import a local model to replace the preview.
+- The underlying Frieren character remains third-party intellectual property. The uploader's model license does not grant rights to the underlying franchise.
+
+The embed is an interim convenience, not acceptance of the final character asset. A final asset still needs a verified license/permission, humanoid rig, expressions, animation clips, and a compatible modular outfit package.
