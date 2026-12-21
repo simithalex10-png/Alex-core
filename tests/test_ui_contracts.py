@@ -82,6 +82,8 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("token de escrita ausente", html)
         self.assertIn("ALEX_AUTOPILOT_GITHUB_TOKEN", server)
         self.assertIn("workerData.muse_mcp_enabled", html)
+        self.assertIn("workerData.gpu_worker_token_configured", html)
+        self.assertIn("ALEX_GPU_WORKER_TOKEN", server)
         self.assertIn("ALEX_MUSE_MCP_TOKEN", server)
         self.assertIn("ALEX_MUSE_ALLOWED_ORIGINS", server)
 
