@@ -672,6 +672,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/mcp":
+            self.send_response(405)
+            self.send_header("Allow", "POST")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
@@ -1387,7 +1394,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if mcp_route:
                 import alex_muse_mcp
-                status, response = alex_muse_mcp.handle(data, self.headers.get("Authorization", ""))
+                content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                accepted = {item.split(";", 1)[0].strip().lower() for item in self.headers.get("Accept", "").split(",")}
+                if content_type != "application/json":
+                    self.send_json(415, {"error": "O endpoint MCP aceita apenas application/json."})
+                    return
+                if not {"application/json", "text/event-stream"} <= accepted:
+                    self.send_json(406, {"error": "O cabeçalho Accept precisa incluir application/json e text/event-stream."})
+                    return
+                requested_protocol = self.headers.get("MCP-Protocol-Version", "").strip()
+                if requested_protocol and requested_protocol != alex_muse_mcp.PROTOCOL_VERSION:
+                    self.send_json(400, {"jsonrpc": "2.0", "id": data.get("id"), "error": {"code": -32020, "message": "Versão MCP não negociada."}})
+                    return
+                status, response = alex_muse_mcp.handle(
+                    data, self.headers.get("Authorization", ""), self.headers.get("Origin", ""))
                 if status == 202:
                     self.send_response(202)
                     self.send_header("Cache-Control", "no-store")
