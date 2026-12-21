@@ -81,6 +81,9 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("workerData.github_write_enabled", html)
         self.assertIn("token de escrita ausente", html)
         self.assertIn("ALEX_AUTOPILOT_GITHUB_TOKEN", server)
+        self.assertIn("workerData.muse_mcp_enabled", html)
+        self.assertIn("ALEX_MUSE_MCP_TOKEN", server)
+        self.assertIn("ALEX_MUSE_ALLOWED_ORIGINS", server)
 
 if __name__ == "__main__":
     unittest.main()
