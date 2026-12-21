@@ -103,10 +103,11 @@ try {
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
   const editorPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-  const unauthEditorStatus = await editorPage.evaluate(async url => {
-    const response = await fetch(url + "/api/private-character-editor", { cache: "no-store" });
+  await editorPage.goto(baseURL, { waitUntil: "domcontentloaded" });
+  const unauthEditorStatus = await editorPage.evaluate(async () => {
+    const response = await fetch("/api/private-character-editor", { cache: "no-store" });
     return response.status;
-  }, baseURL);
+  });
   assert.equal(unauthEditorStatus, 401, "private editor content must require server authentication");
   const editorGate = await editorPage.goto(baseURL + "/private-character-editor.html", { waitUntil: "domcontentloaded" });
   assert.equal(editorGate?.status(), 200, "private editor login gate must load");
