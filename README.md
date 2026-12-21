@@ -62,7 +62,7 @@ O modelo só pode propor ferramentas da allowlist. A aprovação administrativa 
 
 ### GitHub Autopilot
 
-O Desenvolvedor pode ler arquivos permitidos do repositório ALEX CORE, criar branches `autopilot/*`, atualizar somente módulos de agentes/testes/documentação com SHA esperado e abrir PRs em rascunho. O worker exige CI aprovado na mesma branch antes de declarar a missão concluída. Não há merge, deploy, shell arbitrário ou escrita na `main`. Para habilitar escrita, configure `ALEX_AUTOPILOT_GITHUB_TOKEN` diretamente no Render com permissões fine-grained `Contents: Read and write` e `Pull requests: Read and write` somente neste repositório. A leitura pública e consulta de CI não precisam do token. Consulte [AUTOPILOT_GITHUB.md](docs/AUTOPILOT_GITHUB.md) para limites, allowlist e configuração segura.
+O Desenvolvedor pode ler arquivos permitidos do repositório ALEX CORE, criar branches `autopilot/*`, atualizar somente módulos de agentes/testes/documentação com SHA esperado e abrir PRs em rascunho. O worker exige CI aprovado na mesma branch antes de declarar a missão concluída. Não há merge, deploy, shell arbitrário ou escrita na `main`. Para habilitar escrita, configure `ALEX_AUTOPILOT_GITHUB_TOKEN` diretamente no Render com permissões fine-grained `Contents: Read and write`, `Pull requests: Read and write` e `Actions: Read-only` somente neste repositório. A leitura pública e consulta de CI não precisam do token. Consulte [AUTOPILOT_GITHUB.md](docs/AUTOPILOT_GITHUB.md) para limites, allowlist e configuração segura.
 
 
 ## Conector Meta Muse (MCP)
