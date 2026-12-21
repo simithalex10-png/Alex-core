@@ -102,6 +102,21 @@ def claim_job(worker_id):
     return dict(row) if row else None
 
 
+
+def extend_lease(job_id, worker_id):
+    """Renew a running job lease while a GPU worker is still generating."""
+    job_id = str(job_id or "")[:80]
+    worker_id = re.sub(r"[^A-Za-z0-9_.:-]", "", str(worker_id or ""))[:80]
+    if not job_id or not worker_id:
+        raise ValueError("job_id e worker_id são obrigatórios.")
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_gpu_jobs
+            SET lease_until=NOW() + (%s * INTERVAL '1 second'), updated_at=NOW()
+            WHERE id=%s AND status='running' AND worker_id=%s
+            RETURNING id""", (LEASE_SECONDS, job_id, worker_id))
+        return cur.fetchone() is not None
+
 def finish_job(job_id, worker_id, status, video=None, error=None):
     job_id = str(job_id or "")[:80]
     worker_id = str(worker_id or "")[:80]
