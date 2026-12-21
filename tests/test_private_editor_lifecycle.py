@@ -31,7 +31,8 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("replaceMeshMaterials(selected,", self.editor)
         self.assertIn("replaceMeshMaterials(o,", self.editor)
 
-    def test_pagehide_releases_renderer_geometry_materials_and_saved_clones(self):
+    def test_pagehide_disconnects_resize_observer_and_releases_renderer_resources(self):
+        self.assertIn("resizeObserver?.disconnect()", self.editor)
         self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
         self.assertIn("geometries.forEach(geometry=>geometry.dispose?.())", self.editor)
         self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
