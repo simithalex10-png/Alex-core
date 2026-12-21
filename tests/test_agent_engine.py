@@ -42,6 +42,18 @@ class IntelligentPlanTests(unittest.TestCase):
         self.assertEqual(plan["risk"], "high")
         self.assertTrue(plan["requires_approval"])
 
+    @patch("servidor.remote_chat")
+    def test_planner_prompt_exposes_only_guarded_github_operations(self, remote):
+        remote.return_value = (json.dumps({"steps": [
+            {"id": "read", "title": "Ler código", "tool": "github_read_file",
+             "agent_id": "developer", "arguments": {"path": "README.md"}}
+        ]}), "gemini-test")
+        plan = build_intelligent_plan("Revisar o projeto", "Leia a documentação do projeto.")
+        prompt = remote.call_args.args[1][1]["content"]
+        self.assertIn("github_read_file", prompt)
+        self.assertIn("expected_sha", prompt)
+        self.assertIn("Nunca faça merge ou deploy", prompt)
+        self.assertEqual(json.loads(plan["steps"][0]["detail"])["tool"], "github_read_file")
     def test_rejects_missing_objective(self):
         with self.assertRaises(ValueError):
             build_intelligent_plan("", "Descrição")
