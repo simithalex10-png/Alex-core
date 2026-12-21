@@ -50,6 +50,23 @@ class OrchestratorDagTests(unittest.TestCase):
         plan[0]["timeout_seconds"] = 999
         self.assertEqual(validate_plan_steps(plan)[0]["timeout_seconds"], 120)
 
+    def test_github_autopilot_tools_are_only_assigned_to_developer(self):
+        from agent_orchestrator import TOOL_OWNERS
+        for name in ("github_list_files", "github_read_file", "github_create_branch", "github_commit_file",
+                     "github_open_pull_request", "github_check_ci", "github_ci_details"):
+            self.assertEqual(TOOL_OWNERS[name], "developer")
+
+    def test_accepts_a_guarded_github_read_plan(self):
+        plan = [{"id": "read", "tool": "github_read_file", "arguments": {"path": "README.md"}, "agent_id": "developer"}]
+        result = validate_plan_steps(plan)
+        self.assertEqual(result[0]["tool"], "github_read_file")
+
+    def test_rejects_github_write_without_expected_file_sha(self):
+        plan = [{"id": "write", "tool": "github_commit_file", "agent_id": "developer",
+                 "arguments": {"path": "agent_tools.py", "branch_name": "autopilot/repair",
+                               "content": "safe", "message": "Update"}}]
+        with self.assertRaises(ValueError):
+            validate_plan_steps(plan)
     def test_dependencies_gate_ready_steps(self):
         steps = [
             {"step_key":"a","status":"completed","depends_on":[]},
