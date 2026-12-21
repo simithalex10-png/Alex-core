@@ -10,6 +10,10 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
+        cls.server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+
+    def test_private_editor_csp_allows_blob_buffer_fetches(self):
+        self.assertGreaterEqual(self.server.count("connect-src 'self' blob:"), 3)
 
     def test_replacing_a_model_stops_and_uncaches_previous_animation_mixer(self):
         self.assertIn("mixer.stopAllAction();mixer.uncacheRoot(root);mixer=null", self.editor)
