@@ -372,6 +372,7 @@ def github_check_ci(commit_sha=None, timeout_seconds=15, branch_name=None):
                 "conclusion": str(run.get("conclusion") or "")[:40], "event": str(run.get("event") or "")[:40],
                 "html_url": str(run.get("html_url") or "")[:500],
                 "created_at": str(run.get("created_at") or "")[:40], "updated_at": str(run.get("updated_at") or "")[:40]})
+    # Evaluate the newest attempt per workflow, not a stale failed rerun.
     latest = {}
     for item in summaries:
         key = str(item.get("workflow_id") or item.get("name") or item.get("id"))
