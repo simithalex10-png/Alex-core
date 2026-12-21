@@ -1038,7 +1038,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 import agent_worker
-                self.send_json(200, {"running": agent_worker.RUNNING.is_set(), "paused": agent_worker.PAUSED.is_set(), "queue": "postgresql", "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))), "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))))})
+                self.send_json(200, {"running": agent_worker.RUNNING.is_set(), "paused": agent_worker.PAUSED.is_set(), "queue": "postgresql", "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))), "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3")))), "github_read_enabled": True, "github_write_enabled": bool(os.getenv("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()), "muse_mcp_enabled": bool(os.getenv("ALEX_MUSE_MCP_TOKEN", "").strip()), "muse_origin_allowlist_configured": bool(os.getenv("ALEX_MUSE_ALLOWED_ORIGINS", "").strip())})
             except Exception:
                 self.send_json(503, {"running": False, "queue": "postgresql"})
             return
