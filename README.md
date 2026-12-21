@@ -66,7 +66,7 @@ O endpoint `POST /mcp` implementa uma ponte MCP Streamable HTTP para o Muse, neg
 
 Ferramentas disponibilizadas:
 - `alex_status`: estado básico do serviço e do worker.
-- `list_tasks`, `get_task`, `list_agent_messages`: leitura limitada das tarefas e mensagens entre agentes.
+- `list_tasks`, `get_task`: leitura somente de metadados operacionais das tarefas (status, progresso e nomes das etapas). Descrições, argumentos de ferramentas, resultados, erros, logs e mensagens internas entre agentes não são exportados.
 - `submit_task`: registra uma missão no estado `pending_approval`. A missão não começa até aprovação administrativa no ALEX CORE.
 
 O conector não permite aprovar/rejeitar tarefas, executar ferramentas diretamente, acessar chats privados, alterar código, controlar GPU, administrar credenciais ou publicar deploys. A autenticação usa `Authorization: Bearer` e comparação constante do token. O endpoint não usa a sessão/senha administrativa do site.
