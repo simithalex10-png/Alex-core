@@ -32,6 +32,37 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertNotIn("model", payload["voice"])
         self.assertIn("prompted", payload["voice"])
 
+    def test_stale_custom_voice_retries_once_with_achernar(self):
+        custom_error = frieren_tts.SpeechSynthesisError(
+            "Voz não encontrada.", 400, upstream_code=404
+        )
+        successful = {"output_audio": {"data": "UklGRg==", "mime_type": "audio/wav"}}
+        with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
+             patch.object(frieren_tts, "_resolve_voice", return_value="voice_stale123"), \
+             patch.object(frieren_tts, "_request_json", side_effect=[custom_error, successful]) as request:
+            result = frieren_tts._request("Olá")
+        self.assertEqual(result, successful)
+        self.assertEqual(request.call_count, 2)
+        self.assertEqual(
+            request.call_args_list[0].kwargs["payload"]["generation_config"]["speech_config"],
+            [{"voice": "voice_stale123"}],
+        )
+        self.assertEqual(
+            request.call_args_list[1].kwargs["payload"]["generation_config"]["speech_config"],
+            [{"voice": "Achernar"}],
+        )
+
+    def test_non_voice_upstream_errors_are_not_retried(self):
+        failure = frieren_tts.SpeechSynthesisError(
+            "Cota atingida.", 503, upstream_code=429
+        )
+        with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
+             patch.object(frieren_tts, "_resolve_voice", return_value="voice_valid123"), \
+             patch.object(frieren_tts, "_request_json", side_effect=failure) as request:
+            with self.assertRaises(frieren_tts.SpeechSynthesisError):
+                frieren_tts._request("Olá")
+        request.assert_called_once()
+
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
             frieren_tts.build_tts_payload("   ")
