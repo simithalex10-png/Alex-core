@@ -24,6 +24,7 @@ TOOL_AGENT = {
     "github_open_pull_request": ("developer", "Desenvolvedor"),
     "github_check_ci": ("developer", "Desenvolvedor"),
     "github_ci_details": ("developer", "Desenvolvedor"),
+    "analyze_python": ("developer", "Desenvolvedor"),
     "draft_code_change": ("developer", "Desenvolvedor"),
     "analyze_text_file": ("analyst", "Analista"),
     "generate_report": ("analyst", "Analista"),
