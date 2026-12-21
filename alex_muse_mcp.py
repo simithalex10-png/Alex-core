@@ -8,12 +8,15 @@ import json
 import os
 
 PROTOCOL_VERSION = "2025-03-26"
-MAX_REQUEST_BYTES = 32_000
+ALLOWED_TASK_STATUSES = {
+    "pending_approval", "approved", "running", "paused",
+    "completed", "failed", "cancelled",
+}
 TOOLS = [
     {"name": "alex_status", "description": "Verifica disponibilidade básica do ALEX CORE e do worker de agentes, sem revelar segredos.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "list_tasks", "description": "Lista tarefas recentes do ALEX CORE. Não retorna segredos nem conteúdo privado de conversas.",
-     "inputSchema": {"type": "object", "properties": {"status": {"type": "string", "enum": ["pending_approval", "approved", "running", "paused", "completed", "failed", "cancelled"]}}, "additionalProperties": False}},
+     "inputSchema": {"type": "object", "properties": {"status": {"type": "string", "enum": sorted(ALLOWED_TASK_STATUSES)}}, "additionalProperties": False}},
     {"name": "get_task", "description": "Consulta uma tarefa específica e suas etapas, sem permitir alterações.",
      "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "maxLength": 100}}, "required": ["task_id"], "additionalProperties": False}},
     {"name": "list_agent_messages", "description": "Lê mensagens recentes entre agentes do ALEX CORE.",
@@ -31,14 +34,18 @@ def _call_tool(name, args):
     if not isinstance(args, dict):
         raise ValueError("Os argumentos precisam ser um objeto JSON.")
     if name == "alex_status":
+        if args:
+            raise ValueError("Esta ferramenta não aceita parâmetros.")
         import agent_worker
         return {"service": "ALEX CORE", "status": "available", "database_configured": bool(os.environ.get("DATABASE_URL", "").strip()),
                 "worker_running": agent_worker.RUNNING.is_set(), "worker_paused": agent_worker.PAUSED.is_set()}
     if name == "list_tasks":
-        from agent_store import list_tasks
-        status = str(args.get("status") or "")
         if set(args) - {"status"}:
             raise ValueError("Parâmetro não permitido.")
+        from agent_store import list_tasks
+        status = str(args.get("status") or "")
+        if status and status not in ALLOWED_TASK_STATUSES:
+            raise ValueError("Status de tarefa inválido.")
         return {"tasks": list_tasks(status)[:30]}
     if name == "get_task":
         from agent_store import get_task
@@ -52,6 +59,8 @@ def _call_tool(name, args):
         if set(args) - {"task_id", "limit"}:
             raise ValueError("Parâmetro não permitido.")
         task_id = str(args.get("task_id") or "").strip() or None
+        if task_id and len(task_id) > 100:
+            raise ValueError("task_id inválido.")
         limit = args.get("limit", 20)
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
             raise ValueError("limit precisa estar entre 1 e 50.")
@@ -61,12 +70,14 @@ def _call_tool(name, args):
         from agent_store import create_task
         if set(args) - {"title", "description", "priority"} or not {"title", "description"} <= set(args):
             raise ValueError("Informe title e description; parâmetros extras não são aceitos.")
-        title = str(args["title"]).strip()
-        description = str(args["description"]).strip()
+        if not isinstance(args["title"], str) or not isinstance(args["description"], str):
+            raise ValueError("Título e descrição precisam ser textos.")
+        title = args["title"].strip()
+        description = args["description"].strip()
         if not 3 <= len(title) <= 160 or not 10 <= len(description) <= 2000:
             raise ValueError("Título ou descrição fora dos limites.")
-        priority = str(args.get("priority") or "normal")
-        if priority not in ("low", "normal", "high"):
+        priority = args.get("priority", "normal")
+        if not isinstance(priority, str) or priority not in ("low", "normal", "high"):
             raise ValueError("Prioridade inválida.")
         plan = build_intelligent_plan(title, description)
         task = create_task(plan, priority)
@@ -75,7 +86,7 @@ def _call_tool(name, args):
     raise ValueError("Ferramenta desconhecida.")
 
 
-def handle(payload, authorization_header):
+def handle(payload, authorization_header, origin_header=None):
     """Return (HTTP status, JSON-RPC response or None for a notification)."""
     expected = os.environ.get("ALEX_MUSE_MCP_TOKEN", "").strip()
     supplied = str(authorization_header or "")
@@ -83,24 +94,34 @@ def handle(payload, authorization_header):
         return 503, {"jsonrpc": "2.0", "id": None, "error": {"code": -32000, "message": "Conector Muse ainda não configurado no servidor."}}
     if not supplied.startswith("Bearer ") or not hmac.compare_digest(supplied[7:].encode(), expected.encode()):
         return 401, {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Credencial inválida."}}
-    if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0":
+    origin = str(origin_header or "").strip()
+    if origin:
+        allowed = {item.strip().rstrip("/") for item in os.environ.get("ALEX_MUSE_ALLOWED_ORIGINS", "").split(",") if item.strip()}
+        if origin.rstrip("/") not in allowed:
+            return 403, {"jsonrpc": "2.0", "id": None, "error": {"code": -32003, "message": "Origem não autorizada."}}
+    if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0" or not isinstance(payload.get("method"), str):
         return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Solicitação JSON-RPC inválida."}}
-    method = payload.get("method")
+    method = payload["method"]
     request_id = payload.get("id")
     if method == "notifications/initialized":
         return 202, None
     if method == "initialize":
+        params = payload.get("params")
+        if not isinstance(params, dict) or not isinstance(params.get("protocolVersion"), str):
+            return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros de inicialização inválidos."}}
         return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
             "protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
-            "serverInfo": {"name": "alex-core-muse-bridge", "version": "1.0.0"}}}
+            "serverInfo": {"name": "alex-core-muse-bridge", "version": "1.0.1"}}}
     if method == "ping":
         return 200, {"jsonrpc": "2.0", "id": request_id, "result": {}}
     if method == "tools/list":
         return 200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}}
     if method == "tools/call":
-        params = payload.get("params") or {}
+        params = payload.get("params")
+        if not isinstance(params, dict):
+            return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros da ferramenta inválidos."}}
         try:
-            result = _call_tool(str(params.get("name") or ""), params.get("arguments") or {})
+            result = _call_tool(str(params.get("name") or ""), params.get("arguments", {}))
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": _tool_result(result)}
         except Exception as exc:
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
