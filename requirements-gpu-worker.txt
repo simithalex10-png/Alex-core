@@ -6,4 +6,6 @@ huggingface_hub[cli]
 transformers
 accelerate
 safetensors
-diffusers
+git+https://github.com/huggingface/diffusers
+imageio[ffmpeg]
+ftfy

@@ -43,6 +43,14 @@ class GPUJobValidationTests(unittest.TestCase):
                                     video=b"0" * (gpu_jobs.MAX_VIDEO_BYTES + 1))
             ensure.assert_not_called()
 
+    def test_lease_extension_rejects_missing_ids_before_database_access(self):
+        with patch.object(gpu_jobs, "ensure_schema") as ensure:
+            with self.assertRaises(ValueError):
+                gpu_jobs.extend_lease("", "worker")
+            with self.assertRaises(ValueError):
+                gpu_jobs.extend_lease("job", "")
+            ensure.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,92 +1,87 @@
-# ALEX CORE — infraestrutura híbrida de GPU (fase zero-custo)
+# ALEX CORE: infraestrutura híbrida de GPU (zero custo)
 
-## Objetivo
+## Estado real
 
-Manter o ALEX CORE e suas APIs na Render. O processamento pesado fica em um runtime GPU externo, iniciado manualmente e desligado ao terminar. O site não deve depender de uma sessão gratuita para funcionar.
+A infraestrutura de fila, API, interface e cliente de worker está implementada em código. **Ainda não há uma GPU conectada nem inferência validada em hardware real.** Para começar a gerar vídeos, é necessário configurar o mesmo segredo `ALEX_GPU_WORKER_TOKEN` no Render e no runtime GPU e iniciar uma sessão GPU com `gpu_worker.py`.
 
-## Limite real do orçamento zero
+O servidor Render permanece como plano de controle. O worker externo executa os modelos; o serviço web não provisiona nem paga GPUs.
 
-- Kaggle oferece notebooks com GPU sem custo, mas disponibilidade e duração são limitadas; pode haver fila e interrupção.
-- Google Colab gratuito não garante GPU nem tempo de execução. A FAQ oficial informa limite variável, até 12 horas em geral, e alerta que runtimes gratuitos costumam ser encerrados quando usados como backend de geração por interface web.
-- Portanto, não existe SLA, fila 24/7 ou geração sob demanda garantida com R$ 0.
-- O Wan 2.2 TI2V-5B suporta texto/vídeo e imagem/vídeo em 720p/24fps, mas o projeto oficial demonstra execução em GPU de consumidor como RTX 4090. Uma GPU gratuita tipo P100/T4 não deve ser tratada como compatibilidade garantida.
+## Arquitetura
 
-## Arquitetura alvo
+1. **Render:** autenticação administrativa, fila PostgreSQL, histórico e entrega de MP4.
+2. **GPU Pool:** cadastro de workers por heartbeat, slots e balanceamento por carga.
+3. **Worker externo:** consulta a fila, renova o lease durante inferência, executa Diffusers e devolve o MP4.
+4. **Sem GPU:** tarefas ficam salvas como `queued`; não há compra de créditos nem fallback pago.
+5. **Falha do worker:** o lease expira e outra sessão ativa pode recuperar a tarefa.
 
-1. **Render (controle):** autenticação, perfis, fila, estado e histórico.
-2. **GPU externa (execução):** runtime efêmero Kaggle ou máquina própria, executando o worker.
-3. **Armazenamento privado:** resultados devem ser enviados ao backend autenticado ou object storage privado. Não usar disco efêmero do Render para arquivos finais.
-4. **Modo indisponível:** se não houver GPU conectada, a interface deve informar que a geração está offline, sem fingir que o vídeo está sendo produzido.
+## Modelos selecionados por VRAM
 
-## Implementado nesta PR
+- **Wan 2.1 T2V 1.3B:** seleção automática a partir de aproximadamente 9 GB de VRAM, saída 480p. A página oficial informa 8,19 GB como referência de VRAM e recomenda 480p para maior estabilidade. [Modelo oficial Wan 2.1](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers).
+- **Wan 2.2 TI2V 5B:** seleção automática a partir de 24 GB de VRAM. O modelo oficial descreve execução single-GPU em classe RTX 4090/24 GB. Uma GPU gratuita T4 de 16 GB não deve ser considerada compatível com esse modelo. [Modelo oficial Wan 2.2](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers).
 
-- Diagnóstico local de CUDA, GPU e VRAM em `gpu_runtime_check.py`.
-- Dependências isoladas em `requirements-gpu-worker.txt`, sem contaminar o runtime web da Render.
-- Fila PostgreSQL em `gpu_jobs.py`, com claim concorrente, lease de 5 minutos, recuperação de tarefas abandonadas e validação MP4 de até 32 MB.
-- Registro persistente de workers em `gpu_pool.py`, com heartbeat, expiração automática após 90 segundos, capacidade por worker e balanceamento pelo número de tarefas em execução.
-- Rotas administrativas para consultar o pool, criar tarefas e consultar histórico.
-- Rotas de worker protegidas por `ALEX_GPU_WORKER_TOKEN), separado da senha administrativa:
-  - `POST /api/creative/gpu/worker/heartbeat`
-  - `POST /api/creative/gpu/worker/claim`
-  - `POST /api/creative/gpu/worker/finish`
-- Rotas administrativas:
-  - `GET /api/creative/gpu/pool`
-  - `GET /api/creative/gpu/jobs` e `GET /api/creative/gpu/jobs?id=...`
-  - `POST /api/creative/gpu/jobs`
-- Nenhum segredo foi adicionado ao Git; nenhuma variável do Render, serviço, banco, produção ou contratação foi alterada.
+O worker escolhe o modelo pela VRAM, ou aceita `ALEX_GPU_MODEL=wan21` / `wan22`. O modo padrão é `auto`. Isso não garante que todo provedor gratuito disponibilize GPU; disponibilidade e tempo de sessão continuam variáveis.
 
-## Ainda não é uma geração funcional ponta a ponta
+## Preparar um runtime GPU externo
 
-O pool e as rotas de fila estão implementados, mas ainda faltam o cliente/worker executável com inferência Wan 2.2, cancelamento e entrega/expiração de arquivos por armazenamento privado. Até essas partes serem concluídas e testadas em GPU real, o pool pode registrar workers e enfileirar tarefas, mas não consegue produzir vídeos sozinho.
-## Diagnóstico em runtime GPU
-
-No notebook Kaggle, selecione um acelerador GPU e execute:
+O proprietário inicia uma sessão GPU no provedor escolhido (por exemplo, Kaggle ou Colab), clona este repositório e instala as dependências isoladas do worker:
 
 ```bash
-python -m pip install -r requirements-gpu-worker.txt
+git clone https://github.com/simithalex10-png/Alex-core.git
+cd Alex-core
+pip install -r requirements-gpu-worker.txt
 python gpu_runtime_check.py
 ```
 
-O diagnóstico é local e não publica uma porta. Revise o nome da GPU e a VRAM antes de tentar baixar os pesos.
+Configure estas variáveis **como segredos do runtime**, sem colocá-las no código ou no Git:
 
-## Contrato do worker
-
-O runtime GPU precisa enviar heartbeat a cada 30 segundos. O servidor considera o worker offline após 90 segundos sem heartbeat. O token fica somente em variável de ambiente no Render e no runtime GPU; nunca deve ser commitado.
-
-Exemplo de heartbeat:
-
-```json
-{
-  "worker_id": "kaggle-t4-01",
-  "provider": "kaggle",
-  "device_name": "NVIDIA T4",
-  "vram_gb": 16,
-  "slots": 1,
-  "capabilities": ["wan2.2-ti2v"]
-}
+```bash
+export ALEX_GPU_SERVER_URL=https://alex-core-ve51.onrender.com
+export ALEX_GPU_WORKER_TOKEN='mesmo-token-secreto-configurado-no-Render'
+export ALEX_GPU_PROVIDER=kaggle
+export ALEX_GPU_MODEL=auto
+python gpu_worker.py
 ```
 
-O worker chama `/claim` quando tem capacidade e envia o MP4 em Base64 para `/finish` quando conclui. Se cair, o lease expira e outro worker pode recuperar a tarefa. A autenticação usa o cabeçalho `X-Alex-GPU-Token`.
+O token precisa ser configurado manualmente no serviço Render como `ALEX_GPU_WORKER_TOKEN` e no ambiente GPU. Nenhum token foi criado, salvo ou enviado pelo repositório. Não publique o token em notebook compartilhado, logs, prints ou commits.
 
-## Próximas etapas obrigatórias
+## Operação do worker
 
-1. Criar o cliente de worker executável e integrar inferência Wan 2.2 TI2V-5B, com offload e verificação real de VRAM.
-2. Completar polling automático, progresso detalhado e cancelamento no Character Studio.
-3. Migrar a entrega dos arquivos para armazenamento privado com expiração e limites; hoje a fila guarda MP4 no PostgreSQL com limite de 32 MB.
-4. Adicionar testes automatizados de autorização, concorrência, lease, retomada, heartbeat expirado e payloads grandes.
-5. Testar em GPU real, reinício do runtime, perda de conexão, timeout e permissões.
-6. Só depois avaliar merge e deploy, mediante autorização específica.
+- Envia heartbeat a cada 30 segundos; o servidor expira workers após 90 segundos sem heartbeat.
+- Busca tarefas disponíveis e executa uma por slot.
+- Renova o lease de 5 minutos enquanto gera o vídeo, evitando que uma tarefa longa seja entregue a outro worker.
+- Produz MP4 em 480p, 16 fps, com 4, 5 ou 6 segundos e proporção 16:9 ou 9:16.
+- Envia o resultado ao servidor; o MP4 é validado e armazenado no PostgreSQL até 32 MB.
+- Em caso de falha, registra o erro; se a conexão cair, o lease permite recuperação após expiração.
+
+## Endpoints
+
+### Administrativos (sessão do proprietário)
+- `GET /api/creative/gpu/pool`
+- `GET /api/creative/gpu/jobs`
+- `GET /api/creative/gpu/jobs?id=...`
+- `GET /api/creative/gpu/jobs/download?id=...`
+- `POST /api/creative/gpu/jobs`
+
+### Worker (cabeçalho `X-Alex-GPU-Token`)
+- `POST /api/creative/gpu/worker/heartbeat`
+- `POST /api/creative/gpu/worker/claim`
+- `POST /api/creative/gpu/worker/finish`
+
+## Limitações e itens pendentes
+
+- Nenhum provedor gratuito garante GPU, disponibilidade contínua ou sessões 24/7.
+- Wan 2.2 5B não cabe com segurança em uma GPU T4 de 16 GB; nesses casos o worker seleciona Wan 2.1 1.3B.
+- O worker foi validado por testes de lógica e sintaxe, **não foi executado em uma GPU real nesta implementação**.
+- A configuração do segredo no Render e no runtime externo ainda depende do proprietário.
+- O Character Studio consulta a tarefa manualmente; polling automático, progresso por etapa e cancelamento ainda não estão implementados.
+- O MP4 é armazenado como BYTEA no PostgreSQL com limite de 32 MB. Para uso intenso, migrar para object storage privado com expiração.
+- A fila de vídeo é text-to-video nesta fase; image-to-video ainda não está conectado ao worker.
 
 ## Referências
 
-- Wan 2.2: https://github.com/Wan-Video/Wan2.2
-- Kaggle Notebooks: https://www.kaggle.com/docs/notebooks
-- Google Colab FAQ: https://research.google.com/colaboratory/faq.html
-
-
-## Limites operacionais atuais
-
-- O endpoint de criação de tarefas é autenticado e sujeito ao rate limit administrativo existente.
-- A fila é persistente no PostgreSQL. O vídeo final é guardado como BYTEA no banco, limitado a 32 MB por tarefa nesta fase; mover para object storage privado é requisito antes de uso intensivo.
-- O registro do worker não executa inferência. É necessário um runtime GPU compatível e um adaptador de modelo para consumir a fila.
-- A interface atual do Character Studio ainda usa o fluxo de vídeo existente; a nova fila GPU ainda não foi ligada aos controles visuais.
+- [Wan 2.1 T2V 1.3B: modelo e requisitos](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers)
+- [Wan 2.2 TI2V 5B: modelo e requisitos](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers)
+- [Diffusers: API Wan](https://huggingface.co/docs/diffusers/main/en/api/pipelines/wan)
+- [Diffusers: export_to_video](https://huggingface.co/docs/diffusers/en/api/utilities)
+- [Kaggle Notebooks](https://www.kaggle.com/docs/notebooks)
+- [Google Colab FAQ](https://research.google.com/colaboratory/faq.html)
