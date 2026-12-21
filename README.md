@@ -44,6 +44,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 | `TOGETHER_API_KEY` | Chave Together AI |
 | `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas e armazenamento privado |
 | `DATABASE_URL` | URL interna do PostgreSQL para memória, personagens e conversas persistentes |
+| `ALEX_AUTOPILOT_GITHUB_TOKEN` | Token fine-grained privado e limitado ao repositório, para branches isoladas, commits permitidos e PRs em rascunho |
 | `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | Modelo local preferido |
 
@@ -58,6 +59,10 @@ No deploy atual, o worker é iniciado como thread do processo web para reutiliza
 A arquitetura inicial registra Frieren, Pesquisador, Desenvolvedor, Analista e Auditor. As etapas são encaminhadas por especialidade e as revisões são registradas no histórico. Ainda não há agentes independentes com sessões/modelos separados, delegação recursiva, contabilização real de tokens ou orçamento financeiro automático. As tarefas permanecem vinculadas ao proprietário administrativo único `owner`.
 
 O modelo só pode propor ferramentas da allowlist. A aprovação administrativa é obrigatória antes de iniciar uma missão; deploys, credenciais e alterações de produção não fazem parte das ferramentas executáveis. Saídas de ferramentas são tratadas como dados não confiáveis nas revisões do modelo.
+
+### GitHub Autopilot
+
+O Desenvolvedor pode ler arquivos permitidos do repositório ALEX CORE, criar branches `autopilot/*`, atualizar somente módulos de agentes/testes/documentação com SHA esperado e abrir PRs em rascunho. O worker exige CI aprovado na mesma branch antes de declarar a missão concluída. Não há merge, deploy, shell arbitrário ou escrita na `main`. Para habilitar escrita, configure `ALEX_AUTOPILOT_GITHUB_TOKEN` diretamente no Render com permissões fine-grained `Contents: Read and write` e `Pull requests: Read and write` somente neste repositório. A leitura pública e consulta de CI não precisam do token. Consulte [AUTOPILOT_GITHUB.md](docs/AUTOPILOT_GITHUB.md) para limites, allowlist e configuração segura.
 
 
 ## Conector Meta Muse (MCP)
