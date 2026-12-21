@@ -85,19 +85,19 @@ class UIContractTests(unittest.TestCase):
         import re
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         scripts = "\n".join(match.group(1) for match in re.finditer(
-            r'<script\\b[^>]*>([\\s\\S]*?)</script>', html, re.IGNORECASE
+            r'<script\b[^>]*>([\s\S]*?)</script>', html, re.IGNORECASE
         ))
-        tags = list(re.finditer(r'<button\\b([^>]*)>', html, re.IGNORECASE))
-        ids = re.findall(r'<(?:section|div|button|form|input|select|textarea|video|span|p|img|nav|header|label)\\b[^>]*\\bid=["\']([^"\']+)["\'][^>]*>', html, re.IGNORECASE)
+        tags = list(re.finditer(r'<button\b([^>]*)>', html, re.IGNORECASE))
+        ids = re.findall(r'<(?:section|div|button|form|input|select|textarea|video|span|p|img|nav|header|label)\b[^>]*\bid=["\']([^"\']+)["\'][^>]*>', html, re.IGNORECASE)
         self.assertEqual(len(ids), len(set(ids)), "DOM IDs must be unique")
         for tag in tags:
             attrs = tag.group(1)
-            match = re.search(r'\\bid=["\']([^"\']+)["\']', attrs)
-            if not match or re.search(r'\\bdisabled(?:\\s|$)', attrs):
+            match = re.search(r'\bid=["\']([^"\']+)["\']', attrs)
+            if not match or re.search(r'\bdisabled(?:\s|$)', attrs):
                 continue
             button_id = match.group(1)
             # Submit controls are wired through their containing form.
-            if re.search(r'\\btype=["\']submit["\']', attrs):
+            if re.search(r'\btype=["\']submit["\']', attrs):
                 continue
             self.assertIn(button_id, scripts, f"Enabled button #{button_id} has no script reference")
 
