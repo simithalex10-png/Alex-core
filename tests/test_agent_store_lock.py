@@ -144,5 +144,23 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertLess(task_update, step_update)
 
 
+    def test_pending_audit_queue_throttles_repeated_ci_checks(self):
+        class Cursor:
+            def __init__(self): self.sql = ""
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.sql = " ".join(str(sql).split())
+            def fetchall(self): return []
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertEqual(agent_store.list_pending_audit_tasks(), [])
+        self.assertIn("a.action='ci_waiting'", connection.cur.sql)
+        self.assertIn("INTERVAL '15 seconds'", connection.cur.sql)
+
 if __name__ == "__main__":
     unittest.main()
