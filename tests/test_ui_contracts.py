@@ -87,5 +87,13 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("ALEX_MUSE_MCP_TOKEN", server)
         self.assertIn("ALEX_MUSE_ALLOWED_ORIGINS", server)
 
+    def test_character_studio_reports_gpu_worker_credential_readiness(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("adminRequest('/api/agents/worker')", html)
+        self.assertIn("workerData.gpu_worker_token_configured", html)
+        self.assertIn("ALEX_GPU_WORKER_TOKEN", html)
+        self.assertIn("duration_seconds:requestedDuration", html)
+        self.assertNotIn('<option value="8">8 segundos</option>', html)
+
 if __name__ == "__main__":
     unittest.main()
