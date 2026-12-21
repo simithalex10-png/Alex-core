@@ -86,7 +86,11 @@ export class Frieren3DRuntime {
     }
     const nextRoot = vrm?.scene || gltf.scene;
     const previousRoot = this.modelRoot;
-    this.mixer?.stopAllAction();
+    if (this.mixer && previousRoot) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(previousRoot);
+    }
+    this.mixer = null;
     this.activeAction = null;
     this.scene.add(nextRoot);
     this.modelRoot = nextRoot;
@@ -269,6 +273,7 @@ export class Frieren3DRuntime {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     if (!this.renderer) return;
+    this.renderer.renderLists?.dispose?.();
     this.renderer.dispose();
     this.renderer.domElement?.remove();
     this.renderer = null;
@@ -279,7 +284,12 @@ export class Frieren3DRuntime {
     this.disposed = true;
     this.modelLoadToken += 1;
     this.cancelAnimation();
-    this.mixer?.stopAllAction();
+    this.cameraControls?.();
+    if (this.mixer && this.modelRoot) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.modelRoot);
+    }
+    this.activeAction = null;
     if (this.modelRoot) {
       this.scene?.remove(this.modelRoot);
       this.VRMUtils?.deepDispose?.(this.modelRoot);
