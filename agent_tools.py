@@ -252,7 +252,7 @@ def _github_write_path(path):
     safe = _github_safe_path(path)
     allowed = (safe in GITHUB_WRITE_ALLOWED_PATHS
         or re.fullmatch(r"tests/test_[a-z0-9_]+\.py", safe) is not None
-        or re.fullmatch(r"docs/[a-z0-9_.-]+\.md", safe) is not None)
+        or re.fullmatch(r"docs/[a-z0-9_.-]+\.md", safe, re.I) is not None)
     if not allowed:
         raise PermissionError("Escrita limitada a módulos do agente, testes test_*.py e documentação Markdown.")
     return safe
