@@ -44,6 +44,18 @@ class Frieren3DRuntimeContractTests(unittest.TestCase):
         self.assertIn("token !== this.modelLoadToken", self.source)
         self.assertIn("this.disposed || token", self.source)
 
+    def test_model_replacement_uncaches_the_previous_animation_root(self):
+        self.assertIn("this.mixer.uncacheRoot(previousRoot)", self.source)
+        self.assertIn("this.mixer = null;", self.source)
+
+    def test_disposal_removes_camera_handlers_and_uncaches_active_mixer(self):
+        self.assertIn("this.cameraControls?.()", self.source)
+        self.assertIn("this.mixer.uncacheRoot(this.modelRoot)", self.source)
+        self.assertIn("this.activeAction = null", self.source)
+
+    def test_renderer_disposal_releases_internal_render_lists(self):
+        self.assertIn("this.renderer.renderLists?.dispose?.()", self.source)
+
     def test_disposal_is_idempotent_and_disconnects_observer(self):
         self.assertIn("if (this.disposed) return", self.source)
         self.assertIn("this.resizeObserver?.disconnect()", self.source)
