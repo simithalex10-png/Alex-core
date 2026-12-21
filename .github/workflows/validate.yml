@@ -82,29 +82,3 @@ jobs:
           ALEX_TEST_BASE_URL: http://127.0.0.1:8765
           ALEX_TEST_ADMIN_PASSWORD: ci-test-password
         run: node tests/browser_smoke.mjs
-      - name: Install browser test dependencies
-        run: |
-          npm install --no-save playwright
-          npx playwright install --with-deps chromium
-      - name: Start isolated test server
-        env:
-          PORT: 8765
-          HOST: 127.0.0.1
-          ALEX_ACCESS_PASSWORD: ci-test-password
-          AGENT_WORKER_ENABLED: "false"
-          DATABASE_URL: ""
-          GEMINI_API_KEY: ""
-        run: |
-          python servidor.py > /tmp/alex-core-test-server.log 2>&1 &
-          echo $! > /tmp/alex-core-test-server.pid
-          for i in $(seq 1 40); do
-            if curl -fsS http://127.0.0.1:8765/health >/dev/null; then exit 0; fi
-            sleep 1
-          done
-          cat /tmp/alex-core-test-server.log
-          exit 1
-      - name: Run mobile and desktop browser smoke tests
-        env:
-          ALEX_TEST_BASE_URL: http://127.0.0.1:8765
-          ALEX_TEST_ADMIN_PASSWORD: ci-test-password
-        run: node tests/browser_smoke.mjs
