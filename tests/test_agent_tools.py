@@ -129,6 +129,7 @@ class AgentToolTests(unittest.TestCase):
             "content": base64.b64encode("conteúdo seguro".encode()).decode()}
         from agent_tools import github_read_file, _contains_secret_material
         self.assertFalse(_contains_secret_material('token = os.environ.get("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()'))
+        self.assertTrue(_contains_secret_material('OPENAI_API_KEY="sk-proj-123456789012345678901234567890"'))
         result = github_read_file("README.md")
         self.assertEqual(result["file_sha"], "a" * 40)
         api.return_value["content"] = base64.b64encode(b"ALEX_ACCESS_PASSWORD=super-secret-value-123").decode()
