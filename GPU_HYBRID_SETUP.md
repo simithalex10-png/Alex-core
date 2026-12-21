@@ -24,7 +24,7 @@ Manter o ALEX CORE e suas APIs na Render. O processamento pesado fica em um runt
 - Dependências de GPU ficam isoladas em `requirements-gpu-worker.txt`; não são adicionadas ao `requirements.txt` do Render.
 - Nenhum segredo, chave de provedor ou token foi adicionado ao Git.
 - Nenhuma variável do Render, serviço de produção, banco de dados ou branch principal foi alterado.
-- Esta PR **não ativa geração de vídeo**: o contrato de fila autenticada, worker de inferência Wan e entrega privada de MP4 ainda precisam ser implementados e testados antes de conectar a interface.
+- Esta PR ainda **não ativa geração de vídeo**: `gpu_jobs.py` contém apenas as primitivas da fila e armazenamento de resultado no PostgreSQL. As rotas HTTP autenticadas, worker de inferência Wan, integração com a interface e testes ponta a ponta ainda precisam ser implementados antes de conectar a interface.
 
 ## Diagnóstico em runtime GPU
 
@@ -39,7 +39,7 @@ O diagnóstico é local e não publica uma porta. Revise o nome da GPU e a VRAM 
 
 ## Próximas etapas obrigatórias
 
-1. Implementar fila persistente PostgreSQL com estados `queued/running/succeeded/failed`, lease/timeout e idempotência.
+1. Integrar `gpu_jobs.py` às rotas autenticadas do servidor e criar testes de concorrência, lease, retomada e autorização.
 2. Criar autenticação de worker com token dedicado e rotação, separado da senha administrativa.
 3. Implementar adaptador Wan 2.2 TI2V-5B com offload, limites de duração/resolução e validação de entrada.
 4. Entregar MP4 por armazenamento privado com limite de tamanho, expiração e autorização por proprietário.
