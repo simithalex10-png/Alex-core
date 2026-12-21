@@ -605,6 +605,11 @@ async function loadFrieren3DFile(file,options={}){
   URL.revokeObjectURL(nextUrl);
   setFrieren3DStatus('Falha ao carregar: '+(error.message||'erro desconhecido')+'. O avatar 2D continua disponível.');
   if(frieren3dRuntime&&!frieren3dObjectUrl){frieren3dRuntime.dispose();frieren3dRuntime=null;}
+  if(!frieren3dRuntime&&!frieren3dObjectUrl){
+   frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;
+   $('portrait').classList.remove('three-d-active');frieren3dActive=false;
+   $('frieren3dFallback').hidden=true;$('frieren3dAttribution').hidden=true;
+  }
  }finally{button.disabled=false;button.textContent='Carregar/substituir modelo 3D';$('frieren3dFile').value='';}
 }
 function showFrieren3DPreview(){
