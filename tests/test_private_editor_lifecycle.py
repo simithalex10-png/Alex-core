@@ -47,7 +47,7 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn('multiple accept=".glb,.gltf,.bin,image/*,model/gltf-binary,model/gltf+json"', self.editor)
         self.assertIn("manager.setURLModifier", self.editor)
         self.assertIn("await loader.parseAsync(source,'')", self.editor)
-        self.assertIn("candidate.webkitRelativePath||candidate.name", self.editor)
+        self.assertIn("asset.webkitRelativePath||asset.name", self.editor)
 
     def test_model_import_releases_all_temporary_asset_urls(self):
         self.assertIn("const objectUrls=new Map()", self.editor)
