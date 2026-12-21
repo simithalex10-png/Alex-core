@@ -24,7 +24,7 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
 
     def test_model_cleanup_deduplicates_texture_disposal_and_includes_saved_clones(self):
         self.assertIn("function disposeModelResources(model,savedEntries=[])", self.editor)
-        self.assertIn("const textures=new Set()", self.editor)
+        self.assertIn("textures=new Set()", self.editor)
         self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
 
     def test_restore_and_reset_release_the_materials_they_replace(self):
@@ -33,7 +33,7 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
 
     def test_pagehide_releases_renderer_geometry_materials_and_saved_clones(self):
         self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
-        self.assertIn("o.geometry?.dispose?.()", self.editor)
+        self.assertIn("geometries.forEach(geometry=>geometry.dispose?.())", self.editor)
         self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
         self.assertIn("savedEntries.forEach(entry=>collect(entry.materials))", self.editor)
 
