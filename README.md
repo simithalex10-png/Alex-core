@@ -59,6 +59,28 @@ A arquitetura inicial registra Frieren, Pesquisador, Desenvolvedor, Analista e A
 
 O modelo só pode propor ferramentas da allowlist. A aprovação administrativa é obrigatória antes de iniciar uma missão; deploys, credenciais e alterações de produção não fazem parte das ferramentas executáveis. Saídas de ferramentas são tratadas como dados não confiáveis nas revisões do modelo.
 
+
+## Conector Meta Muse (MCP)
+
+O endpoint `POST /mcp` implementa uma ponte MCP Streamable HTTP para o Muse. O conector é desativado até que `ALEX_MUSE_MCP_TOKEN` seja configurado no ambiente privado do servidor. Use um segredo aleatório longo e exclusivo; nunca o coloque no GitHub, no corpo de uma conversa ou em arquivos do site.
+
+Ferramentas disponibilizadas:
+- `alex_status`: estado básico do serviço e do worker.
+- `list_tasks`, `get_task`, `list_agent_messages`: leitura limitada das tarefas e mensagens entre agentes.
+- `submit_task`: registra uma missão no estado `pending_approval`. A missão não começa até aprovação administrativa no ALEX CORE.
+
+O conector não permite aprovar/rejeitar tarefas, executar ferramentas diretamente, acessar chats privados, alterar código, controlar GPU, administrar credenciais ou publicar deploys. A autenticação usa `Authorization: Bearer` e comparação constante do token. O endpoint não usa a sessão/senha administrativa do site.
+
+### Ativação após o deploy
+
+1. No Render, abra o serviço ALEX CORE e adicione `ALEX_MUSE_MCP_TOKEN` como variável secreta. Gere um valor aleatório forte (pelo menos 32 bytes); não reutilize nenhuma senha.
+2. Depois que a alteração estiver publicada, no Muse abra Settings > Connectors e peça para criar um Custom Connector para `https://alex-core-ve51.onrender.com/mcp`.
+3. Escolha transporte MCP Streamable HTTP, se solicitado, e autenticação por Bearer token/API key. Insira o token somente no fluxo seguro de credenciais do Muse, nunca na mensagem comum.
+4. Comece usando `alex_status` e `list_tasks`. Teste `submit_task` apenas com uma missão pequena e confirme no ALEX CORE que ela fica pendente de aprovação.
+5. Revogue o conector no Muse e rotacione o token no Render se houver qualquer suspeita de exposição.
+
+A Meta informa que conectores personalizados não são revisados por ela. Revise cuidadosamente as permissões e mantenha este conector com acesso mínimo. A URL de produção só deve ser usada depois de o código estar publicado e o token configurado.
+
 ## ALEX VISION
 
 A aba Vision gera imagens originais a partir de descrições e direções artísticas. A rota `/api/images/generate` exige a senha administrativa e mantém as chaves exclusivamente no servidor. O mecanismo tenta Gemini e, quando configurado, usa OpenAI como alternativa. O ALEX CORE não impõe uma cota diária própria nessa rota; a disponibilidade, os limites técnicos, a cobrança e as regras de conteúdo continuam dependendo das contas e dos provedores configurados. Para usar, configure `GEMINI_API_KEY` (ou a variável compatível já existente `gemini.ia`) e publique o serviço.
