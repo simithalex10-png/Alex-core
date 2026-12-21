@@ -26,9 +26,10 @@ _voice_lock = threading.Lock()
 
 
 class SpeechSynthesisError(RuntimeError):
-    def __init__(self, message, status=503):
+    def __init__(self, message, status=503, upstream_code=None):
         super().__init__(message)
         self.status = status
+        self.upstream_code = upstream_code
 
 
 def _api_key():
@@ -99,7 +100,7 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
             message = "O Gemini rejeitou a configuração de voz." + ((" " + str(detail)[:220]) if detail else "")
         else:
             message = "O serviço Gemini retornou HTTP " + str(exc.code) + "."
-        raise SpeechSynthesisError(message, 503 if exc.code >= 500 else 400) from None
+        raise SpeechSynthesisError(message, 503 if exc.code >= 500 else 400, upstream_code=exc.code) from None
     except (urllib.error.URLError, TimeoutError):
         raise SpeechSynthesisError("Não foi possível conectar ao serviço de voz Gemini.", 502) from None
     except (ValueError, UnicodeDecodeError):
@@ -158,7 +159,19 @@ def _request(text):
         print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + str(exc)[:160], flush=True)
         voice = FALLBACK_VOICE
     payload = build_tts_payload(text, voice)
-    return _request_json("/interactions", key, method="POST", payload=payload, timeout=60)
+    try:
+        return _request_json("/interactions", key, method="POST", payload=payload, timeout=60)
+    except SpeechSynthesisError as exc:
+        # A stored/custom voice can be deleted or become unavailable after it was cached.
+        # Retry once with the provider's stable built-in voice instead of silently losing speech.
+        if voice == FALLBACK_VOICE or exc.upstream_code != 404:
+            raise
+        global _cached_voice_id
+        with _voice_lock:
+            _cached_voice_id = None
+        print("[ALEX TTS] Voz personalizada indisponível; repetindo com Achernar.", flush=True)
+        fallback_payload = build_tts_payload(text, FALLBACK_VOICE)
+        return _request_json("/interactions", key, method="POST", payload=fallback_payload, timeout=60)
 
 
 def _audio_parts(result):
