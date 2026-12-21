@@ -1363,7 +1363,9 @@ class Handler(BaseHTTPRequestHandler):
                             worker_id, data.get("provider", "manual"),
                             data.get("device_name", ""), data.get("vram_gb", 0),
                             data.get("slots", 1), data.get("capabilities", []))
-                        self.send_json(200, {"ok": True, "worker": result})
+                        job_id = str(data.get("job_id") or "")[:80]
+                        lease_extended = gpu_jobs.extend_lease(job_id, worker_id) if job_id else False
+                        self.send_json(200, {"ok": True, "worker": result, "lease_extended": lease_extended})
                     elif request_path.endswith("/claim"):
                         pool = gpu_pool.snapshot()
                         worker = next((item for item in pool["workers"] if item["worker_id"] == worker_id and item["status"] == "online"), None)
