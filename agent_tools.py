@@ -118,6 +118,14 @@ def _github_repo():
         raise PermissionError("O Autopilot só pode acessar o repositório ALEX CORE autorizado.")
     return repo
 
+def _github_read_headers():
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ALEX-CORE-Autopilot/1.0",
+        "X-GitHub-Api-Version": "2022-11-28"}
+    token = os.environ.get("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    return headers
+
 def _github_safe_path(path, allow_root=False):
     value = str(path or "").strip().replace("\\", "/")
     if not value and allow_root:
@@ -151,10 +159,7 @@ def _github_api(path, timeout_seconds=15, ref=""):
     safe_ref = _github_ref_url(ref)
     if safe_ref:
         url += "?" + urllib.parse.urlencode({"ref": safe_ref})
-    request = urllib.request.Request(url, headers={
-        "Accept": "application/vnd.github+json", "User-Agent": "ALEX-CORE-Autopilot/1.0",
-        "X-GitHub-Api-Version": "2022-11-28",
-    })
+    request = urllib.request.Request(url, headers=_github_read_headers())
     try:
         with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
             raw = response.read(1_000_000)
@@ -335,8 +340,7 @@ def github_check_ci(commit_sha=None, timeout_seconds=15, branch_name=None):
     if branch:
         _github_autopilot_branch(branch)
         url = "https://api.github.com/repos/" + repo + "/branches/" + urllib.parse.quote(branch, safe="")
-        request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-            "User-Agent": "ALEX-CORE-Autopilot/1.0", "X-GitHub-Api-Version": "2022-11-28"})
+        request = urllib.request.Request(url, headers=_github_read_headers())
         try:
             with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
                 branch_payload = json.loads(response.read(250_000).decode("utf-8"))
@@ -350,8 +354,7 @@ def github_check_ci(commit_sha=None, timeout_seconds=15, branch_name=None):
     if not re.fullmatch(r"[0-9a-fA-F]{40}", sha):
         raise ValueError("A referência consultada não retornou um SHA completo válido.")
     url = "https://api.github.com/repos/" + repo + "/actions/runs?" + urllib.parse.urlencode({"head_sha": sha, "per_page": 10})
-    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-        "User-Agent": "ALEX-CORE-Autopilot/1.0", "X-GitHub-Api-Version": "2022-11-28"})
+    request = urllib.request.Request(url, headers=_github_read_headers())
     try:
         with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
             payload = json.loads(response.read(1_000_000).decode("utf-8"))
@@ -394,8 +397,7 @@ def github_ci_details(run_id, timeout_seconds=15):
         raise ValueError("run_id deve ser um identificador numérico positivo.")
     repo = _github_repo()
     url = "https://api.github.com/repos/" + repo + "/actions/runs/" + str(run_id) + "/jobs?per_page=50"
-    request = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json",
-        "User-Agent": "ALEX-CORE-Autopilot/1.0", "X-GitHub-Api-Version": "2022-11-28"})
+    request = urllib.request.Request(url, headers=_github_read_headers())
     try:
         with urllib.request.urlopen(request, timeout=max(5, min(15, int(timeout_seconds)))) as response:
             payload = json.loads(response.read(500_000).decode("utf-8"))
