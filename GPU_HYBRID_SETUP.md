@@ -35,6 +35,26 @@ Manter o ALEX CORE e suas APIs na Render. O processamento pesado fica em um runt
   - `POST /api/creative/gpu/jobs`
 - Nenhum segredo foi adicionado ao Git; nenhuma variável do Render, serviço, banco, produção ou contratação foi alterada.
 
+## Worker executável e modelos por capacidade
+
+O script `gpu_worker.py` agora implementa heartbeat, renovação de lease durante inferência, claim de tarefas, execução Diffusers, envio do MP4 e recuperação após falhas de conexão. Ele deve rodar em uma sessão GPU iniciada pelo proprietário; o servidor Render não executa inferência.
+
+Seleção automática por VRAM:
+- **Wan 2.1 T2V 1.3B** a partir de aproximadamente 9 GB de VRAM, em 480p. O modelo oficial informa 8,19 GB como requisito de referência e recomenda 480p para estabilidade. [Modelo Wan 2.1](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers)
+- **Wan 2.2 TI2V 5B** a partir de 24 GB de VRAM. A documentação oficial indica RTX 4090/24 GB como classe mínima para inferência single-GPU. [Modelo Wan 2.2](https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers)
+
+Exemplo de inicialização em runtime com GPU:
+
+```bash
+pip install -r requirements-gpu-worker.txt
+export ALEX_GPU_SERVER_URL=https://alex-core-ve51.onrender.com
+export ALEX_GPU_WORKER_TOKEN='token-configurado-separadamente'
+export ALEX_GPU_PROVIDER=kaggle
+python gpu_worker.py
+```
+
+O token deve ser configurado como segredo no serviço Render e no runtime GPU, nunca no repositório. Uma sessão gratuita pode expirar ou ficar sem GPU; nesse caso, o worker sai do pool e as tarefas permanecem na fila.
+
 ## Ainda não é uma geração funcional ponta a ponta
 
 O pool e as rotas de fila estão implementados, mas ainda faltam o cliente/worker executável com inferência Wan 2.2, cancelamento e entrega/expiração de arquivos por armazenamento privado. Até essas partes serem concluídas e testadas em GPU real, o pool pode registrar workers e enfileirar tarefas, mas não consegue produzir vídeos sozinho.
