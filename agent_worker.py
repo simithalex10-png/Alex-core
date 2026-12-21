@@ -101,12 +101,18 @@ def _pull_request_ci_gate(task):
     for branch in branches:
         if not branch:
             return "blocked", "O PR não registrou uma branch verificável."
-        checked = any(
-            step.get("status") == "completed"
-            and (lambda spec: spec.get("tool") == "github_check_ci" and (spec.get("arguments") or {}).get("branch_name") == branch)(
-                json.loads(step.get("detail") or "{}"))
-            for step in task.get("steps", [])
-        )
+        checked = False
+        for step in task.get("steps", []):
+            if step.get("status") != "completed":
+                continue
+            try:
+                spec = json.loads(step.get("detail") or "{}")
+            except (TypeError, ValueError):
+                continue
+            args = spec.get("arguments") if isinstance(spec.get("arguments"), dict) else {}
+            if spec.get("tool") == "github_check_ci" and args.get("branch_name") == branch:
+                checked = True
+                break
         if not checked:
             return "blocked", "O plano abriu PR sem consultar o CI da branch " + branch + "."
         try:
