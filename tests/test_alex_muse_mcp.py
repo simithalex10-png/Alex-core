@@ -7,7 +7,7 @@ import alex_muse_mcp
 
 class MuseMCPTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {"ALEX_MUSE_MCP_TOKEN": "test-secret"})
+        self.env = patch.dict(os.environ, {"ALEX_MUSE_MCP_TOKEN": "test-secret", "ALEX_MUSE_ALLOWED_ORIGINS": "https://muse.example"})
         self.env.start()
 
     def tearDown(self):
@@ -17,6 +17,8 @@ class MuseMCPTests(unittest.TestCase):
         payload = {"jsonrpc": "2.0", "id": request_id, "method": method}
         if params is not None:
             payload["params"] = params
+        if method == "initialize" and params is None:
+            payload["params"] = {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "test-client", "version": "1.0"}}
         return alex_muse_mcp.handle(payload, "Bearer test-secret")
 
     def test_rejects_missing_or_invalid_bearer(self):
@@ -25,11 +27,31 @@ class MuseMCPTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertIn("error", body)
 
-    def test_initialize_advertises_tools(self):
+    def test_rejects_untrusted_origin(self):
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        status, body = alex_muse_mcp.handle(payload, "Bearer test-secret", "https://attacker.example")
+        self.assertEqual(status, 403)
+        self.assertEqual(body["error"]["code"], -32003)
+
+    def test_accepts_allowlisted_origin(self):
+        payload = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        status, body = alex_muse_mcp.handle(payload, "Bearer test-secret", "https://muse.example")
+        self.assertEqual(status, 200)
+        self.assertIn("tools", body["result"])
+
+    def test_initialize_advertises_tools_and_negotiates_supported_version(self):
         status, body = self.request("initialize")
         self.assertEqual(status, 200)
+        self.assertEqual(body["result"]["protocolVersion"], "2025-03-26")
         self.assertEqual(body["result"]["serverInfo"]["name"], "alex-core-muse-bridge")
         self.assertTrue(body["result"]["capabilities"]["tools"])
+
+    def test_initialize_requires_protocol_version(self):
+        status, body = alex_muse_mcp.handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+            "Bearer test-secret")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["error"]["code"], -32602)
 
     def test_tools_list_is_narrow_and_has_no_deploy_or_shell_tools(self):
         status, body = self.request("tools/list")
@@ -63,6 +85,11 @@ class MuseMCPTests(unittest.TestCase):
         status, body = self.request("tools/call", {"name": "get_task", "arguments": {
             "task_id": "task-1", "admin_password": "not-allowed"
         }})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"])
+
+    def test_list_tasks_rejects_invalid_status_instead_of_listing_everything(self):
+        status, body = self.request("tools/call", {"name": "list_tasks", "arguments": {"status": "unexpected"}})
         self.assertEqual(status, 200)
         self.assertTrue(body["result"]["isError"])
 
