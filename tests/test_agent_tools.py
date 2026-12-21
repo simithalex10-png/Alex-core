@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "draft_code_change", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks"
+            "plan_task", "analyze_python", "draft_code_change", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks, "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci", "github_ci_details"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -108,6 +108,79 @@ class AgentToolTests(unittest.TestCase):
                 with self.assertRaisesRegex(PermissionError, "chats privados"):
                     run_tool("search_memory", {"query": "projeto", "character_id": namespace})
 
+
+    def test_github_path_blocks_traversal_and_secret_files(self):
+        from agent_tools import _github_safe_path
+        for path in ("../servidor.py", "/etc/passwd", ".env", "config/service-account.json", "keys/private.pem", ".env/notes.txt", "secrets/notes.txt"):
+            with self.subTest(path=path):
+                with self.assertRaises((ValueError, PermissionError)):
+                    _github_safe_path(path)
+
+    def test_github_repository_is_fixed_to_authorized_project(self):
+        from agent_tools import _github_repo
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_REPO": "someone/other-repo"}):
+            with self.assertRaises(PermissionError):
+                _github_repo()
+
+    @patch("agent_tools._github_api")
+    def test_github_read_file_returns_sha_and_rejects_secret_material(self, api):
+        import base64
+        api.return_value = {"type": "file", "size": 10, "sha": "a" * 40,
+            "content": base64.b64encode("conteúdo seguro".encode()).decode()}
+        from agent_tools import github_read_file
+        result = github_read_file("README.md")
+        self.assertEqual(result["file_sha"], "a" * 40)
+        self.assertEqual(result["content"], "conteúdo seguro")
+        api.return_value["content"] = base64.b64encode(b"password=super-secret-value-123").decode()
+        with self.assertRaises(PermissionError):
+            github_read_file("README.md")
+
+    def test_github_branch_writes_require_isolated_autopilot_prefix(self):
+        from agent_tools import _github_autopilot_branch
+        for branch in ("main", "master", "feature/test", "autopilot/../main"):
+            with self.subTest(branch=branch):
+                with self.assertRaises(PermissionError):
+                    _github_autopilot_branch(branch)
+        self.assertEqual(_github_autopilot_branch("autopilot/repair-3d"), "autopilot/repair-3d")
+
+    @patch("agent_tools._github_write_request")
+    def test_github_branch_creation_is_idempotent(self, request):
+        from agent_tools import github_create_branch
+        request.return_value = {"object": {"sha": "a" * 40}}
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_create_branch("autopilot/repair-3d")
+        self.assertFalse(result["created"])
+        self.assertEqual(result["base_sha"], "a" * 40)
+        request.assert_called_once()
+
+    @patch("agent_tools._github_write_request")
+    def test_github_commit_requires_current_expected_sha_and_blocks_secrets(self, request):
+        from agent_tools import github_commit_file
+        request.side_effect = [None, {"sha": "b" * 40}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            with self.assertRaisesRegex(ValueError, "Conflito otimista"):
+                github_commit_file("agent_tools.py", "autopilot/repair-3d", "safe content", "Update", "c" * 40)
+            request.reset_mock()
+            with self.assertRaises(PermissionError):
+                github_commit_file("agent_tools.py", "autopilot/repair-3d", "password=super-secret-value-123", "Update", "b" * 40)
+        self.assertEqual(request.call_count, 0)
+
+    @patch("agent_tools._github_write_request")
+    def test_github_pull_request_is_draft_and_idempotent(self, request):
+        from agent_tools import github_open_pull_request
+        request.side_effect = [None, [], {"number": 74, "html_url": "https://github.com/example/repo/pull/74", "draft": True}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_open_pull_request("autopilot/repair-3d", "Fix editor", "Validated changes")
+        self.assertTrue(result["draft"])
+        self.assertTrue(result["created"])
+        self.assertEqual(request.call_args_list[-1].args[0], "POST")
+        self.assertTrue(request.call_args_list[-1].args[2]["draft"])
+
+    def test_github_write_fails_closed_without_server_token(self):
+        from agent_tools import github_create_branch
+        with patch.dict("os.environ", {}, clear=True):
+            with self.assertRaises(PermissionError):
+                github_create_branch("autopilot/repair-3d")
 
 if __name__ == "__main__":
     unittest.main()
