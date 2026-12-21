@@ -19,6 +19,14 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("function replaceMeshMaterials(mesh,next)", self.editor)
         self.assertIn("disposeMaterialInstances(previous)", self.editor)
 
+    def test_apply_material_releases_the_previous_material_instances(self):
+        self.assertIn("replaceMeshMaterials(selected,Array.isArray(selected.material)?next:next[0])", self.editor)
+
+    def test_model_cleanup_deduplicates_texture_disposal_and_includes_saved_clones(self):
+        self.assertIn("function disposeModelResources(model,savedEntries=[])", self.editor)
+        self.assertIn("const textures=new Set()", self.editor)
+        self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
+
     def test_restore_and_reset_release_the_materials_they_replace(self):
         self.assertIn("replaceMeshMaterials(selected,", self.editor)
         self.assertIn("replaceMeshMaterials(o,", self.editor)
