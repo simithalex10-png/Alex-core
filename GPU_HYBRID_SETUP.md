@@ -18,14 +18,26 @@ Manter o ALEX CORE e suas APIs na Render. O processamento pesado fica em um runt
 3. **Armazenamento privado:** resultados devem ser enviados ao backend autenticado ou object storage privado. Não usar disco efêmero do Render para arquivos finais.
 4. **Modo indisponível:** se não houver GPU conectada, a interface deve informar que a geração está offline, sem fingir que o vídeo está sendo produzido.
 
-## Fase implementada nesta PR
+## Implementado nesta PR
 
-- Este repositório passa a incluir um diagnóstico de GPU para validar CUDA, modelo da GPU e VRAM antes de baixar modelos grandes.
-- Dependências de GPU ficam isoladas em `requirements-gpu-worker.txt`; não são adicionadas ao `requirements.txt` do Render.
-- Nenhum segredo, chave de provedor ou token foi adicionado ao Git.
-- Nenhuma variável do Render, serviço de produção, banco de dados ou branch principal foi alterado.
-- Esta PR ainda **não ativa geração de vídeo**: `gpu_jobs.py` contém apenas as primitivas da fila e armazenamento de resultado no PostgreSQL. As rotas HTTP autenticadas, worker de inferência Wan, integração com a interface e testes ponta a ponta ainda precisam ser implementados antes de conectar a interface.
+- Diagnóstico local de CUDA, GPU e VRAM em `gpu_runtime_check.py`.
+- Dependências isoladas em `requirements-gpu-worker.txt`, sem contaminar o runtime web da Render.
+- Fila PostgreSQL em `gpu_jobs.py`, com claim concorrente, lease de 5 minutos, recuperação de tarefas abandonadas e validação MP4 de até 32 MB.
+- Registro persistente de workers em `gpu_pool.py`, com heartbeat, expiração automática após 90 segundos, capacidade por worker e balanceamento pelo número de tarefas em execução.
+- Rotas administrativas para consultar o pool, criar tarefas e consultar histórico.
+- Rotas de worker protegidas por `ALEX_GPU_WORKER_TOKEN), separado da senha administrativa:
+  - `POST /api/creative/gpu/worker/heartbeat`
+  - `POST /api/creative/gpu/worker/claim`
+  - `POST /api/creative/gpu/worker/finish`
+- Rotas administrativas:
+  - `GET /api/creative/gpu/pool`
+  - `GET /api/creative/gpu/jobs` e `GET /api/creative/gpu/jobs?id=...`
+  - `POST /api/creative/gpu/jobs`
+- Nenhum segredo foi adicionado ao Git; nenhuma variável do Render, serviço, banco, produção ou contratação foi alterada.
 
+## Ainda não é uma geração funcional ponta a ponta
+
+O pool e as rotas de fila estão implementados, mas ainda faltam o cliente/worker executável com inferência Wan 2.2, a integração visual do Character Studio, cancelamento e entrega/expiração de arquivos por armazenamento privado. Até essas partes serem concluídas e testadas em GPU real, o pool pode registrar workers e enfileirar tarefas, mas não consegue produzir vídeos sozinho.
 ## Diagnóstico em runtime GPU
 
 No notebook Kaggle, selecione um acelerador GPU e execute:
@@ -37,15 +49,33 @@ python gpu_runtime_check.py
 
 O diagnóstico é local e não publica uma porta. Revise o nome da GPU e a VRAM antes de tentar baixar os pesos.
 
+## Contrato do worker
+
+O runtime GPU precisa enviar heartbeat a cada 30 segundos. O servidor considera o worker offline após 90 segundos sem heartbeat. O token fica somente em variável de ambiente no Render e no runtime GPU; nunca deve ser commitado.
+
+Exemplo de heartbeat:
+
+```json
+{
+  "worker_id": "kaggle-t4-01",
+  "provider": "kaggle",
+  "device_name": "NVIDIA T4",
+  "vram_gb": 16,
+  "slots": 1,
+  "capabilities": ["wan2.2-ti2v"]
+}
+```
+
+O worker chama `/claim` quando tem capacidade e envia o MP4 em Base64 para `/finish` quando conclui. Se cair, o lease expira e outro worker pode recuperar a tarefa. A autenticação usa o cabeçalho `X-Alex-GPU-Token`.
+
 ## Próximas etapas obrigatórias
 
-1. Integrar `gpu_jobs.py` às rotas autenticadas do servidor e criar testes de concorrência, lease, retomada e autorização.
-2. Criar autenticação de worker com token dedicado e rotação, separado da senha administrativa.
-3. Implementar adaptador Wan 2.2 TI2V-5B com offload, limites de duração/resolução e validação de entrada.
-4. Entregar MP4 por armazenamento privado com limite de tamanho, expiração e autorização por proprietário.
-5. Integrar o estúdio à fila, com cancelamento, polling, progresso e erros explícitos.
-6. Testar com GPU real, reinício de runtime, perda de conexão, timeout, arquivo grande e permissões.
-7. Só depois avaliar merge e deploy, mediante autorização específica.
+1. Criar o cliente de worker executável e integrar inferência Wan 2.2 TI2V-5B, com offload e verificação real de VRAM.
+2. Integrar o Character Studio à fila, com polling, progresso, cancelamento e erros explícitos.
+3. Migrar a entrega dos arquivos para armazenamento privado com expiração e limites; hoje a fila guarda MP4 no PostgreSQL com limite de 32 MB.
+4. Adicionar testes automatizados de autorização, concorrência, lease, retomada, heartbeat expirado e payloads grandes.
+5. Testar em GPU real, reinício do runtime, perda de conexão, timeout e permissões.
+6. Só depois avaliar merge e deploy, mediante autorização específica.
 
 ## Referências
 
