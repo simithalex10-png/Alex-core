@@ -180,11 +180,11 @@ def github_list_files(path="", ref="", timeout_seconds=15):
             continue
         name = str(entry.get("name") or "")
         try:
-            _github_safe_path((safe_path + "/" if safe_path else "") + name)
+            child_path = _github_safe_path((safe_path + "/" if safe_path else "") + name)
         except (ValueError, PermissionError):
             continue
         items.append({"name": name[:180], "type": "directory" if entry.get("type") == "dir" else "file",
-                      "path": str(entry.get("path") or "")[:240], "size": min(10_000_000, max(0, int(entry.get("size") or 0)))})
+                      "path": child_path, "size": min(10_000_000, max(0, int(entry.get("size") or 0)))})
     return {"repository": _github_repo(), "path": safe_path or "/", "items": items,
             "count": len(items), "truncated": len(data) > 100, "read_only": True}
 
