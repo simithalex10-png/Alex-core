@@ -3,7 +3,7 @@
 ## O que esta versão permite
 
 - Ler a árvore do repositório ALEX CORE e arquivos de texto permitidos.
-- Criar ou reutilizar branches isoladas `autopilot/*` baseadas em `main`.
+- Criar ou reutilizar branches isoladas `autopilot/*` baseadas em `main`. A criação é idempotente para permitir retomada após interrupções.
 - Atualizar somente módulos do agente, testes `tests/test_*.py` e documentação `docs/*.md`.
 - Exigir o SHA atual do arquivo antes de cada atualização, bloqueando sobrescritas concorrentes.
 - Bloquear caminhos de segredos e conteúdo que pareça conter chaves, tokens ou senhas.
