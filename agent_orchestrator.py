@@ -5,7 +5,10 @@ AGENT_IDS = {"frieren", "researcher", "developer", "analyst", "creative", "audit
 TOOL_OWNERS = {
     "search_web": "researcher", "search_memory": "analyst",
     "task_history": "analyst", "compare_tasks": "analyst",
-    "analyze_python": "developer",
+    "github_list_files": "developer", "github_read_file": "developer",
+    "github_create_branch": "developer", "github_commit_file": "developer",
+    "github_open_pull_request": "developer", "github_check_ci": "developer",
+    "github_ci_details": "developer",
     "draft_code_change": "developer", "analyze_text_file": "analyst",
     "generate_report": "analyst", "creative_ideation": "creative", "plan_task": "frieren",
 }
