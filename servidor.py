@@ -672,6 +672,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/mcp":
+            self.send_response(405)
+            self.send_header("Allow", "POST")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
             return
@@ -1358,13 +1365,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not worker_route and not self.require_access():
+        mcp_route = request_path == "/mcp"
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.allow_chat_request():
@@ -1375,7 +1383,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = 45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY)
+        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY))
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
@@ -1383,6 +1391,30 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if mcp_route:
+                import alex_muse_mcp
+                content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+                accepted = {item.split(";", 1)[0].strip().lower() for item in self.headers.get("Accept", "").split(",")}
+                if content_type != "application/json":
+                    self.send_json(415, {"error": "O endpoint MCP aceita apenas application/json."})
+                    return
+                if not {"application/json", "text/event-stream"} <= accepted:
+                    self.send_json(406, {"error": "O cabeçalho Accept precisa incluir application/json e text/event-stream."})
+                    return
+                requested_protocol = self.headers.get("MCP-Protocol-Version", "").strip()
+                if data.get("method") != "initialize" and requested_protocol and requested_protocol != alex_muse_mcp.PROTOCOL_VERSION:
+                    self.send_json(400, {"jsonrpc": "2.0", "id": data.get("id"), "error": {"code": -32020, "message": "Versão MCP não negociada."}})
+                    return
+                status, response = alex_muse_mcp.handle(
+                    data, self.headers.get("Authorization", ""), self.headers.get("Origin", ""))
+                if status == 202:
+                    self.send_response(202)
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                else:
+                    self.send_json(status, response)
                 return
             if worker_route:
                 expected_worker_token = os.environ.get("ALEX_GPU_WORKER_TOKEN", "").strip()
