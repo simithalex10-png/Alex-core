@@ -9,7 +9,7 @@ import os
 
 PROTOCOL_VERSION = "2025-03-26"
 ALLOWED_TASK_STATUSES = {
-    "pending_approval", "approved", "running", "paused",
+    "proposed", "pending_approval", "approved", "running", "paused",
     "completed", "failed", "cancelled",
 }
 TOOLS = [
