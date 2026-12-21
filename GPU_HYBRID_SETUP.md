@@ -37,7 +37,7 @@ Manter o ALEX CORE e suas APIs na Render. O processamento pesado fica em um runt
 
 ## Ainda não é uma geração funcional ponta a ponta
 
-O pool e as rotas de fila estão implementados, mas ainda faltam o cliente/worker executável com inferência Wan 2.2, a integração visual do Character Studio, cancelamento e entrega/expiração de arquivos por armazenamento privado. Até essas partes serem concluídas e testadas em GPU real, o pool pode registrar workers e enfileirar tarefas, mas não consegue produzir vídeos sozinho.
+O pool e as rotas de fila estão implementados, mas ainda faltam o cliente/worker executável com inferência Wan 2.2, cancelamento e entrega/expiração de arquivos por armazenamento privado. Até essas partes serem concluídas e testadas em GPU real, o pool pode registrar workers e enfileirar tarefas, mas não consegue produzir vídeos sozinho.
 ## Diagnóstico em runtime GPU
 
 No notebook Kaggle, selecione um acelerador GPU e execute:
@@ -71,7 +71,7 @@ O worker chama `/claim` quando tem capacidade e envia o MP4 em Base64 para `/fin
 ## Próximas etapas obrigatórias
 
 1. Criar o cliente de worker executável e integrar inferência Wan 2.2 TI2V-5B, com offload e verificação real de VRAM.
-2. Integrar o Character Studio à fila, com polling, progresso, cancelamento e erros explícitos.
+2. Completar polling automático, progresso detalhado e cancelamento no Character Studio.
 3. Migrar a entrega dos arquivos para armazenamento privado com expiração e limites; hoje a fila guarda MP4 no PostgreSQL com limite de 32 MB.
 4. Adicionar testes automatizados de autorização, concorrência, lease, retomada, heartbeat expirado e payloads grandes.
 5. Testar em GPU real, reinício do runtime, perda de conexão, timeout e permissões.
