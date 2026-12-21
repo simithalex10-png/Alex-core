@@ -209,7 +209,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 
 /* Frieren 3D viewer */
 #frieren3dMount{display:none;position:absolute;inset:0;width:100%;height:100%;min-height:420px;z-index:2}
-#frieren3dMount canvas{display:block;width:100%;height:100%;outline:none}\n#frieren3dMount iframe{display:block;width:100%;height:100%;min-height:420px;border:0;background:#100d19}
+#frieren3dMount canvas{display:block;width:100%;height:100%;outline:none}
+#frieren3dMount iframe{display:block;width:100%;height:100%;min-height:420px;border:0;background:#100d19}
 .portrait.three-d-active #avatarMount{display:none}
 .portrait.three-d-active #frieren3dMount{display:block}
 .frieren-3d-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -537,7 +538,8 @@ const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
-let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;\nlet frieren3dEmbedFrame=null;
+let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
+let frieren3dEmbedFrame=null;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
 const FRIEREN_ASSET_DB='alex-core-frieren-assets';
 function openFrierenAssetDB(){
