@@ -1403,7 +1403,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(406, {"error": "O cabeçalho Accept precisa incluir application/json e text/event-stream."})
                     return
                 requested_protocol = self.headers.get("MCP-Protocol-Version", "").strip()
-                if requested_protocol and requested_protocol != alex_muse_mcp.PROTOCOL_VERSION:
+                if data.get("method") != "initialize" and requested_protocol and requested_protocol != alex_muse_mcp.PROTOCOL_VERSION:
                     self.send_json(400, {"jsonrpc": "2.0", "id": data.get("id"), "error": {"code": -32020, "message": "Versão MCP não negociada."}})
                     return
                 status, response = alex_muse_mcp.handle(
