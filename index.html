@@ -401,7 +401,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <p class="foot" id="visionVideoProviderDetails">Consultando provedores configurados no servidor…</p>
     <div class="field-wrap"><label for="visionVideoPrompt">Direção de movimento e vídeo</label><textarea id="visionVideoPrompt" maxlength="5000" placeholder="Descreva a ação, o movimento, a câmera e a continuidade da cena."></textarea></div>
     <div class="field-wrap"><label for="visionVideoStartFrame">Quadro inicial aprovado e autorizado</label><select id="visionVideoStartFrame" class="select"><option value="">Somente texto</option></select></div>
-    <div class="field-wrap"><label for="visionVideoDuration">Duração do clipe</label><select id="visionVideoDuration" class="select"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option></select></div>
+    <div class="field-wrap"><label for="visionVideoDuration">Duração do clipe</label><select id="visionVideoDuration" class="select"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>
     <div class="field-wrap"><label for="visionVideoRatio">Proporção do vídeo</label><select id="visionVideoRatio" class="select"><option value="16:9">16:9 horizontal</option><option value="9:16">9:16 vertical</option></select></div>
     <div class="settings-actions"><button class="btn primary" id="visionVideoGenerate" type="button">Enviar tarefa de vídeo</button></div>
     <div class="field-wrap"><label for="visionVideoTaskId">ID da tarefa</label><input id="visionVideoTaskId" class="field" placeholder="Será preenchido após o envio"></div>
@@ -450,7 +450,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <label class="studio-consent"><input id="studioFictional" type="checkbox"> Confirmo que o personagem é inteiramente fictício e não representa uma pessoa real.</label>
    <label class="studio-consent"><input id="studioAdult" type="checkbox"> Confirmo que o personagem é adulto e tem pelo menos 25 anos.</label>
    <div class="studio-tabs"><button class="btn primary" id="studioGenerateImage" type="button">✧ Gerar imagem</button><button class="btn" id="studioGenerateVideo" type="button">▶ Enviar para GPU gratuita</button></div>
-   <div class="field-wrap"><label for="studioDuration">Duração do vídeo</label><select class="select" id="studioDuration"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>
+   <div class="field-wrap"><label for="studioDuration">Duração do vídeo</label><select class="select" id="studioDuration"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option></select></div>
    <div class="field-wrap"><label for="studioRatio">Formato</label><select class="select" id="studioRatio"><option value="9:16">Vertical · 9:16</option><option value="16:9">Horizontal · 16:9</option></select></div>
    <div class="studio-status" id="studioProviderStatus" role="status">Verificando provedores de imagem e vídeo…</div>
    <div class="studio-status" id="studioTaskStatus" role="status">Nenhuma tarefa de vídeo iniciada.</div>
