@@ -5,7 +5,11 @@ const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const pageErrors = [];
+const assetEvents = [];
 page.on("pageerror", error => pageErrors.push(error.message));
+page.on("console", message => { if (message.type() === "error") assetEvents.push("console: " + message.text()); });
+page.on("response", response => { if (response.url().includes("/assets/frieren-")) assetEvents.push("asset " + response.status() + " " + response.url()); });
+page.on("requestfailed", request => { if (request.url().includes("/assets/frieren-")) assetEvents.push("failed " + request.url() + " " + request.failure()?.errorText); });
 
 try {
   const response = await page.goto(baseURL, { waitUntil: "domcontentloaded" });
@@ -45,7 +49,13 @@ try {
 
   await page.locator('.nav button[data-page="companion"]').click();
   await page.locator("#companion.page.active").waitFor({ state: "visible" });
-  await page.waitForFunction(() => { const image = document.querySelector("#avatarMount img"); return !!image && image.complete && image.naturalWidth > 0; }, null, { timeout: 10000 });
+  try {
+    await page.waitForFunction(() => { const image = document.querySelector("#avatarMount img"); return !!image && image.complete && image.naturalWidth > 0; }, null, { timeout: 10000 });
+  } catch (error) {
+    const state = await page.locator("#avatarMount").evaluate(node => ({ html: node.innerHTML, text: node.textContent }));
+    console.log("FRIEREN_AVATAR_DEBUG", JSON.stringify({ state, assetEvents, pageErrors }));
+    throw error;
+  }
   assert.ok(await page.locator("#avatarMount img").getAttribute("src"), "Frieren portrait must load an actual image asset");
   await page.locator('[data-expression="curious"]').click();
   assert.match(await page.locator("#mood").innerText(), /Curiosa/);
