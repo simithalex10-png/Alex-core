@@ -145,6 +145,10 @@ class AgentToolTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     _github_autopilot_branch(branch)
         self.assertEqual(_github_autopilot_branch("autopilot/repair-3d"), "autopilot/repair-3d")
+        from agent_tools import _github_write_path
+        self.assertEqual(_github_write_path("docs/AUTOPILOT_GITHUB.md"), "docs/AUTOPILOT_GITHUB.md")
+        with self.assertRaises(PermissionError):
+            _github_write_path("servidor.py")
 
     @patch("agent_tools._github_write_request")
     def test_github_branch_creation_is_idempotent(self, request):
