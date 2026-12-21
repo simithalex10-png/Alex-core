@@ -31,6 +31,11 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("replaceMeshMaterials(selected,", self.editor)
         self.assertIn("replaceMeshMaterials(o,", self.editor)
 
+    def test_late_model_loads_are_discarded_and_released(self):
+        self.assertIn("modelLoadToken=0", self.editor)
+        self.assertIn("if(token!==modelLoadToken){disposeModelResources(gltf.scene);return}", self.editor)
+        self.assertIn("modelLoadToken++;cancelAnimationFrame(raf)", self.editor)
+
     def test_pagehide_disconnects_resize_observer_and_releases_renderer_resources(self):
         self.assertIn("resizeObserver?.disconnect()", self.editor)
         self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
