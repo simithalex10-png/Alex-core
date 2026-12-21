@@ -24,6 +24,7 @@ Para habilitar escrita, configure `ALEX_AUTOPILOT_GITHUB_TOKEN` diretamente no p
 
 - `Contents: Read and write` para criar branches e atualizar arquivos.
 - `Pull requests: Read and write` para abrir PRs em rascunho.
+- `Actions: Read-only` para consultar execuções e etapas de CI de forma autenticada. Em repositório público, a leitura também pode funcionar sem esse escopo, sujeita a limites menores.
 
 Não use token clássico amplo, não coloque o valor no GitHub, no código, em logs ou em mensagens do chat. Sem a variável, as operações de escrita falham de forma fechada. A leitura pública do repositório e do CI continua disponível sem esse segredo.
 
