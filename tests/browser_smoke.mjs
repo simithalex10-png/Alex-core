@@ -253,6 +253,27 @@ try {
   assert.match(await editorPage.locator("#meshList").innerText(), /FrierenExternalSmokeMesh/);
   await editorPage.close();
 
+  // Exercise the Character Studio's honest GPU readiness state without requiring a real GPU worker.
+  await page.route("**/api/creative/characters", route => route.fulfill({
+    status: 200, contentType: "application/json", body: JSON.stringify({ characters: [] })
+  }));
+  await page.route("**/api/creative/gpu/pool", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ pool: { status: "offline", workers_online: 0, queue: { queued: 0, running: 0 } } })
+  }));
+  await page.route("**/api/agents/worker", route => route.fulfill({
+    status: 200, contentType: "application/json",
+    body: JSON.stringify({ gpu_worker_token_configured: false })
+  }));
+  await page.locator('.nav button[data-page="adultStudio"]').click();
+  await page.locator("#adultStudio.page.active").waitFor({ state: "visible" });
+  await page.waitForFunction(() => /ALEX_GPU_WORKER_TOKEN/.test(document.querySelector("#studioProviderStatus")?.textContent || ""));
+  assert.deepEqual(
+    await page.locator("#studioDuration option").evaluateAll(options => options.map(option => option.value)),
+    ["4", "6"],
+    "Character Studio must expose only durations supported by the free GPU queue"
+  );
+
   await page.locator("#adminNav").click();
   await page.locator("#admin.page.active").waitFor({ state: "visible" });
 
