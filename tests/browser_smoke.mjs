@@ -1,0 +1,134 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+
+const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
+const browser = await chromium.launch({ headless: true });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const pageErrors = [];
+page.on("pageerror", error => pageErrors.push(error.message));
+
+try {
+  const response = await page.goto(baseURL, { waitUntil: "domcontentloaded" });
+  assert.equal(response?.status(), 200, "homepage must load");
+  await page.locator(".page.active").first().waitFor({ state: "visible" });
+
+  for (const tab of ["chat", "companion", "characters", "vision"]) {
+    await page.locator('.nav button[data-page="' + tab + '"]').click();
+    await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+  }
+
+  await page.locator('.nav button[data-page="chat"]').click();
+  await page.locator("#chat.page.active").waitFor({ state: "visible" });
+  await page.locator('[data-prompt]').first().click();
+  assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+  await page.locator("#refreshStatus").click();
+
+  await page.locator('.nav button[data-page="characters"]').click();
+  await page.locator("#characters.page.active").waitFor({ state: "visible" });
+  await page.locator("#newCharacter").click();
+  await page.locator("#characterName").fill("Smoke QA");
+  await page.locator("#characterDescription").fill("Personagem criado pelo teste automatizado.");
+  await page.locator("#characterPersonality").fill("Responda de forma clara e objetiva.");
+  await page.locator("#characterGreeting").fill("Olá do teste.");
+  await page.locator("#saveCharacter").click();
+  const smokeCard = page.locator(".character-card").filter({ hasText: "Smoke QA" });
+  await smokeCard.waitFor({ state: "visible" });
+  await smokeCard.getByRole("button", { name: "Usar" }).click();
+  assert.equal(await page.locator("#speech").innerText(), "Olá do teste.");
+  await smokeCard.getByRole("button", { name: "Editar" }).click();
+  await page.locator("#characterDescription").fill("Descrição atualizada pelo teste.");
+  await page.locator("#saveCharacter").click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.nav button[data-page="characters"]').click();
+  await page.locator("#characters.page.active").waitFor({ state: "visible" });
+  await page.locator(".character-card").filter({ hasText: "Descrição atualizada pelo teste." }).waitFor({ state: "visible" });
+
+  await page.locator('.nav button[data-page="companion"]').click();
+  await page.locator("#companion.page.active").waitFor({ state: "visible" });
+  await page.waitForFunction(() => { const image = document.querySelector("#avatarMount img"); return !!image && image.complete && image.naturalWidth > 0; }, null, { timeout: 10000 });
+  assert.ok(await page.locator("#avatarMount img").getAttribute("src"), "Frieren portrait must load an actual image asset");
+  await page.locator('[data-expression="curious"]').click();
+  assert.match(await page.locator("#mood").innerText(), /Curiosa/);
+  await page.locator("#wave").click();
+  assert.ok((await page.locator("#speech").innerText()).length > 0);
+
+  await page.locator('.nav button[data-page="vision"]').click();
+  await page.locator("#vision.page.active").waitFor({ state: "visible" });
+  await page.locator("#visionCharacter").click();
+  assert.match(await page.locator("#visionPrompt").inputValue(), /Smoke QA/);
+  await page.locator("#visionClear").click();
+  assert.equal(await page.locator("#visionPrompt").inputValue(), "");
+  await page.locator("#visionPrompt").fill("Teste de autorização de geração.");
+  await page.locator("#visionGenerate").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+
+  await page.locator("#adminEntry").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  await page.locator("#accessPassword").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
+  await page.locator("#accessForm button[type=submit]").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
+  assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
+
+  await page.locator('.nav button[data-page="companion"]').click();
+  await page.locator("#companion.page.active").waitFor({ state: "visible" });
+  // Exercise the neural TTS UI contract with a tiny valid silent WAV.
+  const wav = Buffer.alloc(44 + 480);
+  wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVE", 8);
+  wav.write("fmt ", 12); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24);
+  wav.writeUInt32LE(48000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+  wav.write("data", 36); wav.writeUInt32LE(480, 40);
+  let ttsRequested = false;
+  await page.route("**/api/voice/synthesize", async route => {
+    ttsRequested = true;
+    await route.fulfill({ status: 200, contentType: "audio/wav", body: wav });
+  });
+  await page.locator("#voiceTest").click();
+  await page.waitForFunction(() => /Voz neural Gemini|precisa de um toque|Tocar voz da Frieren/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
+  assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.locator("#voiceModeButton").click();
+  await page.locator("#voiceModeButton").waitFor({ state: "visible" });
+
+  await page.locator("#adminNav").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible" });
+
+  for (const id of ["refreshGatewayStatus", "refreshProviderTelemetry", "refreshMemories", "refreshAgentTasks"]) {
+    const control = page.locator("#" + id);
+    if (await control.count() && await control.isVisible()) await control.click();
+  }
+
+  await page.locator("#logoutButton").click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
+
+  assert.deepEqual(pageErrors, [], "mobile browser must not emit uncaught JavaScript errors");
+
+  // Desktop regression pass: verify navigation and prevent horizontal overflow.
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const desktopErrors = [];
+  desktop.on("pageerror", error => desktopErrors.push(error.message));
+  const desktopResponse = await desktop.goto(baseURL, { waitUntil: "domcontentloaded" });
+  assert.equal(desktopResponse?.status(), 200, "desktop homepage must load");
+  for (const tab of ["chat", "companion", "characters", "vision"]) {
+    await desktop.locator('.nav button[data-page="' + tab + '"]').click();
+    await desktop.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+    const dimensions = await desktop.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth
+    }));
+    assert.ok(dimensions.content <= dimensions.viewport + 1,
+      "desktop page " + tab + " must not introduce horizontal overflow");
+  }
+  await desktop.locator('.nav button[data-page="companion"]').click();
+  await desktop.locator("#companion.page.active").waitFor({ state: "visible" });
+  await desktop.locator("#wave").click();
+  assert.ok((await desktop.locator("#speech").innerText()).length > 0,
+    "desktop Companion action must produce speech text");
+  assert.deepEqual(desktopErrors, [], "desktop browser must not emit uncaught JavaScript errors");
+  await desktop.close();
+
+  console.log("Browser smoke passed: mobile and desktop navigation, responsive overflow, quick prompt, companion actions, neural voice endpoint UI, admin authentication and logout.");
+} finally {
+  await browser.close();
+}
