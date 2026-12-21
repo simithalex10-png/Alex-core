@@ -188,13 +188,16 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 401)
         agent_worker.RUNNING.set()
         try:
-            status, body = self.request(
-                "/api/agents/worker",
-                headers={"X-Alex-Password": "test-admin-password"},
-            )
+            with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": ""}):
+                status, body = self.request(
+                    "/api/agents/worker",
+                    headers={"X-Alex-Password": "test-admin-password"},
+                )
             self.assertEqual(status, 200)
             self.assertTrue(body["running"])
             self.assertEqual(body["queue"], "postgresql")
+            self.assertTrue(body["github_read_enabled"])
+            self.assertFalse(body["github_write_enabled"])
         finally:
             agent_worker.RUNNING.clear()
 
