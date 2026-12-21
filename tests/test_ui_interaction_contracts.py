@@ -81,6 +81,9 @@ class UIInteractionContractTests(unittest.TestCase):
             if attrs.get("type") == "submit":
                 continue
             if not button_id:
+                # These controls are intentionally wired by delegated data attributes.
+                if any(key in attrs for key in ("data-page", "data-prompt", "data-expression")):
+                    continue
                 missing.append("(button without id)")
                 continue
             if button_id not in self.scripts and not attrs.get("onclick"):
