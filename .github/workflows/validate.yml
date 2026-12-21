@@ -2,7 +2,7 @@ name: Validate ALEX CORE
 
 on:
   push:
-    branches: [main, feat/gpu-hybrid-zero-cost]
+    branches: [main, feat/gpu-hybrid-zero-cost, feat/gpu-worker-runtime]
   pull_request:
     branches: [main]
 
