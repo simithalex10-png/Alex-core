@@ -1,6 +1,35 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
+function makeExternalGltfFiles() {
+  const positions = Buffer.alloc(36);
+  [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((value, index) => positions.writeFloatLE(value, index * 4));
+  const indices = Buffer.alloc(6);
+  [0, 1, 2].forEach((value, index) => indices.writeUInt16LE(value, index * 2));
+  const binary = Buffer.concat([positions, indices]);
+  const document = {
+    asset: { version: "2.0", generator: "ALEX CORE external GLTF smoke" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "FrierenExternalSmokeMesh" }],
+    meshes: [{ name: "FrierenExternalSmokeMesh", primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.65, 0.8, 1, 1] } }],
+    buffers: [{ uri: "smoke.bin", byteLength: 42 }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 },
+      { buffer: 0, byteOffset: 36, byteLength: 6, target: 34963 }
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] },
+      { bufferView: 1, componentType: 5123, count: 3, type: "SCALAR", min: [0], max: [2] }
+    ]
+  };
+  return [
+    { name: "frieren-external.gltf", mimeType: "model/gltf+json", buffer: Buffer.from(JSON.stringify(document)) },
+    { name: "smoke.bin", mimeType: "application/octet-stream", buffer: binary }
+  ];
+}
+
 function makeMinimalGlb() {
   const positions = Buffer.alloc(36);
   const vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0];
@@ -208,6 +237,10 @@ try {
   await editorPage.locator("#lookName").fill("Smoke preset");
   await editorPage.locator("#savePreset").click();
   assert.match(await editorPage.locator("#editorStatus").innerText(), /salvo neste aparelho/);
+  await editorPage.locator("#modelFile").setInputFiles(makeExternalGltfFiles());
+  await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  assert.match(await editorPage.locator("#modelState").innerText(), /1 malhas/);
+  assert.match(await editorPage.locator("#meshList").innerText(), /FrierenExternalSmokeMesh/);
   await editorPage.close();
 
   await page.locator("#adminNav").click();
