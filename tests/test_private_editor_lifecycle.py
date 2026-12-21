@@ -1,0 +1,33 @@
+"""Regression checks for the private 3D editor resource lifecycle."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PrivateEditorLifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
+
+    def test_replacing_a_model_stops_and_uncaches_previous_animation_mixer(self):
+        self.assertIn("mixer.stopAllAction();mixer.uncacheRoot(root);mixer=null", self.editor)
+
+    def test_replaced_material_instances_are_disposed(self):
+        self.assertIn("function disposeMaterialInstances(material)", self.editor)
+        self.assertIn("function replaceMeshMaterials(mesh,next)", self.editor)
+        self.assertIn("disposeMaterialInstances(previous)", self.editor)
+
+    def test_restore_and_reset_release_the_materials_they_replace(self):
+        self.assertIn("replaceMeshMaterials(selected,", self.editor)
+        self.assertIn("replaceMeshMaterials(o,", self.editor)
+
+    def test_pagehide_releases_renderer_geometry_materials_and_saved_clones(self):
+        self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
+        self.assertIn("o.geometry?.dispose?.()", self.editor)
+        self.assertIn("original.forEach(entry=>disposeMaterialInstances(entry.materials))", self.editor)
+
+
+if __name__ == "__main__":
+    unittest.main()
