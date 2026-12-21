@@ -599,6 +599,7 @@ async function loadFrieren3DFile(file,options={}){
   const previousUrl=frieren3dObjectUrl;frieren3dObjectUrl=nextUrl;
   if(previousUrl)URL.revokeObjectURL(previousUrl);
   frieren3dActive=true;$('portrait').classList.add('three-d-active');$('frieren3dFallback').hidden=false;
+  frieren3dEmbedFrame=null;$('frieren3dAttribution').hidden=true;
   setFrieren3DStatus(extension.toUpperCase()+' carregado neste aparelho. Arraste para girar e use a roda/gesto de zoom quando disponível. As animações e expressões dependem do conteúdo real do arquivo. A abertura de boca acompanha apenas o estado de fala, não há sincronização labial por fonemas.');
   toast('Modelo 3D carregado localmente.');
  }catch(error){
@@ -609,6 +610,7 @@ async function loadFrieren3DFile(file,options={}){
 }
 function showFrieren3DPreview(){
  if(frieren3dRuntime){frieren3dRuntime.dispose();frieren3dRuntime=null;}
+ if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}
  const frame=document.createElement('iframe');
  frame.src='https://sketchfab.com/models/7a8121c761644ab6b88b95a45351253e/embed?autostart=1&ui_theme=dark';
  frame.title='Modelo 3D provisório da Frieren no Sketchfab';
@@ -641,7 +643,7 @@ function refreshFrieren3DAssetControls(){
 $('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimation').value;if(!name){setFrieren3DStatus('Este arquivo não contém clipes de animação para reproduzir.');return}if(!frieren3dRuntime?.playAnimation(name))setFrieren3DStatus('Não foi possível reproduzir o clipe '+name+'.');});
 $('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
 $('frieren3dForget').addEventListener('click',async()=>{
- try{await deleteFrierenAsset();frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}frieren3dRuntime?.dispose();frieren3dRuntime=null;frieren3dActive=false;$('portrait').classList.remove('three-d-active');$('frieren3dFallback').hidden=true;setFrieren3DStatus('Modelo salvo removido deste aparelho. O retrato 2D está ativo.');toast('Modelo 3D removido do armazenamento local.');}
+ try{await deleteFrierenAsset();frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}frieren3dRuntime?.dispose();frieren3dRuntime=null;frieren3dActive=false;$('portrait').classList.remove('three-d-active');$('frieren3dFallback').hidden=true;$('frieren3dAttribution').hidden=true;setFrieren3DStatus('Modelo salvo removido deste aparelho. O retrato 2D está ativo.');toast('Modelo 3D removido do armazenamento local.');}
  catch(error){setFrieren3DStatus('Não foi possível remover o modelo salvo: '+error.message);}
 });
 restoreFrieren3DModel();
