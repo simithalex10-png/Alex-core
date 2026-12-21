@@ -183,6 +183,21 @@ class AgentToolTests(unittest.TestCase):
         self.assertEqual(request.call_args_list[-1].args[0], "POST")
         self.assertTrue(request.call_args_list[-1].args[2]["draft"])
 
+    @patch("agent_tools.urllib.request.urlopen")
+    def test_github_ci_uses_latest_attempt_per_workflow(self, open_url):
+        import json
+        from agent_tools import github_check_ci
+        payload = {"workflow_runs": [
+            {"id": 10, "workflow_id": 2, "name": "Validate", "status": "completed",
+             "conclusion": "failure", "updated_at": "2026-01-01T00:00:00Z", "created_at": "2026-01-01T00:00:00Z"},
+            {"id": 11, "workflow_id": 2, "name": "Validate", "status": "completed",
+             "conclusion": "success", "updated_at": "2026-01-02T00:00:00Z", "created_at": "2026-01-02T00:00:00Z"},
+        ]}
+        open_url.return_value.__enter__.return_value.read.return_value = json.dumps(payload).encode()
+        result = github_check_ci(commit_sha="a" * 40)
+        self.assertEqual(result["overall"], "success")
+        self.assertEqual(result["latest_workflow_runs"][0]["id"], 11)
+        self.assertTrue(result["read_only"])
     def test_github_write_fails_closed_without_server_token(self):
         from agent_tools import github_create_branch
         with patch.dict("os.environ", {}, clear=True):
