@@ -82,3 +82,11 @@ O worker chama `/claim` quando tem capacidade e envia o MP4 em Base64 para `/fin
 - Wan 2.2: https://github.com/Wan-Video/Wan2.2
 - Kaggle Notebooks: https://www.kaggle.com/docs/notebooks
 - Google Colab FAQ: https://research.google.com/colaboratory/faq.html
+
+
+## Limites operacionais atuais
+
+- O endpoint de criação de tarefas é autenticado e sujeito ao rate limit administrativo existente.
+- A fila é persistente no PostgreSQL. O vídeo final é guardado como BYTEA no banco, limitado a 32 MB por tarefa nesta fase; mover para object storage privado é requisito antes de uso intensivo.
+- O registro do worker não executa inferência. É necessário um runtime GPU compatível e um adaptador de modelo para consumir a fila.
+- A interface atual do Character Studio ainda usa o fluxo de vídeo existente; a nova fila GPU ainda não foi ligada aos controles visuais.
