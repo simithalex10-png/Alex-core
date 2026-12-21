@@ -1,0 +1,43 @@
+"""Regression checks for the private 3D editor resource lifecycle."""
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class PrivateEditorLifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
+
+    def test_replacing_a_model_stops_and_uncaches_previous_animation_mixer(self):
+        self.assertIn("mixer.stopAllAction();mixer.uncacheRoot(root);mixer=null", self.editor)
+
+    def test_replaced_material_instances_are_disposed(self):
+        self.assertIn("function disposeMaterialInstances(material)", self.editor)
+        self.assertIn("function replaceMeshMaterials(mesh,next)", self.editor)
+        self.assertIn("disposeMaterialInstances(previous)", self.editor)
+
+    def test_apply_material_releases_the_previous_material_instances(self):
+        self.assertIn("replaceMeshMaterials(selected,Array.isArray(selected.material)?next:next[0])", self.editor)
+
+    def test_model_cleanup_deduplicates_texture_disposal_and_includes_saved_clones(self):
+        self.assertIn("function disposeModelResources(model,savedEntries=[])", self.editor)
+        self.assertIn("textures=new Set()", self.editor)
+        self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
+
+    def test_restore_and_reset_release_the_materials_they_replace(self):
+        self.assertIn("replaceMeshMaterials(selected,", self.editor)
+        self.assertIn("replaceMeshMaterials(o,", self.editor)
+
+    def test_pagehide_disconnects_resize_observer_and_releases_renderer_resources(self):
+        self.assertIn("resizeObserver?.disconnect()", self.editor)
+        self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
+        self.assertIn("geometries.forEach(geometry=>geometry.dispose?.())", self.editor)
+        self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
+        self.assertIn("savedEntries.forEach(entry=>collect(entry.materials))", self.editor)
+
+
+if __name__ == "__main__":
+    unittest.main()
