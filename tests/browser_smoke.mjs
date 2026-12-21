@@ -238,7 +238,17 @@ try {
   await editorPage.locator("#savePreset").click();
   assert.match(await editorPage.locator("#editorStatus").innerText(), /salvo neste aparelho/);
   await editorPage.locator("#modelFile").setInputFiles(makeExternalGltfFiles());
-  await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  try {
+    await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({
+      modelState: document.querySelector("#modelState")?.textContent,
+      editorStatus: document.querySelector("#editorStatus")?.textContent,
+      meshList: document.querySelector("#meshList")?.innerText
+    }));
+    console.log("PRIVATE_EDITOR_GLTF_DEBUG", JSON.stringify({ state, editorErrors, editorConsole, editorGateResponses }));
+    throw error;
+  }
   assert.match(await editorPage.locator("#modelState").innerText(), /1 malhas/);
   assert.match(await editorPage.locator("#meshList").innerText(), /FrierenExternalSmokeMesh/);
   await editorPage.close();
