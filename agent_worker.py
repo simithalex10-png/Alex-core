@@ -18,6 +18,7 @@ TOOL_AGENT = {
     "task_history": ("analyst", "Analista"),
     "compare_tasks": ("analyst", "Analista"),
     "analyze_python": ("developer", "Desenvolvedor"),
+    "draft_code_change": ("developer", "Desenvolvedor"),
     "analyze_text_file": ("analyst", "Analista"),
     "generate_report": ("analyst", "Analista"),
     "creative_ideation": ("creative", "Creative"),
