@@ -12,6 +12,9 @@ class CollaborationTests(unittest.TestCase):
         self.assertTrue(allowed_tool("researcher", "search_web"))
         self.assertFalse(allowed_tool("researcher", "analyze_python"))
         self.assertTrue(allowed_tool("developer", "analyze_python"))
+        self.assertEqual(agent_for_tool("draft_code_change"), "developer")
+        self.assertTrue(allowed_tool("developer", "draft_code_change"))
+        self.assertFalse(allowed_tool("analyst", "draft_code_change"))
 
     def test_auditor_is_reserved_for_independent_reviews(self):
         self.assertFalse(allowed_tool("auditor", "generate_report"))
