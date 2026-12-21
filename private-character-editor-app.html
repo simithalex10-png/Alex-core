@@ -63,4 +63,5 @@ $('saveLook').onclick=()=>{if(!root)return status('Importe um modelo primeiro.')
 $('loadLook').onclick=()=>{try{const data=JSON.parse(localStorage.getItem('alex-private-character-look')||'null');if(!data)return status('Nenhuma aparência rápida salva neste aparelho.');applySnapshot(data);status('Aparência rápida carregada.')}catch(err){status('Não foi possível carregar: '+err.message)}};
 $('resetLook').onclick=()=>{items.forEach(o=>{const v=original.get(o);if(!v)return;o.visible=v.visible;replaceMeshMaterials(o,Array.isArray(v.materials)?v.materials.map(m=>m.clone()):v.materials.clone())});renderMeshes();status('Aparência original restaurada.')};
 window.addEventListener('pagehide',()=>{modelLoadToken++;cancelAnimationFrame(raf);resizeObserver?.disconnect();resizeObserver=null;if(mixer&&root){mixer.stopAllAction();mixer.uncacheRoot(root);mixer=null}disposeModelResources(root,[...original.values()]);original.clear();if(controls)controls.dispose();if(renderer){renderer.renderLists?.dispose?.();renderer.dispose()}});
+init();
 </script></body></html>
