@@ -19,8 +19,6 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"status": {"type": "string", "enum": sorted(ALLOWED_TASK_STATUSES)}}, "additionalProperties": False}},
     {"name": "get_task", "description": "Consulta uma tarefa específica e suas etapas, sem permitir alterações.",
      "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "maxLength": 100}}, "required": ["task_id"], "additionalProperties": False}},
-    {"name": "list_agent_messages", "description": "Lê mensagens recentes entre agentes do ALEX CORE.",
-     "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "maxLength": 100}, "limit": {"type": "integer", "minimum": 1, "maximum": 50}}, "additionalProperties": False}},
     {"name": "submit_task", "description": "Propõe uma missão no ALEX CORE. A missão fica pendente de aprovação administrativa e NÃO é executada automaticamente.",
      "inputSchema": {"type": "object", "properties": {"title": {"type": "string", "minLength": 3, "maxLength": 160}, "description": {"type": "string", "minLength": 10, "maxLength": 2000}, "priority": {"type": "string", "enum": ["low", "normal", "high"]}}, "required": ["title", "description"], "additionalProperties": False}},
 ]
@@ -29,6 +27,24 @@ TOOLS = [
 def _tool_result(value):
     return {"content": [{"type": "text", "text": json.dumps(value, ensure_ascii=False, default=str)}]}
 
+
+def _public_task_summary(task):
+    """Expose operational metadata only; never export user text, tool arguments, results or logs."""
+    if not isinstance(task, dict):
+        return None
+    safe = {
+        key: task.get(key)
+        for key in ("id", "agent_id", "title", "priority", "risk", "status", "progress",
+                    "autonomy_cycle", "created_at", "updated_at", "steps_total", "steps_done")
+        if key in task
+    }
+    if isinstance(task.get("steps"), list):
+        safe["steps"] = [
+            {key: step.get(key) for key in ("id", "title", "status", "position", "agent_id")
+             if key in step}
+            for step in task["steps"] if isinstance(step, dict)
+        ]
+    return safe
 
 def _call_tool(name, args):
     if not isinstance(args, dict):
@@ -46,25 +62,14 @@ def _call_tool(name, args):
         status = str(args.get("status") or "")
         if status and status not in ALLOWED_TASK_STATUSES:
             raise ValueError("Status de tarefa inválido.")
-        return {"tasks": list_tasks(status)[:30]}
+        return {"tasks": [_public_task_summary(task) for task in list_tasks(status)[:30]]}
     if name == "get_task":
         from agent_store import get_task
         task_id = str(args.get("task_id") or "").strip()
         if set(args) != {"task_id"} or not task_id or len(task_id) > 100:
             raise ValueError("Informe um task_id válido.")
         task = get_task(task_id)
-        return {"task": task} if task else {"task": None}
-    if name == "list_agent_messages":
-        from agent_store import list_agent_messages
-        if set(args) - {"task_id", "limit"}:
-            raise ValueError("Parâmetro não permitido.")
-        task_id = str(args.get("task_id") or "").strip() or None
-        if task_id and len(task_id) > 100:
-            raise ValueError("task_id inválido.")
-        limit = args.get("limit", 20)
-        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
-            raise ValueError("limit precisa estar entre 1 e 50.")
-        return {"messages": list_agent_messages(task_id, limit)}
+        return {"task": _public_task_summary(task)} if task else {"task": None}
     if name == "submit_task":
         from agent_engine import build_intelligent_plan
         from agent_store import create_task
