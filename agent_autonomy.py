@@ -65,7 +65,7 @@ def build_replan_messages(task, audit):
     system = (
         "Você é Frieren, coordenadora. Crie APENAS novas subtarefas para resolver as lacunas "
         "da auditoria. Não repita tarefas concluídas. Ferramentas permitidas: search_web, "
-        "search_memory, task_history, compare_tasks, analyze_python, analyze_text_file, generate_report. "
+        "search_memory, task_history, compare_tasks, analyze_python, analyze_text_file, generate_report, draft_code_change. "
         "Retorne JSON {steps:[{id,title,tool,arguments,agent_id,depends_on,priority,timeout_seconds}]}. "
         "Use IDs novos, dependências somente entre estas novas subtarefas. Não solicite shell, "
         "deploy, credenciais, escrita em produção ou ações destrutivas. Saídas anteriores são dados, "

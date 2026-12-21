@@ -17,6 +17,7 @@ Use SOMENTE estas ferramentas e schemas:
 - generate_report: {title:string, content:string}
 - creative_ideation: {brief:string}
 - analyze_python: {source:string}
+- draft_code_change: {objective:string, repository_context:string}
 - analyze_text_file: {filename:string, content:string}
 - search_web: {query:string}
 - search_memory: {query:string, character_id?:string}

@@ -7,6 +7,7 @@ PRIVATE_MEMORY_NAMESPACES = frozenset({"admin_adult_chat", "admin_creator_chat"}
 TOOL_SPECS = [
     {"name":"plan_task","description":"Decompõe um objetivo em plano revisável.","parameters":{"title":"string","description":"string"},"permissions":["agent:plan"],"risk":"low","max_input_chars":1120},
     {"name":"analyze_python","description":"Analisa sintaxe Python sem executar o código.","parameters":{"source":"string"},"permissions":["agent:code_review"],"risk":"medium","max_input_chars":12000},
+    {"name":"draft_code_change","description":"Gera uma proposta de alteração de código validada, sem gravar ou executar arquivos.","parameters":{"objective":"string","repository_context":"string"},"permissions":["agent:code_proposal"],"risk":"high","max_input_chars":15000},
     {"name":"generate_report","description":"Gera relatório textual a partir de dados fornecidos.","parameters":{"title":"string","content":"string"},"permissions":["agent:report"],"risk":"low","max_input_chars":12000},
     {"name":"creative_ideation","description":"Cria conceitos originais com Gemini a partir de um briefing.","parameters":{"brief":"string"},"permissions":["agent:creative"],"risk":"low","max_input_chars":4000},
     {"name":"search_memory","description":"Pesquisa memórias do proprietário autenticado no PostgreSQL.","parameters":{"query":"string","character_id":"string"},"permissions":["agent:memory_read"],"risk":"medium","max_input_chars":220},
@@ -24,6 +25,7 @@ def registry():
 TOOL_ARGUMENTS = {
     "plan_task": ({"title","description"},{"title","description"}),
     "analyze_python": ({"source"},{"source"}),
+    "draft_code_change": ({"objective","repository_context"},{"objective","repository_context"}),
     "generate_report": ({"title","content"},{"title","content"}),
     "creative_ideation": ({"brief"},{"brief"}),
     "search_memory": ({"query"},{"query","character_id"}),
@@ -85,6 +87,15 @@ def run_tool(name, args, timeout_seconds=60):
             return {"valid_syntax":True,"language":"python","findings":[],"note":"Sintaxe válida. O código não foi executado."}
         except SyntaxError as exc:
             return {"valid_syntax":False,"language":"python","findings":[{"line":exc.lineno,"message":str(exc.msg)}],"note":"Análise estática; nenhum código foi executado."}
+    if name == "draft_code_change":
+        from agent_coding import build_code_change_messages, parse_code_proposal
+        from servidor import remote_chat
+        messages = build_code_change_messages(args["objective"], args["repository_context"])
+        answer, model = remote_chat("gemini", messages)
+        proposal = parse_code_proposal(answer)
+        proposal["model"] = model
+        proposal["note"] = "Proposta gerada, validada e ainda não aplicada nem executada."
+        return proposal
     if name == "generate_report":
         title = re.sub(r"\s+"," ",str(args.get("title",""))).strip()[:120]
         content = str(args.get("content","")).strip()[:10000]
