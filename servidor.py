@@ -1345,6 +1345,12 @@ class Handler(BaseHTTPRequestHandler):
                         if not worker:
                             self.send_json(409, {"error": "Worker offline. Envie heartbeat antes de buscar tarefas."})
                             return
+                        available = [item for item in pool["workers"]
+                            if item["status"] == "online"
+                            and int(item.get("running_jobs") or 0) < int(item.get("slots") or 1)]
+                        if available and available[0]["worker_id"] != worker_id:
+                            self.send_json(200, {"job": None, "reason": "another_worker_has_priority", "retry_after_seconds": 15})
+                            return
                         if int(worker.get("running_jobs") or 0) >= int(worker.get("slots") or 1):
                             self.send_json(200, {"job": None, "reason": "worker_at_capacity", "retry_after_seconds": 15})
                             return
