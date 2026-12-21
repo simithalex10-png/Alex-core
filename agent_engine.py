@@ -23,7 +23,14 @@ Use SOMENTE estas ferramentas e schemas:
 - search_memory: {query:string, character_id?:string}
 - task_history: {limit?:integer}
 - compare_tasks: {task_id_a:string, task_id_b:string}
-Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais.
+- github_list_files: {path?:string, ref?:string} (somente leitura no repositório autorizado)
+- github_read_file: {path:string, ref?:string} (somente arquivos de texto permitidos, sem segredos)
+- github_create_branch: {branch_name:string} (somente autopilot/* baseado em main)
+- github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha:string} (somente allowlist, branch autopilot/* e SHA atual)
+- github_open_pull_request: {head:string, title:string, body:string} (PR draft para main; nunca faz merge)
+- github_check_ci: {commit_sha?:string, branch_name?:string} (exatamente um; branch somente autopilot/*)
+- github_ci_details: {run_id:integer} (somente leitura de jobs e etapas)
+Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais. Escritas GitHub só podem ocorrer em branches autopilot/*, com SHA esperado, allowlist de arquivos e PR em rascunho. Nunca faça merge ou deploy. Toda missão que abrir PR deve consultar o CI da mesma branch antes de concluir. Se falhar, use github_ci_details com o run_id retornado para identificar a etapa com falha antes de propor correção.
 Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"...","arguments":{...}}]}.
 Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
 Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/creative/auditor),
