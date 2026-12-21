@@ -139,6 +139,10 @@ try {
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
   const editorPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const editorGateErrors = [];
+  const editorGateResponses = [];
+  editorPage.on("pageerror", error => editorGateErrors.push(error.message));
+  editorPage.on("response", response => { if (response.url().includes("/api/private-character-editor")) editorGateResponses.push({ status: response.status(), url: response.url() }); });
   await editorPage.goto(baseURL, { waitUntil: "domcontentloaded" });
   const unauthEditorStatus = await editorPage.evaluate(async () => {
     const response = await fetch("/api/private-character-editor", { cache: "no-store" });
@@ -149,7 +153,13 @@ try {
   assert.equal(editorGate?.status(), 200, "private editor login gate must load");
   await editorPage.locator("#password").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
   await editorPage.locator("#login button[type=submit]").click();
-  await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
+  try {
+    await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({ url: location.href, title: document.title, body: document.body.innerText.slice(0, 800) }));
+    console.log("PRIVATE_EDITOR_AUTH_DEBUG", JSON.stringify({ state, editorGateErrors, editorGateResponses }));
+    throw error;
+  }
   await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
   assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
   assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
