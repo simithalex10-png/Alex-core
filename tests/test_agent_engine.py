@@ -52,6 +52,7 @@ class IntelligentPlanTests(unittest.TestCase):
         prompt = remote.call_args.args[1][1]["content"]
         self.assertIn("github_read_file", prompt)
         self.assertIn("expected_sha", prompt)
+        self.assertIn("github_ci_details", prompt)
         self.assertIn("Nunca faça merge ou deploy", prompt)
         self.assertEqual(json.loads(plan["steps"][0]["detail"])["tool"], "github_read_file")
     def test_rejects_missing_objective(self):
