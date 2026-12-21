@@ -34,7 +34,8 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
     def test_pagehide_releases_renderer_geometry_materials_and_saved_clones(self):
         self.assertIn("renderer.renderLists?.dispose?.()", self.editor)
         self.assertIn("o.geometry?.dispose?.()", self.editor)
-        self.assertIn("original.forEach(entry=>disposeMaterialInstances(entry.materials))", self.editor)
+        self.assertIn("disposeModelResources(root,[...original.values()])", self.editor)
+        self.assertIn("savedEntries.forEach(entry=>collect(entry.materials))", self.editor)
 
 
 if __name__ == "__main__":
