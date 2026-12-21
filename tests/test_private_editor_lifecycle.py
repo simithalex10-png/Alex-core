@@ -31,6 +31,9 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("replaceMeshMaterials(selected,", self.editor)
         self.assertIn("replaceMeshMaterials(o,", self.editor)
 
+    def test_three_renderer_initializes_when_private_editor_opens(self):
+        self.assertIn("init();", self.editor)
+
     def test_late_model_loads_are_discarded_and_released(self):
         self.assertIn("modelLoadToken=0", self.editor)
         self.assertIn("if(token!==modelLoadToken){disposeModelResources(gltf.scene);return}", self.editor)

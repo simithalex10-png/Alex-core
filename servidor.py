@@ -1321,6 +1321,43 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
+        if request_path == "/api/private-character-editor":
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/x-www-form-urlencoded":
+                self.send_json(415, {"error": "Formato de autenticação inválido."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
+                return
+            if length <= 0 or length > 4096:
+                self.send_json(413 if length > 4096 else 400, {"error": "Solicitação de autenticação vazia ou muito grande."})
+                return
+            try:
+                form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
+                token = form.get("session_token", [""])[0]
+                expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
+                if not expected:
+                    self.send_json(503, {"error": "A autenticação administrativa não está configurada."})
+                    return
+                if not validate_admin_session_token(token, expected):
+                    self.send_json(401, {"error": "Sessão administrativa inválida ou expirada."})
+                    return
+                content = (ROOT / "private-character-editor-app.html").read_bytes()
+            except (UnicodeDecodeError, OSError):
+                self.send_json(404, {"error": "Editor privado indisponível."})
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
+            self.end_headers()
+            self.wfile.write(content)
+            return
         if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return

@@ -1,8 +1,44 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 
+function makeMinimalGlb() {
+  const positions = Buffer.alloc(36);
+  const vertices = [0, 0, 0, 1, 0, 0, 0, 1, 0];
+  vertices.forEach((value, index) => positions.writeFloatLE(value, index * 4));
+  const indices = Buffer.alloc(6);
+  [0, 1, 2].forEach((value, index) => indices.writeUInt16LE(value, index * 2));
+  const binary = Buffer.concat([positions, indices, Buffer.alloc(2)]);
+  const document = {
+    asset: { version: "2.0", generator: "ALEX CORE browser smoke" },
+    scene: 0,
+    scenes: [{ nodes: [0] }],
+    nodes: [{ mesh: 0, name: "FrierenSmokeMesh" }],
+    meshes: [{ name: "FrierenSmokeMesh", primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],
+    materials: [{ pbrMetallicRoughness: { baseColorFactor: [0.75, 0.65, 1, 1], metallicFactor: 0.1, roughnessFactor: 0.7 } }],
+    buffers: [{ byteLength: 42 }],
+    bufferViews: [
+      { buffer: 0, byteOffset: 0, byteLength: 36, target: 34962 },
+      { buffer: 0, byteOffset: 36, byteLength: 6, target: 34963 }
+    ],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] },
+      { bufferView: 1, componentType: 5123, count: 3, type: "SCALAR", min: [0], max: [2] }
+    ]
+  };
+  let json = Buffer.from(JSON.stringify(document));
+  json = Buffer.concat([json, Buffer.alloc((4 - json.length % 4) % 4, 0x20)]);
+  const header = Buffer.alloc(12);
+  header.write("glTF", 0); header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(12 + 8 + json.length + 8 + binary.length, 8);
+  const jsonHeader = Buffer.alloc(8);
+  jsonHeader.writeUInt32LE(json.length, 0); jsonHeader.writeUInt32LE(0x4E4F534A, 4);
+  const binHeader = Buffer.alloc(8);
+  binHeader.writeUInt32LE(binary.length, 0); binHeader.writeUInt32LE(0x004E4942, 4);
+  return Buffer.concat([header, jsonHeader, json, binHeader, binary]);
+}
+
 const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const pageErrors = [];
 const assetEvents = [];
@@ -101,6 +137,78 @@ try {
   page.once("dialog", dialog => dialog.dismiss());
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
+
+  const editorPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const editorGateErrors = [];
+  const editorGateResponses = [];
+  const editorErrors = [];
+  const editorConsole = [];
+  editorPage.on("pageerror", error => editorErrors.push(error.message));
+  editorPage.on("console", message => { if (message.type() === "error") editorConsole.push(message.text()); });
+  editorPage.on("pageerror", error => editorGateErrors.push(error.message));
+  editorPage.on("response", response => {
+    if (response.url().includes("/api/private-character-editor")) editorGateResponses.push({ status: response.status(), method: response.request().method(), url: response.url() });
+    if (response.url().includes("cdn.jsdelivr.net")) editorGateResponses.push({ status: response.status(), url: response.url() });
+  });
+  editorPage.on("requestfailed", request => { if (request.url().includes("cdn.jsdelivr.net")) editorGateResponses.push({ failed: request.failure()?.errorText, url: request.url() }); });
+  await editorPage.goto(baseURL, { waitUntil: "domcontentloaded" });
+  const unauthEditorStatus = await editorPage.evaluate(async () => {
+    const response = await fetch("/api/private-character-editor", { cache: "no-store" });
+    return response.status;
+  });
+  assert.equal(unauthEditorStatus, 401, "private editor content must require server authentication");
+  const editorGate = await editorPage.goto(baseURL + "/private-character-editor.html", { waitUntil: "domcontentloaded" });
+  assert.equal(editorGate?.status(), 200, "private editor login gate must load");
+  await editorPage.locator("#password").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
+  await editorPage.locator("#login button[type=submit]").click();
+  try {
+    await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({ url: location.href, title: document.title, body: document.body.innerText.slice(0, 800) }));
+    console.log("PRIVATE_EDITOR_AUTH_DEBUG", JSON.stringify({ state, editorGateErrors, editorGateResponses }));
+    throw error;
+  }
+  try {
+    await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({
+      url: location.href,
+      stage: document.querySelector("#stage")?.innerHTML.slice(0, 400),
+      editorStatus: document.querySelector("#editorStatus")?.textContent,
+      scripts: [...document.scripts].map(script => ({ type: script.type, src: script.src, prefix: script.textContent.slice(0, 100) })),
+      importMap: document.querySelector('script[type="importmap"]')?.textContent.slice(0, 300),
+      readyState: document.readyState
+    }));
+    console.log("PRIVATE_EDITOR_CANVAS_DEBUG", JSON.stringify({ state, editorErrors, editorConsole, editorGateErrors, editorGateResponses }));
+    throw error;
+  }
+  assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
+  assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
+  await editorPage.locator("#modelFile").setInputFiles({
+    name: "frieren-smoke.glb",
+    mimeType: "model/gltf-binary",
+    buffer: makeMinimalGlb()
+  });
+  try {
+    await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({
+      modelState: document.querySelector("#modelState")?.textContent,
+      editorStatus: document.querySelector("#editorStatus")?.textContent,
+      canvasCount: document.querySelectorAll("#stage canvas").length
+    }));
+    console.log("PRIVATE_EDITOR_GLb_DEBUG", JSON.stringify({ state, editorErrors, editorConsole }));
+    throw error;
+  }
+  assert.match(await editorPage.locator("#modelState").innerText(), /1 malhas/);
+  await editorPage.locator("#meshList .item").first().click();
+  await editorPage.locator("#materialColor").fill("#ff66cc");
+  await editorPage.locator("#applyMaterial").click();
+  assert.match(await editorPage.locator("#editorStatus").innerText(), /Material aplicado/);
+  await editorPage.locator("#lookName").fill("Smoke preset");
+  await editorPage.locator("#savePreset").click();
+  assert.match(await editorPage.locator("#editorStatus").innerText(), /salvo neste aparelho/);
+  await editorPage.close();
 
   await page.locator("#adminNav").click();
   await page.locator("#admin.page.active").waitFor({ state: "visible" });
