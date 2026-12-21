@@ -152,12 +152,26 @@ try {
   await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
   assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
   assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
+  const editorErrors = [];
+  const editorConsole = [];
+  editorPage.on("pageerror", error => editorErrors.push(error.message));
+  editorPage.on("console", message => { if (message.type() === "error") editorConsole.push(message.text()); });
   await editorPage.locator("#modelFile").setInputFiles({
     name: "frieren-smoke.glb",
     mimeType: "model/gltf-binary",
     buffer: makeMinimalGlb()
   });
-  await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  try {
+    await editorPage.waitForFunction(() => /Modelo carregado/.test(document.querySelector("#modelState")?.textContent || ""), null, { timeout: 15000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({
+      modelState: document.querySelector("#modelState")?.textContent,
+      editorStatus: document.querySelector("#editorStatus")?.textContent,
+      canvasCount: document.querySelectorAll("#stage canvas").length
+    }));
+    console.log("PRIVATE_EDITOR_GLb_DEBUG", JSON.stringify({ state, editorErrors, editorConsole }));
+    throw error;
+  }
   assert.match(await editorPage.locator("#modelState").innerText(), /1 malhas/);
   await editorPage.locator("#meshList .item").first().click();
   await editorPage.locator("#materialColor").fill("#ff66cc");
