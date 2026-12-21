@@ -130,6 +130,9 @@ class AgentToolTests(unittest.TestCase):
         from agent_tools import github_read_file
         result = github_read_file("README.md")
         self.assertEqual(result["file_sha"], "a" * 40)
+        api.return_value["content"] = base64.b64encode(b"ALEX_ACCESS_PASSWORD=super-secret-value-123").decode()
+        with self.assertRaises(PermissionError):
+            github_read_file("README.md")
         self.assertEqual(result["content"], "conteúdo seguro")
         api.return_value["content"] = base64.b64encode(b"password=super-secret-value-123").decode()
         with self.assertRaises(PermissionError):
