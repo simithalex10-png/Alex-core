@@ -146,7 +146,11 @@ try {
   editorPage.on("pageerror", error => editorErrors.push(error.message));
   editorPage.on("console", message => { if (message.type() === "error") editorConsole.push(message.text()); });
   editorPage.on("pageerror", error => editorGateErrors.push(error.message));
-  editorPage.on("response", response => { if (response.url().includes("/api/private-character-editor")) editorGateResponses.push({ status: response.status(), url: response.url() }); });
+  editorPage.on("response", response => {
+    if (response.url().includes("/api/private-character-editor")) editorGateResponses.push({ status: response.status(), method: response.request().method(), url: response.url() });
+    if (response.url().includes("cdn.jsdelivr.net")) editorGateResponses.push({ status: response.status(), url: response.url() });
+  });
+  editorPage.on("requestfailed", request => { if (request.url().includes("cdn.jsdelivr.net")) editorGateResponses.push({ failed: request.failure()?.errorText, url: request.url() }); });
   await editorPage.goto(baseURL, { waitUntil: "domcontentloaded" });
   const unauthEditorStatus = await editorPage.evaluate(async () => {
     const response = await fetch("/api/private-character-editor", { cache: "no-store" });
@@ -167,7 +171,14 @@ try {
   try {
     await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
   } catch (error) {
-    const state = await editorPage.evaluate(() => ({ url: location.href, stage: document.querySelector("#stage")?.innerHTML.slice(0, 400), editorStatus: document.querySelector("#editorStatus")?.textContent }));
+    const state = await editorPage.evaluate(() => ({
+      url: location.href,
+      stage: document.querySelector("#stage")?.innerHTML.slice(0, 400),
+      editorStatus: document.querySelector("#editorStatus")?.textContent,
+      scripts: [...document.scripts].map(script => ({ type: script.type, src: script.src, prefix: script.textContent.slice(0, 100) })),
+      importMap: document.querySelector('script[type="importmap"]')?.textContent.slice(0, 300),
+      readyState: document.readyState
+    }));
     console.log("PRIVATE_EDITOR_CANVAS_DEBUG", JSON.stringify({ state, editorErrors, editorConsole, editorGateErrors, editorGateResponses }));
     throw error;
   }
