@@ -20,7 +20,7 @@ TOOLS = [
     {"name": "get_task", "description": "Consulta uma tarefa específica e suas etapas, sem permitir alterações.",
      "inputSchema": {"type": "object", "properties": {"task_id": {"type": "string", "maxLength": 100}}, "required": ["task_id"], "additionalProperties": False}},
     {"name": "submit_task", "description": "Propõe uma missão no ALEX CORE. A missão fica pendente de aprovação administrativa e NÃO é executada automaticamente.",
-     "inputSchema": {"type": "object", "properties": {"title": {"type": "string", "minLength": 3, "maxLength": 160}, "description": {"type": "string", "minLength": 10, "maxLength": 2000}, "priority": {"type": "string", "enum": ["low", "normal", "high"]}}, "required": ["title", "description"], "additionalProperties": False}},
+     "inputSchema": {"type": "object", "properties": {"title": {"type": "string", "minLength": 3, "maxLength": 120}, "description": {"type": "string", "minLength": 10, "maxLength": 1000}, "priority": {"type": "string", "enum": ["low", "normal", "high"]}}, "required": ["title", "description"], "additionalProperties": False}},
 ]
 
 
@@ -79,7 +79,7 @@ def _call_tool(name, args):
             raise ValueError("Título e descrição precisam ser textos.")
         title = args["title"].strip()
         description = args["description"].strip()
-        if not 3 <= len(title) <= 160 or not 10 <= len(description) <= 2000:
+        if not 3 <= len(title) <= 120 or not 10 <= len(description) <= 1000:
             raise ValueError("Título ou descrição fora dos limites.")
         priority = args.get("priority", "normal")
         if not isinstance(priority, str) or priority not in ("low", "normal", "high"):
