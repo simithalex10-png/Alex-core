@@ -84,6 +84,19 @@ class MuseMCPTests(unittest.TestCase):
         self.assertIn("Safe title", listed["result"]["content"][0]["text"])
         self.assertIn("Safe step", fetched["result"]["content"][0]["text"])
 
+    def test_submit_task_limits_match_planning_engine(self):
+        with patch("agent_engine.build_intelligent_plan") as planner:
+            status, title_error = self.request("tools/call", {"name": "submit_task", "arguments": {
+                "title": "T" * 121, "description": "Descrição válida para uma missão."
+            }})
+            status2, description_error = self.request("tools/call", {"name": "submit_task", "arguments": {
+                "title": "Missão válida", "description": "D" * 1001
+            }})
+        self.assertEqual(status, 200)
+        self.assertEqual(status2, 200)
+        self.assertTrue(title_error["result"]["isError"])
+        self.assertTrue(description_error["result"]["isError"])
+        planner.assert_not_called()
     def test_agent_message_export_is_not_exposed(self):
         status, body = self.request("tools/call", {"name": "list_agent_messages", "arguments": {}})
         self.assertEqual(status, 200)
