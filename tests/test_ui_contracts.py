@@ -62,7 +62,7 @@ class UIContractTests(unittest.TestCase):
 
     def test_private_3d_editor_cleans_import_resources_after_success_or_failure(self):
         editor = (ROOT / "private-character-editor-app.html").read_text(encoding="utf-8")
-        self.assertIn("finally{if(url)URL.revokeObjectURL(url)}", editor)
+        self.assertIn("finally{createdUrls.forEach(url=>URL.revokeObjectURL(url))}", editor)
         self.assertIn("function disposeModelResources(model,savedEntries=[])", editor)
         self.assertIn("materials.forEach(material=>material.dispose?.())", editor)
         self.assertIn("textures.forEach(texture=>texture.dispose?.())", editor)
