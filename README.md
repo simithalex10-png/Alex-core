@@ -62,7 +62,7 @@ O modelo só pode propor ferramentas da allowlist. A aprovação administrativa 
 
 ## Conector Meta Muse (MCP)
 
-O endpoint `POST /mcp` implementa uma ponte MCP Streamable HTTP para o Muse. O conector é desativado até que `ALEX_MUSE_MCP_TOKEN` seja configurado no ambiente privado do servidor. Use um segredo aleatório longo e exclusivo; nunca o coloque no GitHub, no corpo de uma conversa ou em arquivos do site.
+O endpoint `POST /mcp` implementa uma ponte MCP Streamable HTTP para o Muse, negociando a versão `2025-03-26`. O endpoint exige `Content-Type: application/json`, os dois formatos no cabeçalho `Accept` e rejeita versões de transporte incompatíveis. Requisições com cabeçalho `Origin` só são aceitas quando a origem está na lista `ALEX_MUSE_ALLOWED_ORIGINS`; requisições servidor-a-servidor sem `Origin` continuam permitidas. O conector é desativado até que `ALEX_MUSE_MCP_TOKEN` seja configurado no ambiente privado do servidor. Use um segredo aleatório longo e exclusivo; nunca o coloque no GitHub, no corpo de uma conversa ou em arquivos do site.
 
 Ferramentas disponibilizadas:
 - `alex_status`: estado básico do serviço e do worker.
@@ -73,7 +73,7 @@ O conector não permite aprovar/rejeitar tarefas, executar ferramentas diretamen
 
 ### Ativação após o deploy
 
-1. No Render, abra o serviço ALEX CORE e adicione `ALEX_MUSE_MCP_TOKEN` como variável secreta. Gere um valor aleatório forte (pelo menos 32 bytes); não reutilize nenhuma senha.
+1. No Render, abra o serviço ALEX CORE e adicione `ALEX_MUSE_MCP_TOKEN` como variável secreta. Gere um valor aleatório forte (pelo menos 32 bytes); não reutilize nenhuma senha. Se o cliente Muse enviar um cabeçalho `Origin`, adicione somente a origem exata observada e validada em `ALEX_MUSE_ALLOWED_ORIGINS` (origens separadas por vírgula; nunca use `*`).
 2. Depois que a alteração estiver publicada, no Muse abra Settings > Connectors e peça para criar um Custom Connector para `https://alex-core-ve51.onrender.com/mcp`.
 3. Escolha transporte MCP Streamable HTTP, se solicitado, e autenticação por Bearer token/API key. Insira o token somente no fluxo seguro de credenciais do Muse, nunca na mensagem comum.
 4. Comece usando `alex_status` e `list_tasks`. Teste `submit_task` apenas com uma missão pequena e confirme no ALEX CORE que ela fica pendente de aprovação.
