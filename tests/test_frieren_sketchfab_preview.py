@@ -23,10 +23,10 @@ class FrierenSketchfabPreviewTests(unittest.TestCase):
         self.assertIn("does not expose the mesh", self.docs)
         self.assertIn("underlying Frieren character remains third-party intellectual property", self.docs)
 
-    def test_switching_preview_modes_releases_local_object_urls_and_credit_state(self):
-        self.assertIn("URL.revokeObjectURL(frieren3dObjectUrl)", self.index)
-        self.assertIn("frieren3dObjectUrl=null", self.index)
-        self.assertIn("frieren3dAttribution').hidden=true", self.index)
+    def test_failed_local_import_after_preview_restores_the_2d_avatar(self):
+        self.assertIn("if(!frieren3dRuntime&&!frieren3dObjectUrl)", self.index)
+        self.assertIn("$('portrait').classList.remove('three-d-active');frieren3dActive=false", self.index)
+        self.assertIn("$('frieren3dFallback').hidden=true", self.index)
     def test_preview_can_return_to_existing_avatar_and_clean_up_embed(self):
         self.assertIn("frieren3dEmbedFrame?.remove()", self.index)
         self.assertIn("frieren3dEmbedFrame=null", self.index)
