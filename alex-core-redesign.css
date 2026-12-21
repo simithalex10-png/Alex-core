@@ -1289,3 +1289,78 @@ main{width:100%;max-width:1500px;padding:30px clamp(18px,3vw,48px) 48px}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
+
+
+/* ALEX CORE · static visual preview pass
+   Intentionally presentation-only: no handlers, routes, state, or APIs are changed. */
+:root{
+  --core-ink:#080610;
+  --core-surface:#100c19;
+  --core-surface-raised:#171124;
+  --core-border:rgba(191,151,255,.2);
+  --core-purple:#a978f2;
+  --core-lilac:#d4b9ff;
+  --core-muted:#a99bbd;
+}
+body{color:#f7f2ff}
+.shell{min-height:100dvh}
+aside{min-height:100dvh}
+main{min-width:0}
+.top{isolation:isolate}
+.top h1{line-height:1.08}
+.top .sub{max-width:64ch}
+.page{min-width:0}
+.panel,.admin-stat,.admin-integrations,.characters-intro,.character-editor,.vision-form,.admin-tile{
+  box-shadow:0 18px 55px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.025);
+}
+.admin-overview{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:14px;
+}
+.admin-stat{
+  min-width:0;position:relative;overflow:hidden;
+  padding:19px;border:1px solid var(--core-border);
+  background:linear-gradient(145deg,rgba(35,25,52,.96),rgba(14,10,22,.98));
+}
+.admin-stat:after{
+  content:"";position:absolute;inset:auto -20% -70% 25%;height:120px;
+  background:radial-gradient(ellipse,rgba(164,105,241,.16),transparent 68%);
+  pointer-events:none;
+}
+.admin-stat strong{font-size:clamp(22px,2.5vw,31px);letter-spacing:-.8px}
+.admin-stat small,.admin-stat span{color:var(--core-muted)}
+.admin-integrations,.characters-intro,.character-editor,.vision-form{
+  min-width:0;padding:19px;border:1px solid var(--core-border);
+  background:linear-gradient(145deg,rgba(25,19,38,.96),rgba(12,9,19,.98));
+}
+.admin-tile{padding:18px;min-width:0}
+.provider-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px 14px;border:1px solid var(--core-border);
+}
+.characters-columns{gap:16px}
+.character-card,.character-item{min-width:0;overflow:hidden}
+.character-editor input,.character-editor textarea,.vision-form input,.vision-form textarea{width:100%;max-width:100%}
+button,.btn,.nav button{ -webkit-tap-highlight-color:transparent }
+button:active,.btn:active{transform:translateY(1px)}
+img,canvas,video{max-width:100%}
+@media(max-width:1120px){
+  .admin-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  aside{min-height:0}
+  .admin-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .admin-stat{padding:13px;border-radius:14px}
+  .admin-stat strong{font-size:22px}
+  .admin-integrations,.characters-intro,.character-editor,.vision-form{padding:13px}
+  .provider-row{padding:10px;gap:8px;flex-wrap:wrap}
+  .admin-tile{padding:14px}
+  .top{min-width:0}
+  .top h1{overflow-wrap:anywhere}
+  .header-actions{min-width:0}
+}
+@media(max-width:390px){
+  .admin-overview{grid-template-columns:1fr 1fr}
+  .admin-stat strong{font-size:19px}
+}
