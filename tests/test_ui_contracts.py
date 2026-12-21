@@ -75,5 +75,17 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Configure as credenciais do Google Cloud e o bucket GCS", html)
 
 
+    def test_autopilot_admin_discloses_github_write_credential_readiness(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn("workerData.github_write_enabled", html)
+        self.assertIn("token de escrita ausente", html)
+        self.assertIn("ALEX_AUTOPILOT_GITHUB_TOKEN", server)
+        self.assertIn("workerData.muse_mcp_enabled", html)
+        self.assertIn("workerData.gpu_worker_token_configured", html)
+        self.assertIn("ALEX_GPU_WORKER_TOKEN", server)
+        self.assertIn("ALEX_MUSE_MCP_TOKEN", server)
+        self.assertIn("ALEX_MUSE_ALLOWED_ORIGINS", server)
+
 if __name__ == "__main__":
     unittest.main()
