@@ -254,7 +254,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><button data-page="chat"><span>⌂</span>Início</button><button class="active" data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
+ <nav class="nav" aria-label="Navegação principal"><button data-page="chat"><span>⌂</span>Início</button><button class="active" data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="adultStudio"><span>◇</span>Character Studio</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main>
@@ -415,6 +415,49 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="vision-meta"><span id="visionModel">ALEX VISION</span><div class="vision-actions"><button class="btn" id="visionDownload" type="button" disabled>↓ Salvar imagem</button></div></div>
       <div class="panel" style="margin-top:14px"><div class="panel-head"><h3>Histórico e avaliações</h3><button class="btn" id="visionHistoryReload" type="button">Atualizar</button></div><div id="visionHistoryList" class="provider-list"></div></div>
 
+  </div>
+ </div>
+</section>
+<section class="page" id="adultStudio">
+ <style>
+ #adultStudio .studio-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:14px}
+ #adultStudio .studio-fields{display:grid;gap:12px}
+ #adultStudio .studio-fields textarea{min-height:112px;resize:vertical}
+ #adultStudio .studio-result{min-height:320px;display:grid;place-items:center;background:#0d0b14;border:1px solid var(--line);border-radius:15px;overflow:hidden;padding:12px}
+ #adultStudio .studio-result img,#adultStudio .studio-result video{max-width:100%;max-height:560px;border-radius:12px;object-fit:contain}
+ #adultStudio .studio-status{font-size:11px;color:var(--muted);line-height:1.6;min-height:22px}
+ #adultStudio .studio-consent{display:flex;gap:9px;align-items:flex-start;color:var(--muted);font-size:11px;line-height:1.5}
+ #adultStudio .studio-consent input{margin-top:2px;accent-color:var(--violet)}
+ #adultStudio .studio-tabs{display:flex;gap:8px;flex-wrap:wrap}
+ #adultStudio .studio-empty{color:var(--muted);font-size:12px;text-align:center;line-height:1.7}
+ @media(max-width:760px){#adultStudio .studio-grid{grid-template-columns:1fr}#adultStudio .studio-result{min-height:240px}}
+ </style>
+ <div class="panel" style="margin-bottom:14px">
+  <div class="panel-head"><div><div class="eyebrow">ALEX CORE · ÁREA PRIVADA</div><h2>◇ Adult Character Studio</h2></div><span class="tag">ACESSO ADMINISTRATIVO</span></div>
+  <p class="sub">Estúdio separado da Frieren para criar personagens adultos fictícios, imagens e clipes cinematográficos não explícitos. As chaves permanecem no servidor e os provedores mantêm seus próprios filtros.</p>
+  <p class="foot">Este módulo não transforma fotos de pessoas reais em nudez, não cria conteúdo sexual explícito e não aceita personagens menores de 18 anos. Use personagens fictícios inequivocamente adultos.</p>
+ </div>
+ <div class="studio-grid">
+  <div class="panel studio-fields">
+   <div class="field-wrap"><label for="studioCharacter">Personagem salvo (opcional)</label><select class="select" id="studioCharacter"><option value="">Criar sem identidade vinculada</option></select><p class="foot">Selecione um perfil já salvo em Vision para manter a identidade visual entre criações.</p></div>
+   <div class="field-wrap"><label for="studioAge">Idade do personagem</label><input class="field" id="studioAge" type="number" min="25" max="3000" value="25"><p class="foot">O estúdio exige personagens adultos com idade definida de 25 anos ou mais.</p></div>
+   <div class="field-wrap"><label for="studioNewName">Nome para salvar um personagem</label><input class="field" id="studioNewName" maxlength="80" placeholder="Nome do personagem"></div>
+   <div class="field-wrap"><label for="studioNewDescription">Aparência permanente</label><textarea class="field" id="studioNewDescription" maxlength="1200" placeholder="Rosto, olhos, cabelo, traços visuais e estilo..."></textarea><button class="btn" id="studioSaveCharacter" type="button">Salvar perfil fictício</button></div>
+   <div class="field-wrap"><label for="studioPrompt">Descrição da criação</label><textarea class="field" id="studioPrompt" maxlength="4000" placeholder="Descreva aparência, figurino, pose, cenário, iluminação e direção artística..."></textarea></div>
+   <label class="studio-consent"><input id="studioFictional" type="checkbox"> Confirmo que o personagem é inteiramente fictício e não representa uma pessoa real.</label>
+   <label class="studio-consent"><input id="studioAdult" type="checkbox"> Confirmo que o personagem é adulto e tem pelo menos 25 anos.</label>
+   <div class="studio-tabs"><button class="btn primary" id="studioGenerateImage" type="button">✧ Gerar imagem</button><button class="btn" id="studioGenerateVideo" type="button">▶ Gerar vídeo</button></div>
+   <div class="field-wrap"><label for="studioDuration">Duração do vídeo</label><select class="select" id="studioDuration"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>
+   <div class="field-wrap"><label for="studioRatio">Formato</label><select class="select" id="studioRatio"><option value="9:16">Vertical · 9:16</option><option value="16:9">Horizontal · 16:9</option></select></div>
+   <div class="studio-status" id="studioProviderStatus" role="status">Verificando provedores de imagem e vídeo…</div>
+   <div class="studio-status" id="studioTaskStatus" role="status">Nenhuma tarefa de vídeo iniciada.</div>
+   <div class="studio-tabs"><button class="btn" id="studioCheckVideo" type="button" disabled>Consultar vídeo</button><button class="btn" id="studioDownloadVideo" type="button" disabled>↓ Baixar MP4</button></div>
+  </div>
+  <div class="panel">
+   <div class="panel-head"><h2>Prévia da criação</h2><span class="tag" id="studioResultType">AGUARDANDO</span></div>
+   <div class="studio-result" id="studioResult"><div class="studio-empty">Sua imagem ou vídeo aparecerá aqui.<br>As gerações reais dependem das credenciais e cotas configuradas no servidor.</div></div>
+   <div class="studio-tabs" style="margin-top:12px"><button class="btn" id="studioDownloadImage" type="button" disabled>↓ Salvar imagem</button><button class="btn" id="studioClear" type="button">Limpar prévia</button></div>
+   <p class="foot" id="studioResultMeta">Nenhum arquivo gerado nesta sessão.</p>
   </div>
  </div>
 </section>
@@ -928,6 +971,8 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
+ if(id==='adultStudio'&&!adminAuth)id='adminLogin';
+ if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
@@ -935,9 +980,9 @@ function showPage(id){
  frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden);
  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));
  document.querySelectorAll('.nav button').forEach(btn=>btn.classList.toggle('active',btn.dataset.page===id||(login&&btn.dataset.page==='admin')));
- $('eyebrow').textContent=admin?'FRIEREN · ADMINISTRADOR':login?'ALEX CORE · PRIVATE CONSOLE':companion?'FRIEREN · COMPANION':id==='vision'?'ALEX CORE · VISION':'ALEX CORE · INTELLIGENCE';
- $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':id==='vision'?'Estúdio criativo':'Converse com a Frieren';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':id==='vision'?'Criação visual, personagens e exploração artística com IA.':id==='characters'?'Crie, edite e escolha quem conversa com você.':'Sua inteligência pessoal, com a Frieren em primeiro plano.';
+ $('eyebrow').textContent=admin?'FRIEREN · ADMINISTRADOR':login?'ALEX CORE · PRIVATE CONSOLE':companion?'FRIEREN · COMPANION':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':'ALEX CORE · INTELLIGENCE';
+ $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':id==='vision'?'Estúdio criativo':id==='adultStudio'?'Adult Character Studio':'Converse com a Frieren';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':id==='vision'?'Criação visual, personagens e exploração artística com IA.':id==='adultStudio'?'Criação privada de personagens fictícios adultos.':id==='characters'?'Crie, edite e escolha quem conversa com você.':'Sua inteligência pessoal, com a Frieren em primeiro plano.';
 }
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
@@ -1502,8 +1547,108 @@ renderRealtimeControls();
 setInterval(()=>{if(realtimeEnabled)refreshRealtimeData(false)},15000);
 renderHistory();loadVoices();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+/* Adult Character Studio: interface separada, usando somente as APIs administrativas existentes. */
+let studioVideoTaskId='';
+let studioImageData='';
+async function studioLoad(){
+ if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ try{
+  const [characters,video]=await Promise.all([adminRequest('/api/creative/characters'),adminRequest('/api/creative/video/providers')]);
+  const select=$('studioCharacter'),selected=select.value;
+  select.innerHTML='<option value="">Criar sem identidade vinculada</option>';
+  (characters.characters||[]).filter(item=>Number(item.profile?.age||0)>=25).forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=(item.profile&&item.profile.name)||item.id;select.appendChild(option)});
+  if(selected&&Array.from(select.options).some(item=>item.value===selected))select.value=selected;
+  const veo=video.providers?.vertex_veo||{};
+  $('studioProviderStatus').textContent='Imagem: motor ALEX VISION · Vídeo: '+(veo.configured?'Veo 3.1 disponível':'aguardando credenciais Google Cloud e bucket GCS');
+ }catch(error){$('studioProviderStatus').textContent='Não foi possível consultar os provedores: '+error.message}
+}
+function studioValidate(){
+ if(!adminAuth||!accessPassword){showPage('adminLogin');return false}
+ if(!$('studioFictional').checked||!$('studioAdult').checked){toast('Confirme que é um personagem fictício e adulto.');return false}
+ if(Number($('studioAge').value)<25){toast('Este estúdio aceita somente personagens com idade definida de 25 anos ou mais.');return false}
+ if(!$('studioPrompt').value.trim()){toast('Descreva o personagem e a cena.');$('studioPrompt').focus();return false}
+ return true;
+}
+$('studioSaveCharacter').addEventListener('click',async()=>{
+ if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ if(!$('studioFictional').checked||!$('studioAdult').checked||Number($('studioAge').value)<25){toast('Confirme o personagem fictício e idade mínima de 25 anos.');return}
+ const name=$('studioNewName').value.trim(),description=$('studioNewDescription').value.trim();
+ if(!name||!description){toast('Informe o nome e a aparência permanente do personagem.');return}
+ const button=$('studioSaveCharacter');button.disabled=true;
+ try{
+  const data=await adminRequest('/api/creative/characters',{method:'POST',body:JSON.stringify({profile:{name,age:Number($('studioAge').value),description,face:description,art_direction:'Fictional adult character design, non-explicit',wardrobe:'Fully clothed, non-explicit styling'}})});
+  await studioLoad();$('studioCharacter').value=data.character.id;toast('Perfil fictício salvo no PostgreSQL.');
+ }catch(error){toast('Não foi possível salvar o perfil: '+error.message)}
+ finally{button.disabled=false}
+});
+$('studioGenerateImage').addEventListener('click',async()=>{
+ if(!studioValidate())return;
+ const button=$('studioGenerateImage');button.disabled=true;button.textContent='Gerando…';
+ $('studioProviderStatus').textContent='Solicitando imagem ao provedor configurado…';
+ try{
+  const prompt='Fictional adult character, age '+$('studioAge').value+'. Non-explicit artistic character portrait, fully clothed, no sexual activity, no nudity. '+$('studioPrompt').value.trim();
+  const data=await adminRequest('/api/images/generate',{method:'POST',body:JSON.stringify({prompt,domain:'general',provider:'auto',character_id:$('studioCharacter').value||undefined,variation_count:1})});
+  if(!data.image||!String(data.image).startsWith('data:image/'))throw Error('O servidor não retornou uma imagem válida.');
+  studioImageData=data.image;$('studioResult').replaceChildren();
+  const img=document.createElement('img');img.alt='Personagem fictício gerado';img.src=studioImageData;$('studioResult').appendChild(img);
+  $('studioResultType').textContent='IMAGEM';$('studioDownloadImage').disabled=false;
+  $('studioResultMeta').textContent='Imagem gerada por '+(data.provider||'provedor')+' · '+(data.model||'modelo não informado')+'.';
+  $('studioProviderStatus').textContent='Imagem recebida com sucesso.';
+ }catch(error){$('studioProviderStatus').textContent='Falha na geração: '+error.message;toast('Imagem: '+error.message)}
+ finally{button.disabled=false;button.textContent='✧ Gerar imagem'}
+});
+$('studioGenerateVideo').addEventListener('click',async()=>{
+ if(!studioValidate())return;
+ const button=$('studioGenerateVideo');button.disabled=true;button.textContent='Enviando…';
+ try{
+  const prompt='Fictional adult character, age '+$('studioAge').value+'. Non-explicit cinematic scene, fully clothed, no sexual activity, no nudity. '+$('studioPrompt').value.trim();
+  const data=await adminRequest('/api/creative/video/generate',{method:'POST',body:JSON.stringify({character_id:$('studioCharacter').value||undefined,prompt,domain:'general',duration_seconds:Number($('studioDuration').value),aspect_ratio:$('studioRatio').value})});
+  studioVideoTaskId=data.task.task_id;$('studioCheckVideo').disabled=false;
+  $('studioTaskStatus').textContent='Tarefa '+studioVideoTaskId+' enviada para '+data.task.provider+' · '+data.task.model+'.';
+  $('studioProviderStatus').textContent='Vídeo em processamento. Consulte o status em alguns segundos.';
+ }catch(error){$('studioTaskStatus').textContent='Falha: '+error.message;toast('Vídeo: '+error.message)}
+ finally{button.disabled=false;button.textContent='▶ Gerar vídeo'}
+});
+$('studioCheckVideo').addEventListener('click',async()=>{
+ if(!studioVideoTaskId)return;
+ const button=$('studioCheckVideo');button.disabled=true;
+ try{
+  const data=await adminRequest('/api/creative/video/tasks?id='+encodeURIComponent(studioVideoTaskId));
+  const task=data.task||{};$('studioTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
+  if(task.status==='succeeded'){
+   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+   if(!response.ok)throw Error('O vídeo concluiu, mas o arquivo não pôde ser carregado.');
+   const blob=await response.blob(),url=URL.createObjectURL(blob),video=document.createElement('video');
+   video.controls=true;video.playsInline=true;video.src=url;video.style.maxWidth='100%';video.style.maxHeight='560px';
+   $('studioResult').replaceChildren(video);$('studioResultType').textContent='VÍDEO PRONTO';$('studioDownloadVideo').disabled=false;
+   $('studioResultMeta').textContent='Vídeo concluído · '+(blob.size/1024/1024).toFixed(1)+' MB.';
+  }
+ }catch(error){$('studioTaskStatus').textContent='Consulta falhou: '+error.message}
+ finally{button.disabled=false}
+});
+$('studioDownloadVideo').addEventListener('click',async()=>{
+ if(!studioVideoTaskId)return;
+ const button=$('studioDownloadVideo');button.disabled=true;
+ try{
+  const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha ao baixar o MP4.')}
+  const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='alex-character-studio.mp4';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+ }catch(error){toast(error.message)}
+ finally{button.disabled=false}
+});
+$('studioDownloadImage').addEventListener('click',()=>{
+ if(!studioImageData)return;
+ const link=document.createElement('a');link.href=studioImageData;link.download='alex-character-studio.png';document.body.appendChild(link);link.click();link.remove();
+});
+$('studioClear').addEventListener('click',()=>{
+ $('studioResult').innerHTML='<div class="studio-empty">Sua imagem ou vídeo aparecerá aqui.</div>';
+ $('studioResultType').textContent='AGUARDANDO';$('studioResultMeta').textContent='Prévia limpa.';studioImageData='';$('studioDownloadImage').disabled=true;
+});
+
+
 </script><script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
 </script>
-<script type="module" src="/frieren3d-runtime.js"></script>
+<script type="module" src="/frieren3d-runtime.js">
+</script>
 </body></html>
