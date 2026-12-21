@@ -210,12 +210,14 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 /* Frieren 3D viewer */
 #frieren3dMount{display:none;position:absolute;inset:0;width:100%;height:100%;min-height:420px;z-index:2}
 #frieren3dMount canvas{display:block;width:100%;height:100%;outline:none}
+#frieren3dMount iframe{display:block;width:100%;height:100%;min-height:420px;border:0;background:#100d19}
 .portrait.three-d-active #avatarMount{display:none}
 .portrait.three-d-active #frieren3dMount{display:block}
 .frieren-3d-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .frieren-3d-tools .btn{font-size:11px;padding:9px 11px}
 .frieren-3d-tools input[type=file]{display:none}
 .frieren-3d-status{font-size:11px;color:var(--muted);line-height:1.5}
+#frieren3dAttribution{font-size:10px;color:#c9b3f4;text-decoration:underline;text-underline-offset:3px}
 .frieren-3d-light{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);width:100%}
 .frieren-3d-light input{flex:1;min-width:100px;accent-color:#b99aff}
 @media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
@@ -313,11 +315,12 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-control-block frieren-model-block">
     <div class="frieren-section-label"><span>◈</span> Modelo 3D e movimento</div>
     <div class="frieren-3d-tools" aria-label="Controles do avatar 3D">
-     <button class="btn primary" id="frieren3dLoad" type="button">Carregar / substituir modelo 3D</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button><button class="btn" id="frieren3dForget" type="button">Remover modelo salvo</button>
+     <button class="btn primary" id="frieren3dLoad" type="button">Carregar / substituir modelo 3D</button><button class="btn" id="frieren3dPreview" type="button">Ver Frieren 3D provisória</button><button class="btn" id="frieren3dFallback" type="button" hidden>Voltar ao avatar 2D</button><button class="btn" id="frieren3dForget" type="button">Remover modelo salvo</button>
      <input id="frieren3dFile" type="file" accept=".vrm,.glb,.gltf,model/gltf-binary,model/gltf+json">
      <label class="frieren-3d-light" for="frieren3dLight"><span>Iluminação</span><input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
      <div class="frieren-animation-row"><label for="frieren3dAnimation">Animação disponível no arquivo</label><select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></div>
      <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido uma vez para ativar a visualização 3D. O modelo será salvo neste aparelho e restaurado automaticamente nas próximas visitas. Expressões e animações dependem dos recursos reais do arquivo.</div>
+     <a id="frieren3dAttribution" href="https://sketchfab.com/3d-models/vrchat-frieren-7a8121c761644ab6b88b95a45351253e" target="_blank" rel="noopener noreferrer" hidden>Créditos, modelo e licença CC BY · VRChat Preview / Sketchfab</a>
     </div>
    </div>
    </details>
@@ -538,6 +541,7 @@ const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return 
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
+let frieren3dEmbedFrame=null;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
 const FRIEREN_ASSET_DB='alex-core-frieren-assets';
 function openFrierenAssetDB(){
@@ -603,9 +607,27 @@ async function loadFrieren3DFile(file,options={}){
   if(frieren3dRuntime&&!frieren3dObjectUrl){frieren3dRuntime.dispose();frieren3dRuntime=null;}
  }finally{button.disabled=false;button.textContent='Carregar/substituir modelo 3D';$('frieren3dFile').value='';}
 }
+function showFrieren3DPreview(){
+ if(frieren3dRuntime){frieren3dRuntime.dispose();frieren3dRuntime=null;}
+ const frame=document.createElement('iframe');
+ frame.src='https://sketchfab.com/models/7a8121c761644ab6b88b95a45351253e/embed?autostart=1&ui_theme=dark';
+ frame.title='Modelo 3D provisório da Frieren no Sketchfab';
+ frame.allow='autoplay; fullscreen; xr-spatial-tracking';
+ frame.allowFullscreen=true;
+ frame.referrerPolicy='strict-origin-when-cross-origin';
+ frame.loading='eager';
+ $('frieren3dMount').replaceChildren(frame);
+ frieren3dEmbedFrame=frame;
+ frieren3dActive=true;
+ $('portrait').classList.add('three-d-active');
+ $('frieren3dFallback').hidden=false;
+ $('frieren3dAttribution').hidden=false;
+ setFrieren3DStatus('Prévia 3D externa carregada do Sketchfab. Modelo de VRChat publicado por VRChat Preview sob CC BY. Esta prévia permite girar/visualizar, mas não importa a malha para edição de roupas nem garante rig ou animações disponíveis. Crédito: VRChat Preview · Sketchfab. O modelo é fan art e não é oficial.');
+}
+$('frieren3dPreview').addEventListener('click',showFrieren3DPreview);
 $('frieren3dLoad').addEventListener('click',()=>$('frieren3dFile').click());
 $('frieren3dFile').addEventListener('change',event=>loadFrieren3DFile(event.target.files?.[0]));
-$('frieren3dFallback').addEventListener('click',()=>{$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece carregado, mas pausado.');});
+$('frieren3dFallback').addEventListener('click',()=>{frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;$('frieren3dAttribution').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece salvo quando foi importado localmente.');});
 $('frieren3dLight').addEventListener('input',event=>frieren3dRuntime?.setLightIntensity(event.target.value));
 function refreshFrieren3DAssetControls(){
  const select=$('frieren3dAnimation');if(!select)return;
@@ -619,7 +641,7 @@ function refreshFrieren3DAssetControls(){
 $('frieren3dPlay').addEventListener('click',()=>{const name=$('frieren3dAnimation').value;if(!name){setFrieren3DStatus('Este arquivo não contém clipes de animação para reproduzir.');return}if(!frieren3dRuntime?.playAnimation(name))setFrieren3DStatus('Não foi possível reproduzir o clipe '+name+'.');});
 $('frieren3dStop').addEventListener('click',()=>{if(!frieren3dRuntime?.stopAnimation())setFrieren3DStatus('Nenhuma animação estava em execução.');});
 $('frieren3dForget').addEventListener('click',async()=>{
- try{await deleteFrierenAsset();if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}frieren3dRuntime?.dispose();frieren3dRuntime=null;frieren3dActive=false;$('portrait').classList.remove('three-d-active');$('frieren3dFallback').hidden=true;setFrieren3DStatus('Modelo salvo removido deste aparelho. O retrato 2D está ativo.');toast('Modelo 3D removido do armazenamento local.');}
+ try{await deleteFrierenAsset();frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;if(frieren3dObjectUrl){URL.revokeObjectURL(frieren3dObjectUrl);frieren3dObjectUrl=null;}frieren3dRuntime?.dispose();frieren3dRuntime=null;frieren3dActive=false;$('portrait').classList.remove('three-d-active');$('frieren3dFallback').hidden=true;setFrieren3DStatus('Modelo salvo removido deste aparelho. O retrato 2D está ativo.');toast('Modelo 3D removido do armazenamento local.');}
  catch(error){setFrieren3DStatus('Não foi possível remover o modelo salvo: '+error.message);}
 });
 restoreFrieren3DModel();
