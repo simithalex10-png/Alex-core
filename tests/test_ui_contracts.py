@@ -93,7 +93,8 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("workerData.gpu_worker_token_configured", html)
         self.assertIn("ALEX_GPU_WORKER_TOKEN", html)
         self.assertIn("duration_seconds:requestedDuration", html)
-        self.assertNotIn('<option value="8">8 segundos</option>', html)
+        self.assertIn('<option value="8">8 segundos</option>', html[html.index('id="visionVideoDuration"'):html.index('id="visionVideoRatio"')])
+        self.assertNotIn('<option value="8">8 segundos</option>', html[html.index('id="studioDuration"'):html.index('id="studioRatio"')])
 
 if __name__ == "__main__":
     unittest.main()
