@@ -38,7 +38,7 @@ function makeMinimalGlb() {
 }
 
 const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-webgl", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 const pageErrors = [];
 const assetEvents = [];
@@ -141,6 +141,10 @@ try {
   const editorPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   const editorGateErrors = [];
   const editorGateResponses = [];
+  const editorErrors = [];
+  const editorConsole = [];
+  editorPage.on("pageerror", error => editorErrors.push(error.message));
+  editorPage.on("console", message => { if (message.type() === "error") editorConsole.push(message.text()); });
   editorPage.on("pageerror", error => editorGateErrors.push(error.message));
   editorPage.on("response", response => { if (response.url().includes("/api/private-character-editor")) editorGateResponses.push({ status: response.status(), url: response.url() }); });
   await editorPage.goto(baseURL, { waitUntil: "domcontentloaded" });
@@ -160,13 +164,15 @@ try {
     console.log("PRIVATE_EDITOR_AUTH_DEBUG", JSON.stringify({ state, editorGateErrors, editorGateResponses }));
     throw error;
   }
-  await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
+  try {
+    await editorPage.locator("#stage canvas").waitFor({ state: "visible", timeout: 15000 });
+  } catch (error) {
+    const state = await editorPage.evaluate(() => ({ url: location.href, stage: document.querySelector("#stage")?.innerHTML.slice(0, 400), editorStatus: document.querySelector("#editorStatus")?.textContent }));
+    console.log("PRIVATE_EDITOR_CANVAS_DEBUG", JSON.stringify({ state, editorErrors, editorConsole, editorGateErrors, editorGateResponses }));
+    throw error;
+  }
   assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
   assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
-  const editorErrors = [];
-  const editorConsole = [];
-  editorPage.on("pageerror", error => editorErrors.push(error.message));
-  editorPage.on("console", message => { if (message.type() === "error") editorConsole.push(message.text()); });
   await editorPage.locator("#modelFile").setInputFiles({
     name: "frieren-smoke.glb",
     mimeType: "model/gltf-binary",
