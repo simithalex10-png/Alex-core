@@ -146,6 +146,21 @@ def get_job(job_id):
     return dict(row) if row else None
 
 
+def list_jobs(limit=20):
+    try:
+        limit = max(1, min(50, int(limit)))
+    except (TypeError, ValueError):
+        limit = 20
+    ensure_schema()
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,status,duration_seconds,aspect_ratio,attempts,
+            error,created_at,started_at,finished_at,
+            CASE WHEN video IS NULL THEN FALSE ELSE TRUE END AS has_video
+            FROM alex_gpu_jobs WHERE owner_id='owner'
+            ORDER BY created_at DESC LIMIT %s""", (limit,))
+        return [dict(row) for row in cur.fetchall()]
+
+
 def get_video(job_id):
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
