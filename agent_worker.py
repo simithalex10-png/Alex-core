@@ -88,12 +88,53 @@ def _final_report(task):
     return "\n".join(lines)[:5000], "ALEX CORE (local)"
 
 
+def _pull_request_ci_gate(task):
+    """Require live CI success on every branch opened by this mission before audit completion."""
+    branches = []
+    for step in task.get("steps", []):
+        try:
+            spec = json.loads(step.get("detail") or "{}")
+        except (TypeError, ValueError):
+            continue
+        if spec.get("tool") == "github_open_pull_request":
+            branches.append(str((spec.get("arguments") or {}).get("head") or ""))
+    for branch in branches:
+        if not branch:
+            return "blocked", "O PR não registrou uma branch verificável."
+        checked = any(
+            step.get("status") == "completed"
+            and (lambda spec: spec.get("tool") == "github_check_ci" and (spec.get("arguments") or {}).get("branch_name") == branch)(
+                json.loads(step.get("detail") or "{}"))
+            for step in task.get("steps", [])
+        )
+        if not checked:
+            return "blocked", "O plano abriu PR sem consultar o CI da branch " + branch + "."
+        try:
+            from agent_tools import github_check_ci
+            latest = github_check_ci(branch_name=branch)
+            overall = str(latest.get("overall") or "invalid")
+        except Exception as exc:
+            return "pending", "Não foi possível atualizar o CI da branch " + branch + " (" + type(exc).__name__ + ")."
+        if overall == "pending":
+            return "pending", "CI da branch " + branch + " continua em execução."
+        if overall != "success":
+            return "blocked", "CI da branch " + branch + " não foi aprovado (estado: " + overall + ")."
+    return "approved", ""
+
 def _audit_and_finish(task):
     """Auditoria Gemini obrigatória antes de consolidar ou replanejar uma missão."""
     from servidor import remote_chat
     from agent_autonomy import build_audit_messages, parse_audit_decision, build_replan_messages, validate_replan_payload
     task_id=task["id"]
     cycle=int(task.get("autonomy_cycle") or 0)
+    ci_state, ci_reason = _pull_request_ci_gate(task)
+    if ci_state == "pending":
+        agent_store.record_activity(task_id, "frieren", "ci_waiting", ci_reason)
+        return {"status":"waiting_ci","reason":"ci_pending"}
+    if ci_state == "blocked":
+        agent_store.hold_task_for_audit(task_id, ci_reason)
+        agent_store.record_activity(task_id, "frieren", "ci_not_approved", ci_reason)
+        return {"status":"paused","reason":"ci_not_approved"}
     existing=agent_store.list_agent_reviews(task_id,100)
     prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
     try:
