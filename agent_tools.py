@@ -1,5 +1,11 @@
 """Registro de ferramentas seguras e explicitamente permitidas para agentes."""
 import re
+import os
+import json
+import base64
+import urllib.parse
+import urllib.request
+import urllib.error
 from agent_core import build_plan
 
 PRIVATE_MEMORY_NAMESPACES = frozenset({"admin_adult_chat", "admin_creator_chat"})
@@ -15,6 +21,13 @@ TOOL_SPECS = [
     {"name":"analyze_text_file","description":"Analisa texto de arquivo fornecido explicitamente pelo administrador.","parameters":{"filename":"string","content":"string"},"permissions":["agent:file_read"],"risk":"medium","max_input_chars":20000},
     {"name":"task_history","description":"Lista tarefas anteriores do agente.","parameters":{"limit":"integer"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":20},
     {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
+    {"name":"github_list_files","description":"Lista arquivos do repositório ALEX CORE autorizado, em modo somente leitura.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
+    {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório autorizado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
+    {"name":"github_create_branch","description":"Cria uma branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
+    {"name":"github_commit_file","description":"Atualiza um arquivo permitido em branch autopilot/* usando SHA esperado e bloqueio de segredos.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
+    {"name":"github_open_pull_request","description":"Abre ou reutiliza um PR em rascunho de autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
+    {"name":"github_check_ci","description":"Consulta os checks Actions por SHA ou branch autopilot/*; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
+    {"name":"github_ci_details","description":"Consulta jobs e etapas de uma execução Actions; somente leitura.","parameters":{"run_id":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":20},
 ]
 
 
@@ -33,6 +46,13 @@ TOOL_ARGUMENTS = {
     "analyze_text_file": ({"content"},{"filename","content"}),
     "task_history": (set(),{"limit"}),
     "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
+    "github_list_files": (set(),{"path","ref"}),
+    "github_read_file": ({"path"},{"path","ref"}),
+    "github_create_branch": ({"branch_name"},{"branch_name"}),
+    "github_commit_file": ({"path","branch_name","content","message","expected_sha"},{"path","branch_name","content","message","expected_sha"}),
+    "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
+    "github_check_ci": (set(),{"commit_sha","branch_name"}),
+    "github_ci_details": ({"run_id"},{"run_id"}),
 }
 
 
@@ -45,9 +65,9 @@ def validate_tool_arguments(name, args):
     if set(args)-allowed or required-set(args):
         raise ValueError("Parâmetros ausentes ou não autorizados para "+name+".")
     for key,value in args.items():
-        if key == "limit":
-            if isinstance(value,bool) or not isinstance(value,int):
-                raise ValueError("O limite deve ser um número inteiro.")
+        if key in ("limit", "run_id"):
+            if isinstance(value,bool) or not isinstance(value,int) or (key == "run_id" and value < 1):
+                raise ValueError("O limite ou identificador deve ser um inteiro positivo.")
         elif not isinstance(value,str):
             raise ValueError("O parâmetro "+key+" deve ser texto.")
         elif len(value)>20000:
