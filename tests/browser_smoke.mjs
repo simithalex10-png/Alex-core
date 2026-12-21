@@ -102,6 +102,21 @@ try {
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
 
+  const editorPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  const unauthEditorStatus = await editorPage.evaluate(async url => {
+    const response = await fetch(url + "/api/private-character-editor", { cache: "no-store" });
+    return response.status;
+  }, baseURL);
+  assert.equal(unauthEditorStatus, 401, "private editor content must require server authentication");
+  const editorGate = await editorPage.goto(baseURL + "/private-character-editor.html", { waitUntil: "domcontentloaded" });
+  assert.equal(editorGate?.status(), 200, "private editor login gate must load");
+  await editorPage.locator("#password").fill(process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password");
+  await editorPage.locator("#login button[type=submit]").click();
+  await editorPage.locator("#stage").waitFor({ state: "visible", timeout: 10000 });
+  assert.ok(await editorPage.locator("#modelFile").count(), "authenticated editor must expose model import");
+  assert.match(await editorPage.locator("#editorStatus").innerText(), /Importe um modelo|Autenticação concluída/);
+  await editorPage.close();
+
   await page.locator("#adminNav").click();
   await page.locator("#admin.page.active").waitFor({ state: "visible" });
 
