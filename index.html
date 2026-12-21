@@ -217,6 +217,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .frieren-3d-tools .btn{font-size:11px;padding:9px 11px}
 .frieren-3d-tools input[type=file]{display:none}
 .frieren-3d-status{font-size:11px;color:var(--muted);line-height:1.5}
+#frieren3dAttribution{font-size:10px;color:#c9b3f4;text-decoration:underline;text-underline-offset:3px}
 .frieren-3d-light{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--muted);width:100%}
 .frieren-3d-light input{flex:1;min-width:100px;accent-color:#b99aff}
 @media(max-width:760px){#frieren3dMount{min-height:54dvh}.frieren-3d-tools{gap:6px}}
@@ -319,6 +320,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
      <label class="frieren-3d-light" for="frieren3dLight"><span>Iluminação</span><input id="frieren3dLight" type="range" min="0.2" max="2.5" step="0.1" value="1.4"></label>
      <div class="frieren-animation-row"><label for="frieren3dAnimation">Animação disponível no arquivo</label><select id="frieren3dAnimation"><option value="">Nenhum clipe carregado</option></select><button class="btn" id="frieren3dPlay" type="button">Reproduzir</button><button class="btn" id="frieren3dStop" type="button">Parar</button></div>
      <div class="frieren-3d-status" id="frieren3dStatus" role="status">Avatar 2D ativo. Importe um VRM ou GLB autocontido uma vez para ativar a visualização 3D. O modelo será salvo neste aparelho e restaurado automaticamente nas próximas visitas. Expressões e animações dependem dos recursos reais do arquivo.</div>
+     <a id="frieren3dAttribution" href="https://sketchfab.com/3d-models/vrchat-frieren-7a8121c761644ab6b88b95a45351253e" target="_blank" rel="noopener noreferrer" hidden>Créditos, modelo e licença CC BY · VRChat Preview / Sketchfab</a>
     </div>
    </div>
    </details>
@@ -619,12 +621,13 @@ function showFrieren3DPreview(){
  frieren3dActive=true;
  $('portrait').classList.add('three-d-active');
  $('frieren3dFallback').hidden=false;
+ $('frieren3dAttribution').hidden=false;
  setFrieren3DStatus('Prévia 3D externa carregada do Sketchfab. Modelo de VRChat publicado por VRChat Preview sob CC BY. Esta prévia permite girar/visualizar, mas não importa a malha para edição de roupas nem garante rig ou animações disponíveis. Crédito: VRChat Preview · Sketchfab. O modelo é fan art e não é oficial.');
 }
 $('frieren3dPreview').addEventListener('click',showFrieren3DPreview);
 $('frieren3dLoad').addEventListener('click',()=>$('frieren3dFile').click());
 $('frieren3dFile').addEventListener('change',event=>loadFrieren3DFile(event.target.files?.[0]));
-$('frieren3dFallback').addEventListener('click',()=>{frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece salvo quando foi importado localmente.');});
+$('frieren3dFallback').addEventListener('click',()=>{frieren3dEmbedFrame?.remove();frieren3dEmbedFrame=null;$('portrait').classList.remove('three-d-active');frieren3dActive=false;frieren3dRuntime?.setActive(false);$('frieren3dFallback').hidden=true;$('frieren3dAttribution').hidden=true;setFrieren3DStatus('Avatar 2D ativo. O modelo 3D permanece salvo quando foi importado localmente.');});
 $('frieren3dLight').addEventListener('input',event=>frieren3dRuntime?.setLightIntensity(event.target.value));
 function refreshFrieren3DAssetControls(){
  const select=$('frieren3dAnimation');if(!select)return;
