@@ -104,7 +104,7 @@ GITHUB_SECRET_PATTERNS = (
     re.compile(r"\bAIza[0-9A-Za-z_-]{30,}\b"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b"),
-    re.compile(r"(?im)^\s*(?:api[_-]?key|secret|token|password)\s*[:=]\s*[\"']?[^\"'\s]{12,}"),
+    re.compile(r"(?im)^\s*(?:[A-Z0-9_]*_)?(?:api[_-]?key|secret|token|password)\s*[:=]\s*[\"']?[^\"'\s]{12,}"),
 )
 
 def _github_repo():
@@ -128,7 +128,7 @@ def _github_safe_path(path, allow_root=False):
     if any(part in (".git", ".ssh") for part in parts):
         raise PermissionError("Este caminho não está disponível para o Autopilot.")
     if (basename in GITHUB_BLOCKED_NAMES or any(part.startswith(".env") for part in parts)
-            or any(term in part for part in parts for term in ("secret", "credential", "private_key", "token"))
+            or any(term in part for part in parts for term in ("secret", "credential", "private_key", "token", "api_key", "apikey", "access_key"))
             or basename.endswith((".pem", ".key", ".p12", ".pfx"))):
         raise PermissionError("Arquivos de credenciais e segredos não podem ser acessados.")
     return value
