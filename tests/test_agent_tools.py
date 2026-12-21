@@ -175,6 +175,30 @@ class AgentToolTests(unittest.TestCase):
         self.assertEqual(request.call_count, 0)
 
     @patch("agent_tools._github_write_request")
+    def test_github_branch_creation_uses_main_and_never_writes_to_it(self, request):
+        from agent_tools import github_create_branch
+        request.side_effect = [ValueError("not found"), {"object": {"sha": "a" * 40}},
+                              {"ref": "refs/heads/autopilot/repair-3d"}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_create_branch("autopilot/repair-3d")
+        self.assertTrue(result["created"])
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(request.call_args_list[-1].args[0], "POST")
+        self.assertEqual(request.call_args_list[-1].args[2]["ref"], "refs/heads/autopilot/repair-3d")
+
+    @patch("agent_tools._github_write_request")
+    def test_github_commit_updates_only_the_expected_sha(self, request):
+        from agent_tools import github_commit_file
+        request.side_effect = [None, {"sha": "b" * 40},
+            {"commit": {"sha": "c" * 40}, "content": {"sha": "d" * 40}}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_commit_file("agent_tools.py", "autopilot/repair-3d",
+                "print('safe')", "Fix safe issue", "b" * 40)
+        self.assertEqual(result["commit_sha"], "c" * 40)
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(request.call_args_list[-1].args[0], "PUT")
+        self.assertEqual(request.call_args_list[-1].args[2]["sha"], "b" * 40)
+    @patch("agent_tools._github_write_request")
     def test_github_pull_request_is_draft_and_idempotent(self, request):
         from agent_tools import github_open_pull_request
         request.side_effect = [None, [], {"number": 74, "html_url": "https://github.com/example/repo/pull/74", "draft": True}]
