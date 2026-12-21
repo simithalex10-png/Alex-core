@@ -57,10 +57,37 @@ class MuseMCPTests(unittest.TestCase):
         status, body = self.request("tools/list")
         self.assertEqual(status, 200)
         names = {tool["name"] for tool in body["result"]["tools"]}
-        self.assertEqual(names, {"alex_status", "list_tasks", "get_task", "list_agent_messages", "submit_task"})
+        self.assertEqual(names, {"alex_status", "list_tasks", "get_task", "submit_task"})
         self.assertNotIn("deploy", names)
         self.assertNotIn("shell", names)
 
+    def test_task_reads_only_expose_operational_metadata(self):
+        sensitive = {
+            "id": "task-1", "agent_id": "frieren", "title": "Safe title",
+            "description": "PRIVATE USER DESCRIPTION", "result": "PRIVATE RESULT",
+            "error": "PRIVATE ERROR", "approved_by": "owner",
+            "steps_total": 1, "steps_done": 0,
+            "steps": [{"id": "step-1", "title": "Safe step", "status": "pending",
+                       "detail": "PRIVATE TOOL ARGUMENTS", "result": "PRIVATE STEP RESULT"}],
+            "activity": [{"detail": "PRIVATE ACTIVITY LOG"}],
+        }
+        with patch("agent_store.list_tasks", return_value=[sensitive]), patch("agent_store.get_task", return_value=sensitive):
+            status, listed = self.request("tools/call", {"name": "list_tasks", "arguments": {}})
+            status2, fetched = self.request("tools/call", {"name": "get_task", "arguments": {"task_id": "task-1"}})
+        self.assertEqual(status, 200)
+        self.assertEqual(status2, 200)
+        for response in (listed, fetched):
+            payload = response["result"]["content"][0]["text"]
+            for forbidden in ("PRIVATE USER DESCRIPTION", "PRIVATE RESULT", "PRIVATE ERROR",
+                              "PRIVATE TOOL ARGUMENTS", "PRIVATE STEP RESULT", "PRIVATE ACTIVITY LOG"):
+                self.assertNotIn(forbidden, payload)
+        self.assertIn("Safe title", listed["result"]["content"][0]["text"])
+        self.assertIn("Safe step", fetched["result"]["content"][0]["text"])
+
+    def test_agent_message_export_is_not_exposed(self):
+        status, body = self.request("tools/call", {"name": "list_agent_messages", "arguments": {}})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"])
     def test_unknown_method_returns_jsonrpc_error(self):
         status, body = self.request("resources/list")
         self.assertEqual(status, 200)
