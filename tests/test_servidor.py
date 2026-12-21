@@ -114,6 +114,12 @@ class CoreApiTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertTrue(response.headers.get("Content-Type", "").startswith(expected_type))
 
+    def test_static_page_csp_allows_only_the_trusted_sketchfab_embed_origin(self):
+        with urllib.request.urlopen(self.base + "/", timeout=5) as response:
+            policy = response.headers.get("Content-Security-Policy", "")
+            self.assertIn("frame-src https://sketchfab.com", policy)
+            self.assertIn("frame-ancestors 'none'", policy)
+            self.assertNotIn("frame-src https:", policy.replace("frame-src https://sketchfab.com", ""))
     def test_static_asset_resolver_rejects_source_files_and_path_traversal(self):
         self.assertIsNone(servidor.resolve_static_asset("/servidor.py"))
         self.assertIsNone(servidor.resolve_static_asset("/../servidor.py"))
