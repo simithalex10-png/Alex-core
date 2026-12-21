@@ -11,7 +11,7 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
 - Histórico local separado por personagem e APIs protegidas para conversas persistentes.
-- Frieren como companheira visual 2D, com animação e síntese de voz nativa do navegador.
+- Frieren como companheira visual 2D, com prévia 3D provisória incorporada, importador local VRM/GLB, animação e síntese de voz nativa do navegador. A prévia Sketchfab é somente visualização, não um modelo local editável; consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md).
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
 ## Implantar para usar no iPhone
