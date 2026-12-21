@@ -72,6 +72,40 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("$('visionVideoGenerate').disabled=true", html)
         self.assertIn("Configure as credenciais do Google Cloud e o bucket GCS", html)
 
+    def test_navigation_targets_exist_and_are_reachable(self):
+        import re
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        targets = set(re.findall(r'data-page=["\']([^"\']+)["\']', html))
+        sections = set(re.findall(r'<section\b[^>]*\bid=["\']([^"\']+)["\']', html))
+        self.assertTrue(targets)
+        self.assertTrue(targets.issubset(sections))
+        self.assertTrue({"chat", "companion", "characters", "vision", "admin"}.issubset(targets))
+
+    def test_dom_ids_are_unique_and_enabled_id_buttons_have_a_handler_or_form(self):
+        import re
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        scripts = "\n".join(match.group(1) for match in re.finditer(
+            r'<script\\b[^>]*>([\\s\\S]*?)</script>', html, re.IGNORECASE
+        ))
+        tags = list(re.finditer(r'<button\\b([^>]*)>', html, re.IGNORECASE))
+        ids = re.findall(r'<(?:section|div|button|form|input|select|textarea|video|span|p|img|nav|header|label)\\b[^>]*\\bid=["\']([^"\']+)["\'][^>]*>', html, re.IGNORECASE)
+        self.assertEqual(len(ids), len(set(ids)), "DOM IDs must be unique")
+        for tag in tags:
+            attrs = tag.group(1)
+            match = re.search(r'\\bid=["\']([^"\']+)["\']', attrs)
+            if not match or re.search(r'\\bdisabled(?:\\s|$)', attrs):
+                continue
+            button_id = match.group(1)
+            # Submit controls are wired through their containing form.
+            if re.search(r'\\btype=["\']submit["\']', attrs):
+                continue
+            self.assertIn(button_id, scripts, f"Enabled button #{button_id} has no script reference")
+
+    def test_disabled_controls_explain_their_prerequisites(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("Figurinos listados conforme a especificação", html)
+        self.assertIn("Configure as credenciais do Google Cloud e o bucket GCS", html)
+
 
 if __name__ == "__main__":
     unittest.main()
