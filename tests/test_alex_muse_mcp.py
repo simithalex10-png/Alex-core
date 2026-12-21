@@ -1,0 +1,71 @@
+import os
+import unittest
+from unittest.mock import patch
+
+import alex_muse_mcp
+
+
+class MuseMCPTests(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {"ALEX_MUSE_MCP_TOKEN": "test-secret"})
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def request(self, method, params=None, request_id=1):
+        payload = {"jsonrpc": "2.0", "id": request_id, "method": method}
+        if params is not None:
+            payload["params"] = params
+        return alex_muse_mcp.handle(payload, "Bearer test-secret")
+
+    def test_rejects_missing_or_invalid_bearer(self):
+        status, body = alex_muse_mcp.handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, "")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_initialize_advertises_tools(self):
+        status, body = self.request("initialize")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["result"]["serverInfo"]["name"], "alex-core-muse-bridge")
+        self.assertTrue(body["result"]["capabilities"]["tools"])
+
+    def test_tools_list_is_narrow_and_has_no_deploy_or_shell_tools(self):
+        status, body = self.request("tools/list")
+        self.assertEqual(status, 200)
+        names = {tool["name"] for tool in body["result"]["tools"]}
+        self.assertEqual(names, {"alex_status", "list_tasks", "get_task", "list_agent_messages", "submit_task"})
+        self.assertNotIn("deploy", names)
+        self.assertNotIn("shell", names)
+
+    def test_unknown_method_returns_jsonrpc_error(self):
+        status, body = self.request("resources/list")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["error"]["code"], -32601)
+
+    def test_submit_task_creates_pending_approval_only(self):
+        plan = {"title": "Auditar conectores", "description": "Revisar segurança do conector Muse.", "risk": "low", "steps": []}
+        with patch("agent_engine.build_intelligent_plan", return_value=plan), patch(
+            "agent_store.create_task", return_value={"id": "task-123", "title": "Auditar conectores", "status": "pending_approval"}
+        ) as create:
+            status, body = self.request("tools/call", {"name": "submit_task", "arguments": {
+                "title": "Auditar conectores", "description": "Revisar segurança do conector Muse."
+            }})
+        self.assertEqual(status, 200)
+        self.assertFalse(body["result"].get("isError", False))
+        self.assertEqual(create.call_count, 1)
+        self.assertEqual(body["result"]["content"][0]["type"], "text")
+        self.assertIn("pending_approval", body["result"]["content"][0]["text"])
+        self.assertIn("Nenhuma etapa foi executada", body["result"]["content"][0]["text"])
+
+    def test_tool_rejects_extra_arguments(self):
+        status, body = self.request("tools/call", {"name": "get_task", "arguments": {
+            "task_id": "task-1", "admin_password": "not-allowed"
+        }})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["result"]["isError"])
+
+
+if __name__ == "__main__":
+    unittest.main()
