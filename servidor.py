@@ -36,6 +36,8 @@ import cinematic_core
 import creative_agents
 import video_engine
 import asset_storage
+import gpu_jobs
+import gpu_pool
 
 PROVIDER_DIAGNOSTICS = threading.local()
 
@@ -801,6 +803,55 @@ class Handler(BaseHTTPRequestHandler):
                 "postgres_fallback_limit_bytes": 128 * 1024 * 1024,
                 "private_objects_only": True})
             return
+        if path == "/api/creative/gpu/pool":
+            if not self.require_access():
+                return
+            try:
+                self.send_json(200, {"pool": gpu_pool.snapshot()})
+            except Exception as exc:
+                print("[ALEX GPU] Estado do pool indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível consultar o pool GPU."})
+            return
+        if path == "/api/creative/gpu/jobs/download":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            job_id = query.get("id", [""])[0].strip()
+            if not job_id:
+                self.send_json(400, {"error": "Informe id da tarefa."})
+                return
+            try:
+                raw = gpu_jobs.get_video(job_id)
+                if not raw:
+                    self.send_json(404, {"error": "Vídeo ainda não está disponível."})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", 'attachment; filename="alex-core-gpu-video.mp4"')
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except Exception as exc:
+                self.send_json(503, {"error": "Não foi possível entregar o vídeo GPU."})
+            return
+        if path == "/api/creative/gpu/jobs":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            job_id = query.get("id", [""])[0].strip()
+            try:
+                if job_id:
+                    job = gpu_jobs.get_job(job_id)
+                    self.send_json(200 if job else 404, {"job": job} if job else {"error": "Tarefa não encontrada."})
+                else:
+                    self.send_json(200, {"jobs": gpu_jobs.list_jobs()})
+            except Exception as exc:
+                print("[ALEX GPU] Histórico de tarefas indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível consultar a fila GPU."})
+            return
         if path == "/api/creative/video/providers":
             if not self.require_access():
                 return
@@ -1270,12 +1321,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.require_access():
+        worker_route = request_path.startswith("/api/creative/gpu/worker/")
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not worker_route and not self.require_access():
             return
-        if (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate")) and not self.allow_chat_request():
+        if not worker_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.allow_chat_request():
@@ -1286,7 +1338,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY
+        body_limit = 45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY)
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
@@ -1294,6 +1346,72 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo da solicitação deve ser um objeto JSON."})
+                return
+            if worker_route:
+                expected_worker_token = os.environ.get("ALEX_GPU_WORKER_TOKEN", "").strip()
+                supplied_worker_token = self.headers.get("X-Alex-GPU-Token", "").strip()
+                if not expected_worker_token:
+                    self.send_json(503, {"error": "Worker GPU ainda não foi habilitado pelo administrador."})
+                    return
+                if not hmac.compare_digest(supplied_worker_token.encode("utf-8"), expected_worker_token.encode("utf-8")):
+                    self.send_json(401, {"error": "Credencial de worker inválida."})
+                    return
+                try:
+                    worker_id = str(data.get("worker_id") or "")[:80]
+                    if request_path.endswith("/heartbeat"):
+                        result = gpu_pool.heartbeat(
+                            worker_id, data.get("provider", "manual"),
+                            data.get("device_name", ""), data.get("vram_gb", 0),
+                            data.get("slots", 1), data.get("capabilities", []))
+                        self.send_json(200, {"ok": True, "worker": result})
+                    elif request_path.endswith("/claim"):
+                        pool = gpu_pool.snapshot()
+                        worker = next((item for item in pool["workers"] if item["worker_id"] == worker_id and item["status"] == "online"), None)
+                        if not worker:
+                            self.send_json(409, {"error": "Worker offline. Envie heartbeat antes de buscar tarefas."})
+                            return
+                        available = [item for item in pool["workers"]
+                            if item["status"] == "online"
+                            and int(item.get("running_jobs") or 0) < int(item.get("slots") or 1)]
+                        if available and available[0]["worker_id"] != worker_id:
+                            self.send_json(200, {"job": None, "reason": "another_worker_has_priority", "retry_after_seconds": 15})
+                            return
+                        if int(worker.get("running_jobs") or 0) >= int(worker.get("slots") or 1):
+                            self.send_json(200, {"job": None, "reason": "worker_at_capacity", "retry_after_seconds": 15})
+                            return
+                        self.send_json(200, {"job": gpu_jobs.claim_job(worker_id), "retry_after_seconds": 15})
+                    else:
+                        import base64 as _base64
+                        status = str(data.get("status") or "")
+                        encoded = str(data.get("video_base64") or "")
+                        try:
+                            raw_video = _base64.b64decode(encoded, validate=True) if encoded else b""
+                        except Exception:
+                            self.send_json(400, {"error": "video_base64 inválido."})
+                            return
+                        result = gpu_jobs.finish_job(
+                            data.get("job_id"), worker_id, status,
+                            video=raw_video if status == "succeeded" else None,
+                            error=data.get("error"))
+                        self.send_json(200, {"ok": True, "job": result})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX GPU] Operação do worker falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Falha ao processar operação do worker GPU."})
+                return
+            if request_path == "/api/creative/gpu/jobs":
+                try:
+                    job = gpu_jobs.create_job(
+                        data.get("prompt"),
+                        duration_seconds=data.get("duration_seconds", 5),
+                        aspect_ratio=data.get("aspect_ratio", "16:9"))
+                    self.send_json(202, {"ok": True, "job": job, "pool_status": gpu_pool.snapshot()["status"]})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX GPU] Não foi possível enfileirar tarefa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Fila GPU indisponível. Verifique o banco de dados."})
                 return
             if request_path == "/api/voice/synthesize":
                 try:

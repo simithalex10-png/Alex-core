@@ -1,0 +1,9 @@
+# Instale no runtime GPU, não no serviço web Render.
+torch
+torchvision
+torchaudio
+huggingface_hub[cli]
+transformers
+accelerate
+safetensors
+diffusers
