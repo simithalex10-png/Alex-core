@@ -224,6 +224,14 @@ class AgentToolTests(unittest.TestCase):
         self.assertEqual(result["overall"], "success")
         self.assertEqual(result["latest_workflow_runs"][0]["id"], 11)
         self.assertTrue(result["read_only"])
+    def test_readonly_github_calls_use_optional_server_token_without_exposing_it(self):
+        from agent_tools import _github_read_headers
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token-value"}):
+            headers = _github_read_headers()
+        self.assertEqual(headers["Authorization"], "Bearer test-token-value")
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": ""}):
+            headers = _github_read_headers()
+        self.assertNotIn("Authorization", headers)
     def test_github_write_fails_closed_without_server_token(self):
         from agent_tools import github_create_branch
         with patch.dict("os.environ", {}, clear=True):
