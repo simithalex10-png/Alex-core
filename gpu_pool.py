@@ -85,6 +85,9 @@ def worker_is_active(worker_id):
 
 
 def snapshot():
+    # A fila também precisa existir antes de consultar os contadores do pool.
+    import gpu_jobs
+    gpu_jobs.ensure_schema()
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT w.worker_id,w.provider,w.device_name,w.vram_gb,
@@ -97,6 +100,11 @@ def snapshot():
             FROM alex_gpu_workers w
             ORDER BY CASE WHEN w.status='online' AND
               w.last_seen > NOW() - (%s * INTERVAL '1 second') THEN 0 ELSE 1 END,
+              CASE WHEN (SELECT COUNT(*) FROM alex_gpu_jobs j
+                WHERE j.status='running' AND j.worker_id=w.worker_id) >= w.slots
+                THEN 1 ELSE 0 END,
+              (SELECT COUNT(*)::float FROM alex_gpu_jobs j
+                WHERE j.status='running' AND j.worker_id=w.worker_id) / GREATEST(w.slots,1),
               w.last_seen DESC LIMIT %s""",
             (HEARTBEAT_TTL_SECONDS, HEARTBEAT_TTL_SECONDS, MAX_WORKERS))
         workers = [dict(row) for row in cur.fetchall()]
