@@ -93,8 +93,10 @@ try {
     ttsRequested = true;
     await route.fulfill({ status: 200, contentType: "audio/wav", body: wav });
   });
+  const ttsRequest = page.waitForRequest(request => request.url().endsWith("/api/voice/synthesize"));
   await page.locator("#voiceTest").click();
-  await page.waitForFunction(() => /Voz neural Gemini|precisa de um toque|Tocar voz da Frieren/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
+  await ttsRequest;
+  await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Áudio gerado\. Toque em/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
   assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
   page.once("dialog", dialog => dialog.dismiss());
   await page.locator("#voiceModeButton").click();
