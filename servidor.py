@@ -812,6 +812,31 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX GPU] Estado do pool indisponível: " + type(exc).__name__, flush=True)
                 self.send_json(503, {"error": "Não foi possível consultar o pool GPU."})
             return
+        if path == "/api/creative/gpu/jobs/download":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            job_id = query.get("id", [""])[0].strip()
+            if not job_id:
+                self.send_json(400, {"error": "Informe id da tarefa."})
+                return
+            try:
+                raw = gpu_jobs.get_video(job_id)
+                if not raw:
+                    self.send_json(404, {"error": "Vídeo ainda não está disponível."})
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "video/mp4")
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", 'attachment; filename="alex-core-gpu-video.mp4"')
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except Exception as exc:
+                self.send_json(503, {"error": "Não foi possível entregar o vídeo GPU."})
+            return
         if path == "/api/creative/gpu/jobs":
             if not self.require_access():
                 return
