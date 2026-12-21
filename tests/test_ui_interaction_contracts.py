@@ -44,9 +44,9 @@ class UIInteractionContractTests(unittest.TestCase):
         cls.scripts = "\n".join(
             match.group(1)
             for match in re.finditer(
-                r"<script\\b[^>]*>([\\s\\S]*?)</script>",
+                r"<script[^>]*>(.*?)</script>",
                 cls.html,
-                re.IGNORECASE,
+                re.IGNORECASE | re.DOTALL,
             )
         )
 
