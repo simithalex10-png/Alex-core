@@ -638,8 +638,17 @@ def verify_admin_password(supplied):
 
 
 def admin_session_signing_secret():
-    """Uses the stored hash as the signing secret so password changes revoke old sessions."""
-    return admin_password_credential()[1]
+    """Derives a session key from a separate server secret and the current credential."""
+    credential = admin_password_credential()[1]
+    if not credential:
+        return ""
+    server_secret = os.environ.get("ALEX_SESSION_SIGNING_KEY", "").strip()
+    if server_secret:
+        return hmac.new(
+            server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+    # Transitional fallback for existing deployments; configure the separate key in production.
+    return credential
 
 
 def create_admin_session_token(password, issued_at=None):
