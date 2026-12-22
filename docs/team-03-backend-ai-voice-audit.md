@@ -61,5 +61,5 @@ Portanto, streaming em tempo real ainda não está implementado. Não foi marcad
 
 - Foram adicionados testes de regressão para o registro/execução pública de `/api/frieren/action`, incluindo rate limit.
 - Foi adicionado contrato de segurança para exigir sessão na síntese neural e confirmar que o frontend envia o token.
-- A execução local dos testes e a confirmação do CI ainda precisam ser verificadas nesta branch. Testes de integração com Google Cloud dependem de credenciais externas e não serão simulados como sucesso.
+- No primeiro CI do PR, a suíte Python e a validação JavaScript passaram; o smoke test Chromium falhou ao esperar a resposta simulada do chat ficar visível, embora o elemento estivesse no DOM em estado oculto. É uma falha de navegação/visibilidade da interface a investigar com a Equipe 02, não um teste de áudio/IA. As alterações posteriores de provisionamento da voz personalizada e recuperação de áudio foram adicionadas depois dessa execução e ainda não receberam uma execução CI própria. A tentativa de clonar o repositório para executar localmente não foi possível porque o ambiente de execução não tem resolução de rede para github.com. Testes de integração com Google Cloud dependem de credenciais externas e não serão simulados como sucesso.
 - Nenhum merge, deploy, alteração de secrets ou publicação em produção foi executado.
