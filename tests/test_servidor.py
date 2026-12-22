@@ -26,6 +26,9 @@ class CoreApiTests(unittest.TestCase):
 
     def setUp(self):
         self.env = patch.dict(os.environ, {
+            # Keep tests isolated from production's Argon2id hash and signing secret.
+            "ALEX_ACCESS_PASSWORD_HASH": "",
+            "ALEX_SESSION_SIGNING_KEY": "",
             "ALEX_ACCESS_PASSWORD": "test-admin-password",
             "GEMINI_API_KEY": "test-key",
             "GEMINI_MODEL": "gemini-test-model",
