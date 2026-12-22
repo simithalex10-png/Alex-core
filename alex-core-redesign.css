@@ -1449,7 +1449,7 @@ main:focus{outline:none}
   .shell>aside{
     position:relative!important;top:auto!important;height:auto!important;min-height:0!important;
     padding:9px 12px 8px!important;border-right:0!important;border-bottom:1px solid rgba(190,120,255,.16);
-    background:rgba(8,5,15,.94)!important;
+    background:rgba(8,5,15,.94)!important;backdrop-filter:none!important;
   }
   .brand{padding:1px 4px 7px!important}
   .nav-caption{display:none!important}
