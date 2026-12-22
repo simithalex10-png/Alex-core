@@ -35,7 +35,7 @@ O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para a
 | Variável | Uso |
 |---|---|
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
-| `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
+| `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-3.1-flash-image` |
 | `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
 | `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud usado pelo Vertex AI TTS |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account com permissão Vertex AI User; também usado pelo Veo |
