@@ -1442,7 +1442,7 @@ async function startLiveVoiceMode(){
   const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   liveMediaStream=stream;
-  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:'Achernar',persona:livePersona()})});
+  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:$('liveVoiceSelect').value||'Achernar',persona:livePersona()})});
   const credentials=await response.json();
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
   liveInteractionId=credentials.interactionId;
