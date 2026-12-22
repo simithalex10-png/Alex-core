@@ -46,7 +46,7 @@ function init(){scene=new THREE.Scene();scene.background=new THREE.Color('#100d1
 async function loadFile(fileList){
  const files=Array.from(fileList||[]);
  if(!files.length)return;
- const file=files.find(candidate=>{const name=candidate.name.toLowerCase();return name.endsWith('.glb')||name.endsWith('.gltf')});
+ const file=files.find(candidate=>{const name=candidate.name.toLowerCase();return name.endsWith('.glb')||name.endsWith('.gltf')||name.endsWith('.vrm')});
  if(!file){status('Selecione um arquivo principal GLB ou GLTF.');return}
  const token=++modelLoadToken;
  status(file.name.toLowerCase().endsWith('.gltf')?'Carregando GLTF e arquivos associados…':'Carregando modelo…');
@@ -77,7 +77,7 @@ async function loadFile(fileList){
    return rawUrl;
   });
   const loader=new GLTFLoader(manager);loader.register(parser=>new VRMLoaderPlugin(parser));
-  const source=file.name.toLowerCase().endsWith('.glb')?await file.arrayBuffer():await file.text();
+  const source=/\.(glb|vrm)$/i.test(file.name)?await file.arrayBuffer():await file.text();
   const gltf=await loader.parseAsync(source,'');
   if(token!==modelLoadToken){disposeModelResources(gltf.scene);return}
   if(root){
