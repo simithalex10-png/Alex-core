@@ -7,14 +7,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UIContractTests(unittest.TestCase):
-    def test_frieren_neural_tts_is_the_only_default_speech_output(self):
+    def test_frieren_neural_tts_is_primary_with_device_voice_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("/api/voice/synthesize", html)
         self.assertIn("voiceOn=true", html)
         self.assertIn("voice:'Achernar'", html)
         self.assertIn("Gemini TTS", html)
-        self.assertNotIn("speechSynthesis", html)
-        self.assertNotIn("SpeechSynthesisUtterance", html)
+        self.assertIn("function speakWithBrowser(text)", html)
+        self.assertIn("new SpeechSynthesisUtterance(text)", html)
+        self.assertIn("if(!speakWithBrowser(spoken))", html)
+        speech_flow = html[html.index("async function speak(text)"):html.index("function startVoiceListening")]
+        self.assertIn("fetch('/api/voice/synthesize'", speech_flow)
+        self.assertNotIn("speechSynthesis.speak", speech_flow)
 
     def test_homepage_uses_primary_frieren_portrait_with_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")

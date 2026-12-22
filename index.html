@@ -1332,6 +1332,24 @@ async function talk(message,target='chat'){
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
+function speakWithBrowser(text){
+ if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window))return false;
+ try{
+  window.speechSynthesis.cancel();
+  const utterance=new SpeechSynthesisUtterance(text);
+  const voices=window.speechSynthesis.getVoices();
+  const pt=voices.filter(v=>/^pt[-_]BR$/i.test(v.lang||''));
+  const preferred=pt.find(v=>/luciana|francisca|maria|brasil|portugu[eê]s/i.test(v.name||''))||pt[0];
+  if(preferred)utterance.voice=preferred;
+  utterance.lang=preferred?.lang||'pt-BR';utterance.rate=1;utterance.pitch=1.02;utterance.volume=1;
+  utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando'};
+  utterance.onend=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive&&!liveSession)startVoiceListening()};
+  utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);if(voiceModeActive)startVoiceListening()};
+  window.speechSynthesis.speak(utterance);
+  $('voiceStatus').textContent='Voz neural indisponível; usando a voz pt-BR deste dispositivo.';
+  return true;
+ }catch(error){console.warn('Fallback de voz do navegador indisponível:',error);return false}
+}
 async function speak(text){
  const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
  try{
@@ -1346,7 +1364,10 @@ async function speak(text){
   audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
   audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado. Tente ouvir novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.remove();if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive)startVoiceListening()};
   try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
- }catch(error){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast(error.message||'Falha na voz neural da Frieren.')}
+ }catch(error){
+  console.warn('Gemini TTS indisponível:',error.message||error);
+  if(!speakWithBrowser(spoken)){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast('A voz neural e a voz do navegador estão indisponíveis.')}
+ }
 }
 function startVoiceListening(){
  if(!voiceModeActive||working||(frierenAudio&&!frierenAudio.paused)||!voiceRecognition)return;

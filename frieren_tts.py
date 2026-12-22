@@ -1,28 +1,19 @@
-"""Gemini 3.8 TTS through the supported GenerateContent API."""
+"""Google Cloud Vertex AI Gemini 3.8 TTS adapter for ALEX CORE."""
 import base64
 import json
 import os
 import re
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 
-BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
-VOICE_DISPLAY_NAME = "ALEX CORE Frieren"
-VOICE_DESIGN_PROMPT = (
-    "An original adult feminine Brazilian Portuguese voice in a relaxed middle register, soft and clear, "
-    "serene and introspective with restrained warmth. The delivery feels naturally unhurried but conversational, "
-    "with subtle dry irony and gentle emotional nuance; never childish, shrill, breathy, theatrical, or robotic. "
-    "Create a distinctive, consistent vocal identity for a calm, observant fantasy companion."
-)
 VOICE_STYLE = "Natural Brazilian Portuguese, calm and conversational, with restrained warmth and subtle emotional nuance."
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
+CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
 _cached_voice_id = None
-_voice_lock = threading.Lock()
 
 
 class SpeechSynthesisError(RuntimeError):
@@ -30,14 +21,6 @@ class SpeechSynthesisError(RuntimeError):
         super().__init__(message)
         self.status = status
         self.upstream_code = upstream_code
-
-
-def _api_key():
-    for name in ("GEMINI_API_KEY", "Key.grmini", "gemini.ia"):
-        value = os.environ.get(name, "").strip()
-        if value:
-            return value
-    return ""
 
 
 def _model_name():
@@ -54,29 +37,58 @@ def build_tts_payload(text, voice=FALLBACK_VOICE):
     if len(text) > MAX_TEXT_CHARS:
         text = text[:MAX_TEXT_CHARS]
     voice = str(voice or FALLBACK_VOICE).strip()
-    if not re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|[A-Za-z][A-Za-z0-9_-]{1,80})", voice):
+    if not re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|voicekey_[A-Za-z0-9_-]{6,}|[A-Za-z][A-Za-z0-9_-]{1,80})", voice):
         raise SpeechSynthesisError("Identificador de voz configurado inválido.", 503)
     return {
-        "contents": [{
-            "role": "user",
-            "parts": [{
-                "text": text,
-                "speechMetadata": {"style": VOICE_STYLE},
-            }],
-        }],
-        "generationConfig": {
-            "responseModalities": ["AUDIO"],
-            "speechConfig": {"voiceConfig": {"voice": voice}},
-        },
+        "contents": [{"role": "user", "parts": [{"text": text, "speechMetadata": {"style": VOICE_STYLE}}]}],
+        "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {"voice": voice}}},
     }
 
 
-def _request_json(path, key, method="GET", payload=None, timeout=30):
-    body = None if payload is None else json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    request = urllib.request.Request(
-        BASE_URL + path, data=body, method=method,
-        headers={"Content-Type": "application/json", "Accept": "application/json", "x-goog-api-key": key},
-    )
+def _credentials():
+    """Use a Google Cloud service account, GOOGLE_APPLICATION_CREDENTIALS, or ADC."""
+    try:
+        from google.auth.transport.requests import Request
+        from google.oauth2 import service_account
+        raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+        if raw:
+            info = json.loads(raw)
+            if not isinstance(info, dict) or info.get("type") != "service_account":
+                raise ValueError("invalid service account")
+            credentials = service_account.Credentials.from_service_account_info(info, scopes=[CLOUD_PLATFORM_SCOPE])
+            inferred_project = str(info.get("project_id") or "").strip()
+        else:
+            import google.auth
+            credentials, inferred_project = google.auth.default(scopes=[CLOUD_PLATFORM_SCOPE])
+            inferred_project = str(inferred_project or getattr(credentials, "project_id", "") or "").strip()
+        project = str(os.environ.get("GOOGLE_CLOUD_PROJECT") or inferred_project).strip()
+        location = str(os.environ.get("FRIEREN_TTS_LOCATION") or "global").strip().lower()
+        if not project or not re.fullmatch(r"[A-Za-z0-9:._-]{3,180}", project):
+            raise SpeechSynthesisError("Configure GOOGLE_CLOUD_PROJECT e uma credencial Google Cloud no Render para ativar o Gemini 3.8 TTS.", 503)
+        if location not in ("global", "us", "eu"):
+            raise SpeechSynthesisError("FRIEREN_TTS_LOCATION deve ser global, us ou eu.", 503)
+        credentials.refresh(Request())
+        token = str(credentials.token or "").strip()
+        if not token:
+            raise SpeechSynthesisError("O Google Cloud não forneceu um token de acesso para o serviço de voz.", 503)
+        return token, project, location
+    except SpeechSynthesisError:
+        raise
+    except Exception as exc:
+        print("[ALEX TTS] Falha ao obter credenciais Google Cloud: " + type(exc).__name__, flush=True)
+        raise SpeechSynthesisError("O Gemini 3.8 TTS precisa de credenciais Google Cloud válidas e acesso ao Vertex AI. Configure GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON no Render.", 503) from None
+
+
+def _endpoint(project, location, model):
+    host = "aiplatform.googleapis.com" if location == "global" else "aiplatform." + location + ".rep.googleapis.com"
+    return "https://" + host + "/v1/projects/" + urllib.parse.quote(project, safe="") + "/locations/" + location + "/publishers/google/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
+
+
+def _request_json(url, token, payload=None, timeout=60):
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": "application/json", "Accept": "application/json", "Authorization": "Bearer " + token
+    })
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return json.loads(response.read(20 * 1024 * 1024).decode("utf-8"))
@@ -86,81 +98,46 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
         except Exception:
             detail = ""
         if exc.code in (401, 403):
-            message = "A chave Gemini não tem autorização para usar o serviço de voz."
+            message = "A credencial Google Cloud não tem autorização para usar o Vertex AI. Confira o projeto e a permissão Vertex AI User."
         elif exc.code == 429:
-            message = "A cota de síntese de voz Gemini foi atingida."
+            message = "A cota de síntese de voz Gemini foi atingida no Google Cloud."
         elif exc.code == 404:
-            message = "O modelo ou recurso de voz Gemini não está disponível para esta chave ou projeto."
+            message = "O modelo ou recurso Gemini 3.8 TTS não está disponível no projeto ou região configurados."
         elif exc.code == 400:
             message = "O Gemini rejeitou a configuração de voz." + ((" " + str(detail)[:220]) if detail else "")
         else:
-            message = "O serviço Gemini retornou HTTP " + str(exc.code) + "."
+            message = "O serviço Gemini TTS retornou HTTP " + str(exc.code) + "."
         raise SpeechSynthesisError(message, 503 if exc.code >= 500 else 400, upstream_code=exc.code) from None
     except (urllib.error.URLError, TimeoutError):
-        raise SpeechSynthesisError("Não foi possível conectar ao serviço de voz Gemini.", 502) from None
+        raise SpeechSynthesisError("Não foi possível conectar ao serviço Gemini TTS no Vertex AI.", 502) from None
     except (ValueError, UnicodeDecodeError):
-        raise SpeechSynthesisError("O serviço Gemini retornou uma resposta inválida.", 502) from None
+        raise SpeechSynthesisError("O Vertex AI retornou uma resposta inválida.", 502) from None
 
 
-def _resolve_voice(key):
+def _resolve_voice():
     global _cached_voice_id
-    configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
-    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
-        return configured
     if _cached_voice_id:
         return _cached_voice_id
-    with _voice_lock:
-        if _cached_voice_id:
-            return _cached_voice_id
-        query = urllib.parse.urlencode({"type": "prompted", "search": VOICE_DISPLAY_NAME, "page_size": "50"})
-        try:
-            listed = _request_json("/voices?" + query, key)
-            for item in listed.get("voices") or []:
-                if str(item.get("display_name") or item.get("displayName") or "").strip() == VOICE_DISPLAY_NAME:
-                    voice_id = str(item.get("id") or item.get("voice_id") or "").strip()
-                    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-                        _cached_voice_id = voice_id
-                        return voice_id
-        except SpeechSynthesisError as exc:
-            print("[ALEX TTS] Voice Library indisponível; tentando criar a voz: " + str(exc)[:160], flush=True)
-        created = _request_json("/voices", key, method="POST", payload={
-            "store": True,
-            "voice": {
-                "type": "prompted",
-                "display_name": VOICE_DISPLAY_NAME,
-                "gender": "female",
-                "language_code": "pt-BR",
-                "prompted": {"input": VOICE_DESIGN_PROMPT},
-            },
-        }, timeout=60)
-        voice_id = str(created.get("id") or (created.get("voice") or {}).get("id") or "").strip()
-        if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-            raise SpeechSynthesisError("O Gemini não retornou o identificador da voz personalizada da Frieren.", 502)
-        _cached_voice_id = voice_id
-        return voice_id
+    configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
+    _cached_voice_id = configured if re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|voicekey_[A-Za-z0-9_-]{6,})", configured) else FALLBACK_VOICE
+    return _cached_voice_id
 
 
 def _request(text):
-    key = _api_key()
-    if not key:
-        raise SpeechSynthesisError("A chave Gemini não está configurada no Render.", 503)
+    global _cached_voice_id
+    token, project, location = _credentials()
+    voice = _resolve_voice()
+    if voice.startswith(("voice_", "voicekey_")) and location != "global":
+        raise SpeechSynthesisError("Voz personalizada da Frieren exige FRIEREN_TTS_LOCATION=global.", 503)
+    url = _endpoint(project, location, _model_name())
     try:
-        voice = _resolve_voice(key)
+        return _request_json(url, token, payload=build_tts_payload(text, voice))
     except SpeechSynthesisError as exc:
-        print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + str(exc)[:160], flush=True)
-        voice = FALLBACK_VOICE
-    model = _model_name()
-    path = "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
-    try:
-        return _request_json(path, key, method="POST", payload=build_tts_payload(text, voice), timeout=60)
-    except SpeechSynthesisError as exc:
-        if voice == FALLBACK_VOICE or exc.upstream_code not in (400, 404):
+        if voice == FALLBACK_VOICE or not voice.startswith(("voice_", "voicekey_")) or exc.upstream_code not in (400, 404):
             raise
-        global _cached_voice_id
-        with _voice_lock:
-            _cached_voice_id = None
-        print("[ALEX TTS] Voz personalizada indisponível; repetindo com Achernar.", flush=True)
-        return _request_json(path, key, method="POST", payload=build_tts_payload(text, FALLBACK_VOICE), timeout=60)
+        _cached_voice_id = FALLBACK_VOICE
+        print("[ALEX TTS] Voz personalizada recusada; usando Achernar até a próxima inicialização.", flush=True)
+        return _request_json(url, token, payload=build_tts_payload(text, FALLBACK_VOICE))
 
 
 def _audio_parts(result):
@@ -168,8 +145,7 @@ def _audio_parts(result):
     if isinstance(output_audio, dict):
         yield output_audio
     for candidate in result.get("candidates") or []:
-        content = candidate.get("content") or {}
-        for part in content.get("parts") or []:
+        for part in (candidate.get("content") or {}).get("parts") or []:
             inline_data = part.get("inlineData") or part.get("inline_data")
             if isinstance(inline_data, dict):
                 yield inline_data
