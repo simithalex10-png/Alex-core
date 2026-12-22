@@ -13,6 +13,8 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("voiceOn=true", html)
         self.assertIn("voice:'Achernar'", html)
         self.assertIn("Gemini TTS", html)
+        self.assertIn("Prioriza a voz neural em português brasileiro.", html)
+        self.assertIn("usa a voz pt-BR disponível no celular ou navegador.", html)
         self.assertIn("function speakWithBrowser(text)", html)
         self.assertIn("new SpeechSynthesisUtterance(text)", html)
         self.assertIn("if(!speakWithBrowser(spoken))", html)
