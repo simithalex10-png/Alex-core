@@ -15,6 +15,8 @@ class ImageEngineTests(unittest.TestCase):
             }) as request:
                 image_engine._gemini_image("A test image")
         self.assertIn("/models/gemini-3.1-flash-image:generateContent", request.call_args.args[0])
+        self.assertNotIn("key=", request.call_args.args[0])
+        self.assertEqual(request.call_args.args[2]["x-goog-api-key"], "test-key")
 
     def test_empty_prompt_is_rejected(self):
         with self.assertRaises(ValueError):
