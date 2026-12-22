@@ -30,11 +30,16 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 
 ## Variáveis de ambiente
 
+O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para ativar a síntese neural no servidor, configure `GOOGLE_CLOUD_PROJECT` e `GOOGLE_SERVICE_ACCOUNT_JSON` com uma service account autorizada a invocar modelos Vertex AI. A mesma credencial pode ser compartilhada com o adaptador Veo. Sem essa credencial, a interface usa a voz pt-BR disponível no navegador como alternativa; nenhuma chave privada deve ser enviada pelo chat.
+
 | Variável | Uso |
 |---|---|
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
-| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz Gemini 3.8 TTS previamente criada (`voice_...`); sem ID, usa Achernar |
+| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
+| `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud usado pelo Vertex AI TTS |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account com permissão Vertex AI User; também usado pelo Veo |
+| `FRIEREN_TTS_LOCATION` | Região do Gemini TTS: `global` (padrão), `us` ou `eu` |
 | `OPENAI_IMAGE_MODEL` | Modelo OpenAI de geração de imagens; padrão `gpt-image-1` |
 | `OPENAI_API_KEY` | Chave OpenAI |
 | `ANTHROPIC_API_KEY` | Chave Anthropic |
