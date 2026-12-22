@@ -4,6 +4,7 @@ import json
 import os
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
