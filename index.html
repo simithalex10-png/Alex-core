@@ -262,7 +262,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=8">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=9">
 </head>
 <body>
 <a class="skip-link" href="#mainContent">Pular para o conteúdo principal</a>
@@ -276,7 +276,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
-<section class="page" id="chat">
+<section class="page" id="chat" aria-hidden="true">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
   <div class="chat-toolbar"><select class="select" id="provider" aria-label="Provedor de IA"><option value="auto">Automático</option><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option><option value="local">Local · Ollama</option></select><button class="btn" id="exportChat" type="button" title="Baixar esta conversa">↓ Exportar</button><button class="btn" id="newChat" type="button" title="Começar uma conversa nova">＋ Nova conversa</button></div>
@@ -293,7 +293,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <p class="foot wide">As instruções, notas e conversas são salvas no armazenamento deste navegador. No modo online, a mensagem e o contexto enviado são processados pelo provedor escolhido.</p>
  </div>
 </section>
-<section class="page active" id="companion">
+<section class="page active" id="companion" aria-hidden="false">
  <div class="panel companion frieren-dashboard">
   <div class="portrait frieren-stage" id="portrait">
    <div class="stage-topline"><span>✦ FRIEREN · COMPANHEIRA</span><span class="stage-live"><i class="dot"></i> NÚCLEO CONECTADO</span></div>
@@ -344,7 +344,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="characters">
+<section class="page" id="characters" aria-hidden="true">
  <div class="characters-layout">
   <div class="panel characters-intro"><div class="panel-head"><div><div class="eyebrow">ALEX CORE · PERSONAGENS</div><h2>Seu elenco de personagens</h2></div><span class="tag" id="characterCount">0 PERSONAGENS</span></div><p class="sub">Crie personagens com identidade, personalidade e saudação próprias. Escolha um personagem ativo para orientar as respostas do chat e da Frieren.</p><div class="character-toolbar"><button class="btn primary" id="newCharacter" type="button">＋ Criar personagem</button><span class="foot">Os personagens ficam salvos neste navegador.</span></div></div>
   <div class="characters-columns"><div class="panel"><div class="panel-head"><h2>Personagens salvos</h2><span class="tag">BIBLIOTECA</span></div><div id="characterList" class="character-list" aria-live="polite"></div></div>
@@ -352,7 +352,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="vision">
+<section class="page" id="vision" aria-hidden="true">
  <div class="panel" style="margin-bottom:16px"><div class="panel-head"><div><div class="eyebrow">ALEX CORE · MULTIMODAL</div><h2>ALEX VISION</h2></div><span class="tag">ESTÚDIO CRIATIVO</span></div>
  <p class="sub">Transforme ideias em imagens originais. A geração usa os provedores de imagem configurados no servidor e mantém as chaves protegidas.</p>
  <p class="foot" id="visionStorageStatus">Verificando armazenamento privado…</p></div>
@@ -436,7 +436,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="adultStudio">
+<section class="page" id="adultStudio" aria-hidden="true">
  <style>
  #adultStudio .studio-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(280px,.9fr);gap:14px}
  #adultStudio .studio-fields{display:grid;gap:12px}
@@ -479,7 +479,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="adminLogin">
+<section class="page" id="adminLogin" aria-hidden="true">
  <div class="auth-layout">
   <div class="auth-art"><div class="auth-orbit"></div><div class="auth-mark">A</div><div class="auth-kicker">ALEX CORE · PRIVATE CONSOLE</div><h2>Seu espaço de controle.</h2><p>Entre com a senha privada para abrir o painel de administração e gerenciar o núcleo da Frieren.</p><div class="auth-points"><span>◇ Acesso protegido pelo servidor</span><span>◇ Sessão válida somente neste acesso</span><span>◇ Nenhuma senha salva no navegador</span></div></div>
   <div class="auth-card">
@@ -494,7 +494,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="admin">
+<section class="page" id="admin" aria-hidden="true">
  <div class="panel">
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
