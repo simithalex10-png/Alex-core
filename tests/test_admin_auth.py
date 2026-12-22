@@ -36,6 +36,27 @@ class AdminPasswordAuthTests(unittest.TestCase):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": second_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
             self.assertFalse(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
 
+    def test_handler_accepts_session_signed_with_derived_server_key(self):
+        password_hash = PasswordHasher().hash("session-test-secret")
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_ACCESS_PASSWORD": "",
+            "ALEX_SESSION_SIGNING_KEY": "separate-test-signing-key",
+        }, clear=False):
+            signing_secret = servidor.admin_session_signing_secret()
+            token = servidor.create_admin_session_token(signing_secret, issued_at=1_800_000_000)
+            handler = servidor.Handler.__new__(servidor.Handler)
+            handler.headers = {"X-Alex-Session": token}
+            handler.path = "/api/admin/private/conversation"
+            self.assertTrue(handler.authorized())
+
+            handler.headers = {"X-Alex-Session": "invalid.token"}
+            self.assertFalse(handler.authorized())
+
+    def test_frieren_namespace_cannot_be_used_as_private_memory(self):
+        with self.assertRaises(ValueError):
+            servidor.private_memory_context("frieren-default", "test")
+
     def test_missing_or_invalid_hash_fails_closed(self):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "not-an-argon2-hash", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
