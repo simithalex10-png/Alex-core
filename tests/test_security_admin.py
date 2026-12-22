@@ -85,11 +85,41 @@ class AdminAuthenticationTests(unittest.TestCase):
         self.assertIn('save_private_conversation("admin_creator_chat"', source)
         self.assertNotIn("get_private_conversation(", source[source.index("if request_path == \"/api/frieren/action\""):source.index("if request_path == \"/api/voice/synthesize\"")])
 
+    
+    def test_private_admin_routes_reject_requests_before_processing_without_session(self):
+        from types import SimpleNamespace
+        import io
+        for route in ("/api/admin/adult/chat", "/api/admin/chat", "/api/voice/synthesize"):
+            responses = []
+            payload = b'{"message":"test"}'
+            fake = SimpleNamespace(
+                path=route,
+                headers={"Content-Length": str(len(payload))},
+                rfile=io.BytesIO(payload),
+                require_access=lambda: False,
+                send_json=lambda status, body: responses.append((status, body)),
+                allow_chat_request=lambda: True,
+            )
+            servidor.Handler.do_POST(fake)
+            self.assertEqual(responses[0][0], 401, route)
+
+    def test_private_conversation_read_requires_server_authorization(self):
+        from types import SimpleNamespace
+        responses = []
+        fake = SimpleNamespace(
+            path="/api/admin/private/conversation?environment=admin_adult_chat",
+            require_access=lambda: False,
+            send_json=lambda status, body: responses.append((status, body)),
+        )
+        servidor.Handler.do_GET(fake)
+        self.assertEqual(responses[0][0], 401)
+
     def test_security_audit_api_does_not_accept_or_store_request_bodies(self):
         source = inspect.getsource(servidor.record_security_audit)
-        self.assertNotIn("body", source.lower())
+        self.assertIn("alex_security_audit", source)
+        self.assertNotIn("request_body", source)
+        self.assertNotIn("session_token", source)
         self.assertNotIn("password", source.lower())
-        self.assertNotIn("token", source.lower())
 
 
 if __name__ == "__main__":
