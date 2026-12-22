@@ -27,10 +27,10 @@ class FrontendApiResponseContractTests(unittest.TestCase):
         server = (ROOT / "servidor.py").read_text(encoding="utf-8")
         frontend_paths = {
             match.split("?", 1)[0]
-            for match in re.findall(r"[\"'\\x60](\\/api\\/[A-Za-z0-9_/?=&${}.-]+)", self.html)
+            for match in re.findall(r"""["'\x60](/api/[A-Za-z0-9_/?=&${}.-]+)""", self.html)
             if "{dynamic}" not in match
         }
-        backend_paths = set(re.findall(r"[\"'](\\/api\\/[A-Za-z0-9_/?=&${}.-]+)[\"']", server))
+        backend_paths = set(re.findall(r"""["'](/api/[A-Za-z0-9_/?=&${}.-]+)["']""", server))
         missing = sorted(frontend_paths - backend_paths)
         self.assertEqual(missing, [], "Frontend API paths without backend literals: " + ", ".join(missing))
 
