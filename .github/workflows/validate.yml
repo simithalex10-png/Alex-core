@@ -64,11 +64,12 @@ jobs:
         env:
           PORT: 8765
           HOST: 127.0.0.1
-          ALEX_ACCESS_PASSWORD: ci-test-password
           AGENT_WORKER_ENABLED: "false"
           DATABASE_URL: ""
           GEMINI_API_KEY: ""
         run: |
+          export ALEX_ACCESS_PASSWORD_HASH="$(python -c 'from argon2 import PasswordHasher; print(PasswordHasher().hash("ci-test-password"))')"
+          export ALEX_SESSION_SIGNING_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
           python servidor.py > /tmp/alex-core-test-server.log 2>&1 &
           echo $! > /tmp/alex-core-test-server.pid
           for i in $(seq 1 40); do
