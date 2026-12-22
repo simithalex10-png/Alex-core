@@ -466,6 +466,19 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(status, 202)
         self.assertTrue(body["requires_approval"])
 
+    def test_frieren_public_action_route_is_registered_without_admin_session(self):
+        result = {
+            "matched": True,
+            "tool": "search_web",
+            "arguments": {"query": "Frieren"},
+            "result": {"results": []},
+        }
+        with patch("frieren_actions.execute_message", return_value=result) as execute:
+            status, body = self.request("/api/frieren/action", {"message": "Pesquise sobre Frieren"})
+        self.assertEqual(status, 200)
+        self.assertEqual(body, result)
+        execute.assert_called_once_with("Pesquise sobre Frieren")
+
     def test_chat_is_public_and_uses_configured_provider(self):
         with patch("servidor.remote_chat", return_value=("Resposta de teste", "gemini-test-model")) as mocked:
             status, body = self.request("/api/chat", {"message": "Olá", "provider": "auto"})
