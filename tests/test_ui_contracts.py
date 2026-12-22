@@ -21,7 +21,7 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("/api/voice/synthesize", html)
         self.assertIn("voiceOn=true", html)
-        self.assertIn("voice:'Achernar'", html)
+        self.assertIn("voice:$('liveVoiceSelect').value||'Achernar'", html)
         self.assertIn("Gemini TTS", html)
         self.assertIn("Achernar é o padrão.", html)
         self.assertIn("Voz de saída", html)
