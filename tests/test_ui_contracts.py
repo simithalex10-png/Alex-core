@@ -12,10 +12,10 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('"/api/frieren/action", "/api/provider-test"', server)
         self.assertIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action")', server)
-        self.assertIn("async function readApiJson(response,context='servidor')", html)
+        self.assertIn("async function readApiJson(response,context='servidor',allowHttpError=false)", html)
         self.assertIn("Ação da Frieren", html)
         self.assertIn("Conversa com a Frieren", html)
-        self.assertIn("página HTML em vez de JSON", html)
+        self.assertIn("esperado JSON, recebido HTML", html)
 
     def test_frieren_neural_tts_is_primary_with_device_voice_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
