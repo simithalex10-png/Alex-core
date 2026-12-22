@@ -30,10 +30,10 @@ class AdminPasswordAuthTests(unittest.TestCase):
     def test_password_hash_change_invalidates_existing_admin_sessions(self):
         first_hash = PasswordHasher().hash("first-test-secret")
         second_hash = PasswordHasher().hash("second-test-secret")
-        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": first_hash}, clear=False):
+        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": first_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
             token = servidor.create_admin_session_token(servidor.admin_session_signing_secret(), issued_at=1_800_000_000)
             self.assertTrue(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
-        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": second_hash}, clear=False):
+        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": second_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
             self.assertFalse(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
 
     def test_missing_or_invalid_hash_fails_closed(self):
