@@ -196,7 +196,12 @@ def _resolve_voice(access_token, project):
 
 def _request(text):
     access_token, project = _google_access()
-    voice = _resolve_voice(access_token, project)
+    try:
+        voice = _resolve_voice(access_token, project)
+    except SpeechSynthesisError as exc:
+        # Voice Library/Design can be unavailable while standard Gemini TTS remains usable.
+        print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + type(exc).__name__, flush=True)
+        voice = FALLBACK_VOICE
     payload = build_tts_payload(text, voice)
     model = _model_name()
     location = str(os.environ.get("GOOGLE_CLOUD_LOCATION") or "global").strip()
