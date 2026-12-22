@@ -239,6 +239,17 @@ A configuração declarativa gerava ALEX_ACCESS_PASSWORD, enquanto o servidor j�
 **Correção nesta branch:** o Blueprint declara ALEX_ACCESS_PASSWORD_HASH como variável manual (sync: false) e gera ALEX_SESSION_SIGNING_KEY. A variável legada permanece como fallback para não quebrar a configuração existente. A migração efetiva exige inserir um hash Argon2id no Render, validar o login e só então retirar a variável legada; isso não foi feito nesta auditoria porque produção não deve ser alterada.
 
 
+
+### A-18 — Capacidades declaradas no catálogo não correspondem integralmente aos adaptadores
+
+**Severidade:** média-alta  
+**Evidência:** model_hub.py, gemini_provider.py e servidor.py.
+
+O catálogo declara capacidades como vision e tools para provedores, mas o adaptador de chat Gemini converte conteúdo multimodal em texto e descarta partes que não sejam texto; os adaptadores de chat inspecionados também não enviam schemas de ferramentas nem executam tool calls do provedor. Além disso, a seleção real do chat usa o dicionário PROVIDERS de servidor.py e provider_gateway.py, enquanto model_hub.select_provider não é o caminho de roteamento principal.
+
+**Recomendação:** separar capacidades por modalidade e por endpoint (chat, visão, geração de imagem, chamada de ferramentas); manter um catálogo canônico e testar cada capacidade com fixtures do adaptador correspondente. Até lá, não usar a lista de capabilities como prova de que visão ou tool calling funcionam no chat.
+
+
 ## 4. Dependências e grafo de integração
 
 ```text
