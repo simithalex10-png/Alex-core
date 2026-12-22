@@ -209,6 +209,30 @@ try {
   await ttsRequest;
   await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Áudio gerado\. Toque em/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
   assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
+
+  // Verify that a neural TTS failure falls back to the device's pt-BR speech engine.
+  await page.evaluate(() => {
+    window.__alexSpeechFallbackCalls = [];
+    window.speechSynthesis.cancel = () => {};
+    window.speechSynthesis.getVoices = () => [{ name: "Google português do Brasil", lang: "pt-BR" }];
+    window.speechSynthesis.speak = utterance => {
+      window.__alexSpeechFallbackCalls.push(utterance.text);
+      utterance.onstart?.();
+      queueMicrotask(() => utterance.onend?.());
+    };
+  });
+  await page.unroute("**/api/voice/synthesize");
+  await page.route("**/api/voice/synthesize", route => route.fulfill({
+    status: 503, contentType: "application/json",
+    body: JSON.stringify({ error: "Configure GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON." })
+  }));
+  await page.locator("#voiceTest").click();
+  await page.waitForFunction(() => /usando a voz pt-BR deste dispositivo/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
+  const fallbackCalls = await page.evaluate(() => window.__alexSpeechFallbackCalls);
+  assert.ok(fallbackCalls.some(text => text.includes("Sou a Frieren")),
+    "neural TTS failure must speak the response using the device's pt-BR voice");
+  await page.unroute("**/api/voice/synthesize");
+
   page.once("dialog", dialog => dialog.dismiss());
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
