@@ -17,7 +17,7 @@ jobs:
       - name: Install runtime dependencies
         run: pip install -r requirements.txt
       - name: Validate Python
-        run: python -m py_compile servidor.py gemini_provider.py character_core.py creative_assets.py image_engine.py creative_core.py creative_orchestrator.py creator_core.py model_hub.py research_core.py evolution_core.py knowledge_core.py agent_core.py agent_store.py agent_coding.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py visual_memory.py cinematic_core.py creative_agents.py video_engine.py asset_storage.py gpu_jobs.py gpu_pool.py gpu_worker.py
+        run: python -m py_compile servidor.py gemini_provider.py character_core.py frieren_persona.py rpg_runtime.py creative_assets.py image_engine.py creative_core.py creative_orchestrator.py creator_core.py model_hub.py research_core.py evolution_core.py knowledge_core.py agent_core.py agent_store.py agent_coding.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py visual_memory.py cinematic_core.py creative_agents.py video_engine.py asset_storage.py gpu_jobs.py gpu_pool.py gpu_worker.py
       - name: Run backend tests
         run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4

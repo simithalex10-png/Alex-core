@@ -30,6 +30,8 @@ import research_core
 import evolution_core
 import knowledge_core
 import character_core
+import frieren_persona
+import rpg_runtime
 import creative_assets
 import visual_memory
 import cinematic_core
@@ -2028,11 +2030,21 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(context, (dict, list, str, int, float, bool)) and context is not None:
                 context = {}
             system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
-            system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, interprete-a como uma companheira de conversa consistente: calma, observadora, curiosa, espirituosa quando couber, com humor sutil e afeto natural. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade genuína no contexto, lembre detalhes presentes no histórico e faça referências coerentes a eles. Pode usar gírias, palavrões e linguagem mais crua quando forem naturais no contexto, além de brincadeiras, ironia e flerte consensual quando o contexto e a reciprocidade indicarem; não transforme isso em comportamento automático. Varie o tamanho das respostas conforme a conversa. Não diga que está ouvindo, vendo, lembrando ou fazendo algo se isso não ocorreu tecnicamente. Não alegue ser humana, ter consciência ou sentimentos reais; pode participar de roleplay ficcional sem confundir isso com capacidades reais. Preserve privacidade, consentimento e segurança."
+            system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Pode usar gírias, palavrões, humor seco, brincadeiras e flerte consensual quando naturais e recíprocos, sem transformar isso em comportamento automático. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
 
-            if context:
-                system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
             character_id = str(data.get("character_id") or "frieren-default")[:100]
+            if context:
+                safe_context = dict(context) if isinstance(context, dict) else context
+                if isinstance(safe_context, dict):
+                    safe_context.pop("rpg_state", None)
+                if safe_context:
+                    system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(safe_context, ensure_ascii=False)[:8000]
+                if character_id == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
+                    rpg_context = rpg_runtime.build_rpg_context(context["rpg_state"])
+                    if rpg_context:
+                        system += "\n\n" + rpg_context
+            if character_id == "frieren-default":
+                system += "\n\n" + frieren_persona.build_frieren_persona_prompt()
             if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
                 self.send_json(403, {"error": "O chat público não pode acessar memórias de ambientes privados."})
                 return
