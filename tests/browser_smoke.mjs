@@ -144,6 +144,12 @@ try {
   await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
   assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
 
+  // Every protected sidebar destination must open after server authentication.
+  await page.locator('.nav button[data-page="adultStudio"]').click();
+  await page.locator("#adultStudio.page.active").waitFor({ state: "visible" });
+  await page.locator("#adminNav").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible" });
+
   await page.locator('.nav button[data-page="companion"]').click();
   await page.locator("#companion.page.active").waitFor({ state: "visible" });
   // Exercise the neural TTS UI contract with a tiny valid silent WAV.
