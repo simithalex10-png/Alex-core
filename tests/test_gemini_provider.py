@@ -88,7 +88,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def test_empty_response(self):
         responses = [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"models": [{"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}]}, {}),
             (200, {"candidates": []}, {}),
         ]
         with patch.object(gemini, "_request", side_effect=responses):
@@ -98,7 +98,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def test_blocked_response(self):
         responses = [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"models": [{"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}]}, {}),
             (200, {"promptFeedback": {"blockReason": "SAFETY"}}, {}),
         ]
         with patch.object(gemini, "_request", side_effect=responses):
