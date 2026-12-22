@@ -37,7 +37,6 @@ class GeminiProviderTests(unittest.TestCase):
 
     def _success_requests(self, answer="Resposta Gemini"):
         return [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"candidates": [{"content": {"parts": [{"text": answer}]}}],
                    "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7}}, {}),
         ]
@@ -94,9 +93,8 @@ class GeminiProviderTests(unittest.TestCase):
     def test_configured_model_skips_full_catalog_lookup(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()) as request:
             gemini.chat([{"role": "user", "content": "oi"}])
-        self.assertEqual(request.call_count, 2)
-        self.assertTrue(request.call_args_list[0].args[0].endswith("/models/gemini-3.5-flash-lite"))
-        self.assertTrue(request.call_args_list[1].args[0].endswith(":generateContent"))
+        self.assertEqual(request.call_count, 1)
+        self.assertTrue(request.call_args_list[0].args[0].endswith(":generateContent"))
 
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):
@@ -109,20 +107,14 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(meta["output_tokens"], 7)
 
     def test_empty_response(self):
-        responses = [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
-            (200, {"candidates": []}, {}),
-        ]
+        responses = [(200, {"candidates": []}, {})]
         with patch.object(gemini, "_request", side_effect=responses):
             with self.assertRaises(gemini.GeminiProviderError) as ctx:
                 gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(ctx.exception.category, "empty_response")
 
     def test_blocked_response(self):
-        responses = [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
-            (200, {"promptFeedback": {"blockReason": "SAFETY"}}, {}),
-        ]
+        responses = [(200, {"promptFeedback": {"blockReason": "SAFETY"}}, {})]
         with patch.object(gemini, "_request", side_effect=responses):
             with self.assertRaises(gemini.GeminiProviderError) as ctx:
                 gemini.chat([{"role": "user", "content": "oi"}])

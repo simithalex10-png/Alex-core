@@ -544,10 +544,7 @@ class CoreApiTests(unittest.TestCase):
         messages = [{"role": "user", "content": "Olá"}]
         with patch(
             "gemini_provider._request",
-            side_effect=[
-                (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
-                (200, {"candidates": []}, {}),
-            ],
+            return_value=(200, {"candidates": []}, {}),
         ):
             with self.assertRaisesRegex(RuntimeError, "sem conteúdo"):
                 servidor.remote_chat("gemini", messages)
