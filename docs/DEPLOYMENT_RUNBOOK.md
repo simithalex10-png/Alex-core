@@ -9,7 +9,7 @@
 
 ## Automatic deployment policy
 
-The Render Blueprint sets `autoDeployTrigger: checksPass`. Render should wait for the configured GitHub checks on the exact commit before starting a production deploy from `main`. Keep the pull-request checks and the post-merge push workflow enabled; verify the checks required by the Render integration before relying on this gate.
+The Render Blueprint sets `autoDeployTrigger: checksPass`. It also declares a separately generated ALEX_SESSION_SIGNING_KEY and an optional ALEX_ACCESS_PASSWORD_HASH (sync: false), while retaining ALEX_ACCESS_PASSWORD only as a migration fallback. Set the Argon2id hash in the Render Dashboard before removing the legacy password variable. Render should wait for the configured GitHub checks on the exact commit before starting a production deploy from `main`. Keep the pull-request checks and the post-merge push workflow enabled; verify the checks required by the Render integration before relying on this gate.
 
 The validation workflow runs Python syntax checks, the backend test suite, and JavaScript syntax checks. A successful pull-request run alone is not proof that the merged `main` commit has passed; verify the push workflow for the exact merge commit.
 
