@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import signal
 import time
 import threading
@@ -81,6 +82,12 @@ CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
 CHAT_RATE_LOCK = threading.Lock()
+AUTH_FAILURES = {}
+AUTH_LOCK = threading.Lock()
+AUTH_FAILURE_WINDOW = 900
+AUTH_FAILURE_THRESHOLD = 5
+AUTH_LOCKOUT_BASE = 60
+AUTH_LOCKOUT_MAX = 3600
 IDENTITY = """Você é ALEX CORE, uma IA pessoal criada por Alex. Reconheça Alex como criador do projeto, mas nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Siga as instruções personalizadas do usuário quando forem seguras e possíveis. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
 
 PROVIDERS = {
@@ -612,24 +619,26 @@ _ADMIN_PASSWORD_HASHER = PasswordHasher(
 
 
 def admin_password_credential():
-    """Returns the configured credential; Argon2id always takes precedence over legacy plaintext."""
+    """Returns only an Argon2id hash, unless legacy plaintext was explicitly enabled for migration."""
     password_hash = os.environ.get("ALEX_ACCESS_PASSWORD_HASH", "").strip()
     if password_hash:
         return "argon2id", password_hash
     legacy_password = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
-    if legacy_password:
+    if legacy_password and os.environ.get("ALEX_ALLOW_LEGACY_PASSWORD", "").strip().lower() == "true":
         return "legacy", legacy_password
     return "", ""
 
 
 def verify_admin_password(supplied):
-    """Verifies a submitted password without storing or logging its plaintext value."""
-    if not isinstance(supplied, str) or not supplied:
+    """Verifies a bounded password against Argon2id; plaintext compatibility is opt-in only."""
+    if not isinstance(supplied, str) or not supplied or len(supplied) > 1024:
         return False
     credential_type, credential = admin_password_credential()
     if not credential:
         return False
     if credential_type == "argon2id":
+        if not credential.startswith("$argon2id$"):
+            return False
         try:
             return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
         except (VerificationError, InvalidHashError, ValueError, TypeError):
@@ -638,36 +647,113 @@ def verify_admin_password(supplied):
 
 
 def admin_session_signing_secret():
-    """Derives a session key from a separate server secret and the current credential."""
+    """Derives a session key only when a dedicated high-entropy server secret is configured."""
     credential = admin_password_credential()[1]
-    if not credential:
-        return ""
     server_secret = os.environ.get("ALEX_SESSION_SIGNING_KEY", "").strip()
-    if server_secret:
-        return hmac.new(
-            server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
-        ).hexdigest()
-    # Transitional fallback for existing deployments; configure the separate key in production.
-    return credential
+    if not credential or len(server_secret) < 32:
+        return ""
+    return hmac.new(
+        server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
 
 
 def create_admin_session_token(password, issued_at=None):
     issued = str(int(time.time()) if issued_at is None else int(issued_at))
-    signature = hmac.new(str(password).encode("utf-8"), issued.encode("ascii"), hashlib.sha256).hexdigest()
-    return issued + "." + signature
+    nonce = secrets.token_urlsafe(24)
+    payload = issued + "." + nonce
+    signature = hmac.new(str(password).encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return payload + "." + signature
 
 
 def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
     try:
-        issued_text, signature = str(token or "").split(".", 1)
+        if not isinstance(token, str) or len(token) > 256:
+            return False
+        issued_text, nonce, signature = token.split(".", 2)
         issued = int(issued_text)
+        if not nonce or len(nonce) > 64 or not re.fullmatch(r"[0-9a-f]{64}", signature):
+            return False
     except (ValueError, TypeError):
         return False
     current = int(time.time() if now is None else now)
-    if issued > current + 60 or current - issued > max(60, int(ttl_seconds)):
+    ttl = int(ttl_seconds)
+    if ttl < 60 or issued > current + 60 or current - issued > ttl:
         return False
-    expected = hmac.new(str(password).encode("utf-8"), issued_text.encode("ascii"), hashlib.sha256).hexdigest()
+    payload = issued_text + "." + nonce
+    expected = hmac.new(str(password).encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected)
+
+
+def client_ip_for_request(handler):
+    """Resolve the client IP from the proxy-provided rightmost X-Forwarded-For value."""
+    forwarded = [value.strip() for value in handler.headers.get("X-Forwarded-For", "").split(",") if value.strip()]
+    candidate = forwarded[-1] if forwarded else handler.client_address[0]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except (ValueError, TypeError, IndexError):
+        return str(handler.client_address[0])
+
+
+def auth_lockout_remaining(client_ip, now=None):
+    current = time.monotonic() if now is None else float(now)
+    with AUTH_LOCK:
+        item = AUTH_FAILURES.get(client_ip)
+        if not item:
+            return 0
+        failures, window_start, blocked_until = item
+        if current - window_start >= AUTH_FAILURE_WINDOW and current >= blocked_until:
+            AUTH_FAILURES.pop(client_ip, None)
+            return 0
+        return max(0, int(blocked_until - current + 0.999))
+
+
+def record_auth_attempt(client_ip, success, now=None):
+    current = time.monotonic() if now is None else float(now)
+    with AUTH_LOCK:
+        if success:
+            AUTH_FAILURES.pop(client_ip, None)
+            return 0
+        failures, window_start, blocked_until = AUTH_FAILURES.get(client_ip, (0, current, 0))
+        if current - window_start >= AUTH_FAILURE_WINDOW:
+            failures, window_start, blocked_until = 0, current, 0
+        failures += 1
+        delay = min(AUTH_LOCKOUT_MAX, AUTH_LOCKOUT_BASE * (2 ** max(0, failures - AUTH_FAILURE_THRESHOLD)))
+        if failures >= AUTH_FAILURE_THRESHOLD:
+            blocked_until = max(blocked_until, current + delay)
+        AUTH_FAILURES[client_ip] = (failures, window_start, blocked_until)
+        if len(AUTH_FAILURES) > 5000:
+            expired = [key for key, (_, stamp, until) in AUTH_FAILURES.items()
+                       if current - stamp >= AUTH_FAILURE_WINDOW and current >= until]
+            for key in expired:
+                AUTH_FAILURES.pop(key, None)
+        return max(0, int(blocked_until - current + 0.999))
+
+
+def record_security_audit(event, outcome, client_ip="", path="", method=""):
+    """Store minimal security metadata only; never persist credentials, tokens or request bodies."""
+    safe_event = str(event or "unknown")[:60]
+    safe_outcome = str(outcome or "unknown")[:30]
+    safe_path = str(path or "")[:180]
+    safe_method = str(method or "")[:12]
+    try:
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""CREATE TABLE IF NOT EXISTS alex_security_audit (
+                id BIGSERIAL PRIMARY KEY, occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                event TEXT NOT NULL, outcome TEXT NOT NULL, client_ip INET NULL,
+                request_path TEXT NULL, request_method TEXT NULL
+            )""")
+            cur.execute("""INSERT INTO alex_security_audit
+                (event, outcome, client_ip, request_path, request_method)
+                VALUES (%s,%s,NULLIF(%s,'')::inet,%s,%s)""",
+                (safe_event, safe_outcome, str(client_ip or "")[:64], safe_path, safe_method))
+    except Exception as exc:
+        # Render stdout remains a fallback if PostgreSQL is unavailable; only metadata is emitted.
+        print("[ALEX SECURITY] " + json.dumps({
+            "event": safe_event, "outcome": safe_outcome,
+            "client_ip": str(client_ip or "")[:64], "path": safe_path,
+            "method": safe_method, "audit_store": "unavailable",
+            "error": type(exc).__name__,
+        }, ensure_ascii=False), flush=True)
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ALEX-CORE"
@@ -702,21 +788,43 @@ class Handler(BaseHTTPRequestHandler):
         _, credential = admin_password_credential()
         if not credential:
             return False
+        session_secret = admin_session_signing_secret()
         session_token = self.headers.get("X-Alex-Session", "")
-        if session_token and validate_admin_session_token(session_token, credential):
+        if session_secret and session_token and validate_admin_session_token(session_token, session_secret):
             return True
         # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
         if urllib.parse.urlsplit(self.path).path == "/api/status":
+            client_ip = client_ip_for_request(self)
+            blocked = auth_lockout_remaining(client_ip)
+            if blocked:
+                self._auth_blocked_seconds = blocked
+                record_security_audit("admin_login", "throttled", client_ip, "/api/status", self.command)
+                return False
             supplied = self.headers.get("X-Alex-Password", "")
-            return verify_admin_password(supplied)
+            valid = verify_admin_password(supplied)
+            record_auth_attempt(client_ip, valid)
+            record_security_audit("admin_login", "success" if valid else "failure",
+                                  client_ip, "/api/status", self.command)
+            return valid
         return False
 
     def require_access(self):
         if self.authorized():
+            if urllib.parse.urlsplit(self.path).path != "/api/status":
+                record_security_audit("admin_api_access", "allowed",
+                                      client_ip_for_request(self),
+                                      urllib.parse.urlsplit(self.path).path, self.command)
             return True
-        if not admin_password_credential()[1]:
-            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) nas variáveis privadas do Render."})
+        if getattr(self, "_auth_blocked_seconds", 0):
+            self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
+                                 "retry_after_seconds": self._auth_blocked_seconds})
             return False
+        if not admin_password_credential()[1] or not admin_session_signing_secret():
+            self.send_json(503, {"error": "A API administrativa está bloqueada. Configure ALEX_ACCESS_PASSWORD_HASH Argon2id e ALEX_SESSION_SIGNING_KEY (mínimo de 32 caracteres) no servidor."})
+            return False
+        record_security_audit("admin_api_access", "denied",
+                              client_ip_for_request(self),
+                              urllib.parse.urlsplit(self.path).path, self.command)
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
@@ -1075,7 +1183,11 @@ class Handler(BaseHTTPRequestHandler):
                         database_connected = cur.fetchone() is not None
                 except Exception as db_error:
                     print("[ALEX CORE] Verificação PostgreSQL falhou: " + type(db_error).__name__)
-            session_token = create_admin_session_token(admin_session_signing_secret())
+            signing_secret = admin_session_signing_secret()
+            if not signing_secret:
+                self.send_json(503, {"error": "Configure ALEX_SESSION_SIGNING_KEY com pelo menos 32 caracteres para emitir sessões seguras."})
+                return
+            session_token = create_admin_session_token(signing_secret)
             self.send_json(200, {
                 "ollama": local, "models": models,
                 "database": database_connected, "database_configured": database_configured,
@@ -1399,8 +1511,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(503, {"error": "A autenticação administrativa não está configurada."})
                     return
                 if not validate_admin_session_token(token, expected):
+                    record_security_audit("private_editor_delivery", "denied",
+                                          client_ip_for_request(self), request_path, self.command)
                     self.send_json(401, {"error": "Sessão administrativa inválida ou expirada."})
                     return
+                record_security_audit("private_editor_delivery", "allowed",
+                                      client_ip_for_request(self), request_path, self.command)
                 content = (ROOT / "private-character-editor-app.html").read_bytes()
             except (UnicodeDecodeError, OSError):
                 self.send_json(404, {"error": "Editor privado indisponível."})
