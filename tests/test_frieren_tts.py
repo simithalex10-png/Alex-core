@@ -37,6 +37,17 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
         self.assertEqual(args.kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
 
+
+    def test_custom_voice_provisioning_failure_falls_back_to_achernar(self):
+        response = {"candidates": []}
+        with patch.object(frieren_tts, "_google_access", return_value=("token", "project")), \\
+             patch.object(frieren_tts, "_resolve_voice", side_effect=frieren_tts.SpeechSynthesisError("voice api unavailable")), \\
+             patch.object(frieren_tts, "_request_json", return_value=response) as request:
+            self.assertEqual(frieren_tts._request("Olá"), response)
+        payload = request.call_args.kwargs["payload"]
+        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
+
+
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
             frieren_tts.build_tts_payload("   ")
