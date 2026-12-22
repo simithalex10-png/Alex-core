@@ -554,7 +554,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
-voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;
+if(store.get('frieren_voice_migration_v3',false)!==true){voiceOn=true;store.set('frieren_voice_enabled_v2',true);store.set('frieren_voice_migration_v3',true)}else{voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;}
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
 let frieren3dEmbedFrame=null;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
