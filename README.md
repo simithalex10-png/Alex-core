@@ -48,7 +48,7 @@ O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para a
 | `OPENROUTER_API_KEY` | Chave OpenRouter |
 | `MISTRAL_API_KEY` | Chave Mistral |
 | `TOGETHER_API_KEY` | Chave Together AI |
-| `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas e armazenamento privado |
+| `ALEX_ACCESS_PASSWORD_HASH` | Hash Argon2id da senha administrativa; tem precedência sobre a variável legada |\n| `ALEX_SESSION_SIGNING_KEY` | Segredo aleatório separado para assinar sessões administrativas |\n| `ALEX_ACCESS_PASSWORD` | Compatibilidade legada; mantenha apenas durante a migração para Argon2id |
 | `DATABASE_URL` | URL interna do PostgreSQL para memória, personagens e conversas persistentes |
 | `ALEX_AUTOPILOT_GITHUB_TOKEN` | Token fine-grained privado e limitado ao repositório, para branches isoladas, commits permitidos e PRs em rascunho |
 | `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
