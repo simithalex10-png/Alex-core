@@ -7,20 +7,30 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UIContractTests(unittest.TestCase):
-    def test_frieren_neural_tts_is_primary_with_device_voice_fallback(self):
+    def test_frieren_neural_tts_is_primary_without_fake_device_voice_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("/api/voice/synthesize", html)
         self.assertIn("voiceOn=true", html)
         self.assertIn("voice:'Achernar'", html)
         self.assertIn("Gemini TTS", html)
-        self.assertIn("Prioriza a voz neural em português brasileiro.", html)
-        self.assertIn("usa a voz pt-BR disponível no celular ou navegador.", html)
-        self.assertIn("function speakWithBrowser(text)", html)
-        self.assertIn("new SpeechSynthesisUtterance(text)", html)
-        self.assertIn("if(!speakWithBrowser(spoken))", html)
+        self.assertIn("Achernar é o padrão.", html)
+        self.assertIn("Voz de saída", html)
+        self.assertIn("function stopFrierenSpeech()", html)
+        self.assertIn("nenhuma voz alternativa foi simulada", html)
+        self.assertNotIn("function speakWithBrowser(text)", html)
+        self.assertNotIn("SpeechSynthesisUtterance", html)
         speech_flow = html[html.index("async function speak(text)"):html.index("function startVoiceListening")]
         self.assertIn("fetch('/api/voice/synthesize'", speech_flow)
         self.assertNotIn("speechSynthesis.speak", speech_flow)
+
+
+    def test_frieren_voice_selector_is_persisted_and_stop_control_exists(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('id="voiceStop"', html)
+        self.assertIn("frieren_tts_voice", html)
+        self.assertIn("voice:$('liveVoiceSelect').value||'Achernar'", html)
+        self.assertIn('data.get("voice", "Achernar")', server)
 
     def test_homepage_uses_primary_frieren_portrait_with_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
