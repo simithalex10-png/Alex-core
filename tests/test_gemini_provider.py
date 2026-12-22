@@ -76,6 +76,17 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(meta["model"], "gemini-3.5-flash-lite")
         self.assertEqual(request.call_count, 2)
 
+    def test_model_catalog_without_generation_support_fails_clearly(self):
+        with patch.object(
+            gemini, "_request",
+            return_value=(200, {"models": [
+                {"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}
+            ]}, {}),
+        ):
+            with self.assertRaises(gemini.GeminiProviderError) as ctx:
+                gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(ctx.exception.category, "model_unavailable")
+
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):
             answer, model, meta = gemini.chat([
