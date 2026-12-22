@@ -1415,3 +1415,28 @@ input,textarea,select,.field,.select{border-color:#a85be844;background:#0a0611}
  .admin-stat span,.admin-stat small{font-size:10px}
  .admin-stat strong{font-size:18px}
 }
+
+
+/* A11y and interaction polish · Equipe 02 */
+.skip-link{
+  position:fixed;z-index:1000;top:12px;left:12px;padding:11px 15px;
+  border-radius:12px;background:#f2eaff;color:#171021;font-weight:750;
+  transform:translateY(-160%);transition:transform .18s ease;
+}
+.skip-link:focus{transform:translateY(0);outline:3px solid #bda7ff;outline-offset:3px}
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible{
+  outline:2px solid #d0b8ff;outline-offset:3px;
+}
+button:disabled,[aria-disabled="true"]{cursor:not-allowed;opacity:.52;filter:saturate(.55)}
+button[aria-busy="true"]{cursor:progress}
+[hidden]{display:none!important}
+.page[aria-hidden="true"]{pointer-events:none}
+@media(max-width:760px){
+  .shell{padding-bottom:env(safe-area-inset-bottom)}
+  .nav button{min-height:44px;touch-action:manipulation}
+  main{scroll-margin-top:150px}
+  .skip-link{top:8px;left:8px}
+}
+@media(prefers-reduced-motion:reduce){
+  .skip-link,.nav button,.btn,.page{transition:none!important;animation:none!important}
+}
