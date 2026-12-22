@@ -22,7 +22,7 @@ _LIST_FIELDS = {
 def _clean(value, limit):
     if not isinstance(value, (str, int, float, bool)):
         return ""
-    return str(value).replace("\\x00", "").strip()[:limit]
+    return str(value).replace("\x00", "").strip()[:limit]
 
 
 def build_rpg_context(state):
@@ -48,4 +48,4 @@ def build_rpg_context(state):
         if cleaned:
             lines.append(f"- {key.replace('_', ' ').capitalize()}:")
             lines.extend(f"  • {item}" for item in cleaned)
-    return "\\n".join(lines)
+    return "\n".join(lines)
