@@ -86,6 +86,12 @@ try {
     await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
   }
 
+  // Character Studio must redirect unauthenticated visitors to the admin gate.
+  await page.locator('.nav button[data-page="adultStudio"]').click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#adultStudio.page.active").count(), 0,
+    "private Character Studio must not open before server authentication");
+
   await page.locator('.nav button[data-page="chat"]').click();
   await page.locator("#chat.page.active").waitFor({ state: "visible" });
   await page.locator('[data-prompt]').first().click();
