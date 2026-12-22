@@ -31,7 +31,7 @@ class AdminPasswordAuthTests(unittest.TestCase):
         first_hash = PasswordHasher().hash("first-test-secret")
         second_hash = PasswordHasher().hash("second-test-secret")
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": first_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
-            token = servidor.create_admin_session_token(servidor.admin_session_signing_secret(), issued_at=int(servidor.time.time()))
+            token = servidor.create_admin_session_token(servidor.admin_session_signing_secret(), issued_at=1_800_000_000)
             self.assertTrue(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": second_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
             self.assertFalse(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
@@ -44,7 +44,7 @@ class AdminPasswordAuthTests(unittest.TestCase):
             "ALEX_SESSION_SIGNING_KEY": "separate-test-signing-key",
         }, clear=False):
             signing_secret = servidor.admin_session_signing_secret()
-            token = servidor.create_admin_session_token(signing_secret, issued_at=1_800_000_000)
+            token = servidor.create_admin_session_token(signing_secret, issued_at=int(servidor.time.time()))
             handler = servidor.Handler.__new__(servidor.Handler)
             handler.headers = {"X-Alex-Session": token}
             handler.path = "/api/admin/private/conversation"
