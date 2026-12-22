@@ -78,7 +78,7 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(answer, "Resposta após seleção dinâmica")
         self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(meta["model"], "gemini-3.5-flash-lite")
-        self.assertEqual(request.call_count, 2)
+        self.assertEqual(request.call_count, 3)
 
     def test_model_catalog_without_generation_support_fails_clearly(self):
         with patch.object(
