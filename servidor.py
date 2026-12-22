@@ -2034,9 +2034,15 @@ class Handler(BaseHTTPRequestHandler):
 
             character_id = str(data.get("character_id") or "frieren-default")[:100]
             if context:
-                system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
+                safe_context = dict(context) if isinstance(context, dict) else context
+                if isinstance(safe_context, dict):
+                    safe_context.pop("rpg_state", None)
+                if safe_context:
+                    system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(safe_context, ensure_ascii=False)[:8000]
                 if character_id == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
-                    system += "\n\n" + rpg_runtime.build_rpg_context(context["rpg_state"])
+                    rpg_context = rpg_runtime.build_rpg_context(context["rpg_state"])
+                    if rpg_context:
+                        system += "\n\n" + rpg_context
             if character_id == "frieren-default":
                 system += "\n\n" + frieren_persona.build_frieren_persona_prompt()
             if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
