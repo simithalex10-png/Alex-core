@@ -1035,6 +1035,19 @@ function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|
  function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(role==='ai'?cleanAIMessage(content):content));if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(role==='ai'?cleanAIMessage(content):content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
 function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
 function expireAdminSession(){accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
+async function readApiJson(response,context='servidor'){
+ const raw=await response.text();
+ let data;
+ try{data=raw?JSON.parse(raw):{}}
+ catch(_){
+  const contentType=response.headers.get('content-type')||'';
+  const isHtml=/text\\/html/i.test(contentType)||/^\\s*<!doctype html|^\\s*<html/i.test(raw);
+  if(isHtml)throw Error(context+': o servidor devolveu uma página HTML em vez de JSON (HTTP '+response.status+'). A rota pode estar indisponível ou o deploy pode estar desatualizado. Atualize a página e tente novamente.');
+  throw Error(context+': resposta inválida do servidor (HTTP '+response.status+').');
+ }
+ if(!response.ok)throw Error(data.error||data.message||context+' falhou (HTTP '+response.status+').');
+ return data;
+}
 async function adminRequest(path,options={}){
  const headers={'X-Alex-Session':accessPassword,'Accept':'application/json',...(options.headers||{})};
  if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';
@@ -1312,7 +1325,7 @@ async function talk(message,target='chat'){
   if(target==='companion'&&/^(?:frieren[,! ]+)?(?:pesquise|pesquisar|procure|busque|encontre na internet|planeje|planejar|crie um plano|monte um plano|elabore um plano|me dê ideias|me de ideias|gere ideias|crie ideias|traga ideias|brainstorm)\b/i.test(text)){
    try{
     const actionResponse=await fetch('/api/frieren/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});
-    const actionData=await actionResponse.json();
+    const actionData=await readApiJson(actionResponse,'Ação da Frieren');
     if(actionResponse.ok&&actionData.matched)actionKnowledge.push('Resultado de ferramenta executada pelo servidor ('+actionData.tool+'). Use somente estes dados como resultado confirmado: '+JSON.stringify(actionData.result).slice(0,9000));
     else if(!actionResponse.ok)actionKnowledge.push('A tentativa de executar uma ferramenta falhou: '+String(actionData.error||'erro não especificado').slice(0,300));
    }catch(error){actionKnowledge.push('A ferramenta não pôde ser acessada: '+String(error.message||error).slice(0,200));}
@@ -1321,7 +1334,7 @@ async function talk(message,target='chat'){
    try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
   const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
-  const data=await response.json();if(!response.ok)throw Error(data.error||'O servidor não conseguiu responder.');
+  const data=await readApiJson(response,'Conversa com a Frieren');
   const answer=String(data.reply||'O provedor não retornou texto.');
   history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
   if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
