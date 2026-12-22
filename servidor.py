@@ -1946,7 +1946,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/agents/tool":
                 if not self.require_access():
                     return
-                tool_name = str(data.get("tool", ""))[:80
+                tool_name = str(data.get("tool", ""))[:80]
                 result = agent_tools.run_tool(tool_name, data.get("arguments", {}))
                 self.send_json(200, {"ok": True, "tool": tool_name, "result": result})
                 return
