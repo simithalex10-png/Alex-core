@@ -1491,6 +1491,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
         if request_path == "/api/private-character-editor":
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Muitas tentativas de abrir o editor privado. Aguarde um minuto."})
+                return
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
             if content_type != "application/x-www-form-urlencoded":
                 self.send_json(415, {"error": "Formato de autenticação inválido."})
