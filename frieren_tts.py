@@ -127,13 +127,13 @@ def _request(text):
     global _cached_voice_id
     token, project, location = _credentials()
     voice = _resolve_voice()
-    if voice.startswith("voice_") and location != "global":
+    if voice.startswith(("voice_", "voicekey_")) and location != "global":
         raise SpeechSynthesisError("Voz personalizada da Frieren exige FRIEREN_TTS_LOCATION=global.", 503)
     url = _endpoint(project, location, _model_name())
     try:
         return _request_json(url, token, payload=build_tts_payload(text, voice))
     except SpeechSynthesisError as exc:
-        if voice == FALLBACK_VOICE or not voice.startswith("voice_") or exc.upstream_code not in (400, 404):
+        if voice == FALLBACK_VOICE or not voice.startswith(("voice_", "voicekey_")) or exc.upstream_code not in (400, 404):
             raise
         _cached_voice_id = FALLBACK_VOICE
         print("[ALEX TTS] Voz personalizada recusada; usando Achernar até a próxima inicialização.", flush=True)
