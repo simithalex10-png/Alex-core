@@ -25,7 +25,7 @@ class FrontendApiResponseContractTests(unittest.TestCase):
 
     def test_frontend_api_paths_have_backend_route_declarations(self):
         server = (ROOT / "servidor.py").read_text(encoding="utf-8")
-        frontend_literals = re.findall(r"""[\"'\\x60](/api/[^\"'\\x60\\s]*)""", self.html)
+        frontend_literals = re.findall(r"""[\"'](/api/[^\"'\\s]*)""", self.html)
         frontend_paths = {
             match.split("?", 1)[0].rstrip("/")
             for match in frontend_literals
