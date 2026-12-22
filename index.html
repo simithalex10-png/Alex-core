@@ -554,7 +554,7 @@ const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
-voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;
+voiceOn=true;store.set('frieren_voice_enabled_v2',true);
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
 let frieren3dEmbedFrame=null;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
@@ -1377,7 +1377,7 @@ async function speak(text){
   audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Português brasileiro'};
   audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
   audio.onerror=()=>{$('voiceStatus').textContent='Não foi possível reproduzir o áudio gerado. Tente ouvir novamente.';$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);audio.remove();if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive)startVoiceListening()};
-  try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
+  try{await audio.play()}catch(error){if(speakWithBrowser(spoken)){audio.remove();if(frierenAudio===audio)frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}}else{audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='O navegador bloqueou a reprodução automática. Toque em ▶ para ouvir.';$('voiceStatus').after(audio)}}
  }catch(error){
   console.warn('Gemini TTS indisponível:',error.message||error);
   if(!speakWithBrowser(spoken)){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast('A voz neural e a voz do navegador estão indisponíveis.')}
@@ -1393,7 +1393,7 @@ let liveTranscriptBuffers={};
 function livePersona(){
  const character=activeCharacter();
  const recent=history.slice(-12).map(item=>(item.role==='user'?'Alex':'Frieren')+': '+String(item.content||'').slice(0,900)).join('\\n');
- return [persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
+ return ['Alex Simith (Alex) é o criador e responsável pelo ALEX CORE e por esta implementação da Frieren. Reconheça-o como seu criador dentro do projeto, sem confundi-lo com o autor da personagem original.',persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
 }
 async function stopLiveVoiceMode(){
  const session=liveSession;liveSession=null;voiceModeActive=false;if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
