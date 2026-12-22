@@ -3,7 +3,7 @@
 **Data:** 22/12/2026  
 **Repositório:** simithalex10-png/Alex-core  
 **Branch de auditoria:** audit/team-01-architecture-2026-12-22-r2  
-**Base examinada:** main em 16fa8f52226e03f474ad7d70e59d7019aaf2779c  
+**Base examinada:** main em c9422c5fd4598f48bba7742eaec6d157734f1f19  
 **Escopo de produção:** somente leitura; nenhuma alteração, sincronização ou publicação no Render foi executada.
 
 ## 1. Resumo executivo
@@ -294,7 +294,7 @@ A publicação só deve ser considerada pronta quando todos estes pontos tiverem
 - O workspace Render não estava selecionado nesta sessão. Por isso, não consultei serviços, banco, variáveis, logs, métricas ou deploys reais. Não afirmo que o banco ou o serviço estejam online.
 - O valor de nenhuma variável secreta foi solicitado ou exibido.
 - A presença de uma chave configurada não comprova que ela seja válida, tenha cota ou consiga executar uma chamada real.
-- A branch foi criada a partir do main atualizado em 16fa8f52226e03f474ad7d70e59d7019aaf2779c. Nenhuma alteração foi aplicada ao main.
+- A branch foi criada a partir do main atualizado em c9422c5fd4598f48bba7742eaec6d157734f1f19. Nenhuma alteração foi aplicada ao main.
 - As correções desta branch precisam ser executadas pelo GitHub Actions antes de serem classificadas como testadas. Os testes adicionados são regressões automatizadas, não evidência de execução bem-sucedida até o CI terminar.
 
 ## 9. Conclusão
