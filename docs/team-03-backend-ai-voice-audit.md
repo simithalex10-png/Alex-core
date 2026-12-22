@@ -44,7 +44,7 @@ Provedores configurados no roteador: Anthropic, OpenAI, OpenRouter, Groq, Gemini
 
 Há dois fluxos distintos:
 
-1. **Leitura neural (TTS):** `/api/voice/synthesize`, adaptador `frieren_tts.py`, Vertex AI/Gemini TTS e reprodução WAV no navegador. Achernar é o fallback quando não há voz personalizada configurada. O navegador pode recorrer à voz pt-BR local se o serviço neural falhar.
+1. **Leitura neural (TTS):** `/api/voice/synthesize`, adaptador `frieren_tts.py`, Vertex AI/Gemini TTS e reprodução WAV no navegador. O backend procura ou provisiona uma identidade vocal original persistente (`ALEX CORE Frieren`) por projeto e mantém cache concorrente seguro; se a Voice Library/Design não estiver disponível, usa Achernar como fallback. O navegador pode recorrer à voz pt-BR local se o serviço neural falhar.
 2. **Conversa ao vivo:** `/api/live/session` e `live_voice.py`, com sessão Gemini Live, áudio do microfone, transcrição pt-BR e reprodução de áudio nativo.
 
 A voz principal é ativada por padrão na interface e pode ser desativada localmente. O navegador ainda pode exigir uma interação do usuário para conceder microfone e liberar reprodução de áudio. Os testes atuais validam contratos, payloads, erros e limpeza de recursos; não simulam uma chamada faturável real nem comprovam áudio audível sem credenciais Google válidas.
