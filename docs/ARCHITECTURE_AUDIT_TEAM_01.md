@@ -228,6 +228,17 @@ O worker aguarda tarefas em andamento por até 25 segundos, mas o ThreadPoolExec
 
 **Recomendação:** testar SIGTERM com tarefa em andamento e definir uma estratégia explícita de drenagem/cancelamento. Se a carga justificar, separar o worker do web service e configurar a janela de shutdown de acordo com a plataforma.
 
+
+### A-17 — Blueprint ainda dependia da senha legada em texto claro
+
+**Severidade:** alta  
+**Evidência:** render.yaml, README.md e servidor.py.
+
+A configuração declarativa gerava ALEX_ACCESS_PASSWORD, enquanto o servidor já suporta ALEX_ACCESS_PASSWORD_HASH com Argon2id e dá precedência ao hash. O Blueprint também não provisionava um segredo de assinatura de sessão separado.
+
+**Correção nesta branch:** o Blueprint declara ALEX_ACCESS_PASSWORD_HASH como variável manual (sync: false) e gera ALEX_SESSION_SIGNING_KEY. A variável legada permanece como fallback para não quebrar a configuração existente. A migração efetiva exige inserir um hash Argon2id no Render, validar o login e só então retirar a variável legada; isso não foi feito nesta auditoria porque produção não deve ser alterada.
+
+
 ## 4. Dependências e grafo de integração
 
 ```text
@@ -289,7 +300,7 @@ Nenhuma tabela foi apagada, nenhum dado de produção foi migrado, nenhuma crede
 - [x] Adicionar regressão HTTP da ação Frieren.
 - [x] Fazer o Blueprint aguardar os checks do CI.
 - [ ] Executar CI completo desta branch e corrigir todas as falhas.
-- [ ] Confirmar que Render reconhece os checks esperados antes de qualquer sync.
+- [ ] Confirmar que Render reconhece os checks esperados antes de qualquer sync.\n- [ ] Migrar a senha legada para Argon2id no Render e validar sessão antes de remover a variável antiga.
 
 ### P1 — Banco e infraestrutura
 - [ ] Confirmar workspace, serviço e PostgreSQL existentes no Render.
