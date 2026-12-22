@@ -31,6 +31,7 @@ import evolution_core
 import knowledge_core
 import character_core
 import frieren_persona
+import rpg_runtime
 import creative_assets
 import visual_memory
 import cinematic_core
@@ -2031,13 +2032,11 @@ class Handler(BaseHTTPRequestHandler):
             system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
             system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Pode usar gírias, palavrões, humor seco, brincadeiras e flerte consensual quando naturais e recíprocos, sem transformar isso em comportamento automático. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
 
+            character_id = str(data.get("character_id") or "frieren-default")[:100]
             if context:
                 system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
-                if character_id_for_context := str(data.get("character_id") or "frieren-default")[:100]:
-                    if character_id_for_context == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
-                        import rpg_runtime
-                        system += "\n\n" + rpg_runtime.build_rpg_context(context["rpg_state"])
-            character_id = str(data.get("character_id") or "frieren-default")[:100]
+                if character_id == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
+                    system += "\n\n" + rpg_runtime.build_rpg_context(context["rpg_state"])
             if character_id == "frieren-default":
                 system += "\n\n" + frieren_persona.build_frieren_persona_prompt()
             if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
