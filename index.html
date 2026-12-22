@@ -1041,7 +1041,8 @@ async function readApiJson(response,context='servidor'){
  try{data=raw?JSON.parse(raw):{}}
  catch(_){
   const contentType=response.headers.get('content-type')||'';
-  const isHtml=/text\\/html/i.test(contentType)||/^\\s*<!doctype html|^\\s*<html/i.test(raw);
+  const trimmed=raw.trimStart().toLowerCase();
+  const isHtml=contentType.toLowerCase().includes('text/html')||trimmed.startsWith('<!doctype html')||trimmed.startsWith('<html');
   if(isHtml)throw Error(context+': o servidor devolveu uma página HTML em vez de JSON (HTTP '+response.status+'). A rota pode estar indisponível ou o deploy pode estar desatualizado. Atualize a página e tente novamente.');
   throw Error(context+': resposta inválida do servidor (HTTP '+response.status+').');
  }
