@@ -12,7 +12,7 @@ Também foram endurecidos os requisitos de autenticação: somente hashes com pr
 
 ## Correções implementadas
 
-1. **Argon2id:** validação estrita de hash Argon2id, mantendo parâmetros de custo configurados em `PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)`. Hash inválido, algoritmo diferente ou senha excessivamente longa falham fechados.
+1. **Argon2id:** validação estrita de hash Argon2id, com piso de 64 MiB, 3 iterações e paralelismo 2; limites superiores de 256 MiB, 10 iterações e paralelismo 8 evitam parâmetros extremos no hash configurado. O hasher de referência usa `PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)`. Hash inválido, algoritmo diferente, parâmetros abaixo do piso ou senha excessivamente longa falham fechados.
 2. **Força bruta:** bloqueio progressivo por IP após cinco falhas em janela de 15 minutos, com cooldown inicial de 60 segundos e máximo de uma hora. Sucesso limpa o contador.
 3. **Sessões:** tokens agora incluem nonce aleatório, assinatura HMAC-SHA256, expiração de oito horas e validação estrita de formato. A emissão e a validação usam a mesma chave derivada de `ALEX_SESSION_SIGNING_KEY` e da credencial atual. Rotacionar hash ou signing key invalida as sessões.
 4. **Configuração legada:** `ALEX_ACCESS_PASSWORD` não é aceita por padrão. Para migração temporária, é necessário definir `ALEX_ALLOW_LEGACY_PASSWORD=true`; remova essa opção após configurar `ALEX_ACCESS_PASSWORD_HASH`.
@@ -49,6 +49,7 @@ Também foram endurecidos os requisitos de autenticação: somente hashes com pr
 - Os registros de auditoria são persistidos no PostgreSQL quando disponível; stdout é apenas fallback operacional, não trilha durável.
 - A chave `ALEX_SESSION_SIGNING_KEY` deve ser um segredo aleatório de pelo menos 32 caracteres, idealmente 64 bytes gerados por CSPRNG, configurado apenas no ambiente privado do Render.
 - Produção com somente `ALEX_ACCESS_PASSWORD` ficará bloqueada por padrão. Configure `ALEX_ACCESS_PASSWORD_HASH` e `ALEX_SESSION_SIGNING_KEY`; não coloque valores reais no repositório.
+- A árvore versionada não contém nomes óbvios de arquivos `.env`, chaves privadas ou service-account. Uma varredura por padrões de chaves literais também não encontrou correspondências nos arquivos principais de frontend e nos módulos de credenciais/provedores inspecionados; isso não equivale a uma varredura exaustiva de todo o histórico Git.
 - Não foi possível comprovar o estado real das variáveis secretas do Render sem acesso autorizado ao ambiente; nenhum segredo foi lido ou alterado nesta missão.
 - A revisão OWASP é estática e direcionada aos caminhos de autenticação/administração; não é certificação nem pentest externo.
 - A sessão é stateless; revogação imediata exige rotacionar hash/chave. Logout no browser deve descartar o token local.
@@ -56,7 +57,7 @@ Também foram endurecidos os requisitos de autenticação: somente hashes com pr
 
 ## Testes adicionados
 
-`tests/test_security_admin.py` cobre:
+`tests/test_security_admin.py`, `tests/test_admin_auth.py` e `tests/test_servidor.py` cobrem:
 - Argon2id válido, hash inválido e senha excessivamente longa;
 - desativação padrão da senha em texto puro e opt-in temporário;
 - exigência de signing key dedicada;
@@ -66,4 +67,4 @@ Também foram endurecidos os requisitos de autenticação: somente hashes com pr
 - separação dos handlers de chat público e histórico administrativo;
 - ausência de conteúdo de senha/token/body no helper de auditoria.
 
-Os testes são automatizados, mas ainda precisam executar no CI desta branch. Não houve pentest externo, teste contra instâncias Render em produção, alteração de secrets, merge ou deploy.
+Os testes são automatizados, mas ainda precisam executar no CI desta branch. A consulta GitHub Actions/check-runs não retornou nenhuma execução para o head atual; por isso, nenhum teste é declarado como aprovado. Não houve pentest externo, teste contra instâncias Render em produção, alteração de secrets, merge ou deploy.
