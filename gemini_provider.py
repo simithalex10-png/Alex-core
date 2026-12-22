@@ -112,21 +112,44 @@ def chat(messages, model=None):
     base = "https://generativelanguage.googleapis.com/v1beta"
     started = time.monotonic()
 
-    # Valida o modelo antes de gerar conteúdo. Se a configuração do Render
-    # apontar para um modelo descontinuado, tenta o modelo padrão atual uma vez.
+    # Valida primeiro o modelo configurado: o catálogo completo só é
+    # consultado quando ele não existe ou não oferece generateContent.
+    # Assim, chamadas normais evitam uma requisição extra à API.
     model_url = base + "/models/" + urllib.parse.quote(model, safe="")
     try:
         status, model_info, _ = _request(model_url, key, timeout=timeout)
+        methods = model_info.get("supportedGenerationMethods", [])
+        if methods and "generateContent" not in methods:
+            raise GeminiProviderError(
+                "model_unavailable",
+                "O modelo existe, mas não oferece generateContent.",
+                status,
+                True,
+            )
     except GeminiProviderError as exc:
-        fallback_model = "gemini-3.5-flash-lite"
-        if exc.category not in ("model_unavailable", "invalid_model") or model == fallback_model:
+        if exc.category not in ("model_unavailable", "invalid_model"):
             raise
-        model = fallback_model
-        model_url = base + "/models/" + urllib.parse.quote(model, safe="")
-        status, model_info, _ = _request(model_url, key, timeout=timeout)
-    methods = model_info.get("supportedGenerationMethods", [])
-    if methods and "generateContent" not in methods:
-        raise GeminiProviderError("model_unavailable", "O modelo existe, mas não oferece generateContent.", status, True)
+        status, catalog, _ = _request(base + "/models", key, timeout=timeout)
+        available = []
+        for item in catalog.get("models", []):
+            name = str(item.get("name", "")).removeprefix("models/")
+            methods = item.get("supportedGenerationMethods", [])
+            if name and "generateContent" in methods:
+                available.append(name)
+        if not available:
+            raise GeminiProviderError(
+                "model_unavailable",
+                "A chave Gemini não tem modelos disponíveis com suporte a generateContent.",
+                status,
+                True,
+            )
+        if model not in available:
+            preferred = [
+                name for name in available
+                if "flash" in name.lower()
+                and not any(tag in name.lower() for tag in ("preview", "experimental"))
+            ]
+            model = sorted(preferred or available)[0]
 
     payload = convert_messages(messages)
     url = base + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"

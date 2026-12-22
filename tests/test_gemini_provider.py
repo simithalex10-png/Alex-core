@@ -65,16 +65,38 @@ class GeminiProviderTests(unittest.TestCase):
         unavailable = gemini.GeminiProviderError(
             "model_unavailable", "Modelo descontinuado", 404, True
         )
-        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-2.5-flash"}):
+        catalog = (200, {"models": [
+            {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.5-pro-preview", "supportedGenerationMethods": ["generateContent"]},
+        ]}, {})
+        generated = (200, {"candidates": [{"content": {"parts": [{"text": "Resposta após fallback"}]}}]}, {})
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-retired-model"}):
             with patch.object(
                 gemini, "_request",
-                side_effect=[unavailable] + self._success_requests("Resposta após fallback"),
+                side_effect=[unavailable, catalog, generated],
             ) as request:
                 answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(answer, "Resposta após fallback")
         self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(meta["model"], "gemini-3.5-flash-lite")
         self.assertEqual(request.call_count, 3)
+
+    def test_model_catalog_without_generation_support_fails_clearly(self):
+        unavailable = gemini.GeminiProviderError("model_unavailable", "Modelo removido", 404, True)
+        catalog = (200, {"models": [
+            {"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}
+        ]}, {})
+        with patch.object(gemini, "_request", side_effect=[unavailable, catalog]):
+            with self.assertRaises(gemini.GeminiProviderError) as ctx:
+                gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(ctx.exception.category, "model_unavailable")
+
+    def test_configured_model_skips_full_catalog_lookup(self):
+        with patch.object(gemini, "_request", side_effect=self._success_requests()) as request:
+            gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(request.call_count, 2)
+        self.assertTrue(request.call_args_list[0].args[0].endswith("/models/gemini-3.5-flash-lite"))
+        self.assertTrue(request.call_args_list[1].args[0].endswith(":generateContent"))
 
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):

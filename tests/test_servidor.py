@@ -541,15 +541,14 @@ class CoreApiTests(unittest.TestCase):
         self.assertFalse(body["database"])
 
     def test_empty_provider_response_is_rejected(self):
-        class FakeResponse:
-            def __enter__(self):
-                return self
-            def __exit__(self, *args):
-                return False
-            def read(self):
-                return b'{"choices": []}'
         messages = [{"role": "user", "content": "Olá"}]
-        with patch("servidor.urllib.request.urlopen", return_value=FakeResponse()):
+        with patch(
+            "gemini_provider._request",
+            side_effect=[
+                (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
+                (200, {"candidates": []}, {}),
+            ],
+        ):
             with self.assertRaisesRegex(RuntimeError, "sem conteúdo"):
                 servidor.remote_chat("gemini", messages)
 
