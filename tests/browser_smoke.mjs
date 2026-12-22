@@ -90,6 +90,23 @@ try {
   await page.locator("#chat.page.active").waitFor({ state: "visible" });
   await page.locator('[data-prompt]').first().click();
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+
+  // Exercise the complete chat form and render the server response.
+  let chatPayload = null;
+  await page.route("**/api/chat", async route => {
+    chatPayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ reply: "Resposta simulada do núcleo para o teste." })
+    });
+  });
+  await page.locator("#prompt").fill("Teste funcional do envio de mensagem.");
+  await page.locator("#chatForm button[type=submit]").click();
+  await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
+  assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
+    "chat form must send the typed message to the server");
+  await page.unroute("**/api/chat");
   await page.locator("#refreshStatus").click();
 
   await page.locator('.nav button[data-page="characters"]').click();
