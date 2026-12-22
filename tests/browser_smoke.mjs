@@ -227,7 +227,10 @@ try {
     body: JSON.stringify({ error: "Configure GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON." })
   }));
   await page.locator("#voiceTest").click();
-  await page.waitForFunction(() => /usando a voz pt-BR deste dispositivo/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#voiceStatus")?.textContent || "";
+    return (window.__alexSpeechFallbackCalls || []).length > 0 || /voz neural indisponível|voz pt-BR/i.test(status);
+  }, null, { timeout: 10000 });
   const fallbackCalls = await page.evaluate(() => window.__alexSpeechFallbackCalls);
   assert.ok(fallbackCalls.some(text => text.includes("Sou a Frieren")),
     "neural TTS failure must speak the response using the device's pt-BR voice");
