@@ -111,24 +111,28 @@ def chat(messages, model=None):
     timeout = max(5, min(120, int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "45"))))
     base = "https://generativelanguage.googleapis.com/v1beta"
     started = time.monotonic()
+    payload = convert_messages(messages)
 
-    # Valida primeiro o modelo configurado: o catálogo completo só é
-    # consultado quando ele não existe ou não oferece generateContent.
-    # Assim, chamadas normais evitam uma requisição extra à API.
-    model_url = base + "/models/" + urllib.parse.quote(model, safe="")
+    def generate(selected_model):
+        url = base + "/models/" + urllib.parse.quote(selected_model, safe="") + ":generateContent"
+        last_error = None
+        for attempt in range(3):
+            try:
+                return _request(url, key, method="POST", payload=payload, timeout=timeout)
+            except GeminiProviderError as exc:
+                last_error = exc
+                if exc.category not in ("rate_limit", "provider_unavailable") or attempt >= 2:
+                    raise
+                time.sleep(0.4 * (2 ** attempt))
+        raise last_error
+
     try:
-        status, model_info, _ = _request(model_url, key, timeout=timeout)
-        methods = model_info.get("supportedGenerationMethods", [])
-        if methods and "generateContent" not in methods:
-            raise GeminiProviderError(
-                "model_unavailable",
-                "O modelo existe, mas não oferece generateContent.",
-                status,
-                True,
-            )
+        status, data, headers = generate(model)
     except GeminiProviderError as exc:
         if exc.category not in ("model_unavailable", "invalid_model"):
             raise
+        # Só consultamos o catálogo se a geração direta falhar por modelo.
+        # O caminho normal usa uma única chamada HTTP ao Gemini.
         status, catalog, _ = _request(base + "/models", key, timeout=timeout)
         available = []
         for item in catalog.get("models", []):
@@ -136,52 +140,41 @@ def chat(messages, model=None):
             methods = item.get("supportedGenerationMethods", [])
             if name and "generateContent" in methods:
                 available.append(name)
-        if not available:
+        candidates = [name for name in available if name != model]
+        if not candidates:
             raise GeminiProviderError(
                 "model_unavailable",
-                "A chave Gemini não tem modelos disponíveis com suporte a generateContent.",
+                "A chave Gemini não tem outro modelo disponível com suporte a generateContent.",
                 status,
                 True,
-            )
-        if model not in available:
-            preferred = [
-                name for name in available
-                if "flash" in name.lower()
-                and not any(tag in name.lower() for tag in ("preview", "experimental"))
-            ]
-            model = sorted(preferred or available)[0]
+            ) from exc
+        preferred = [
+            name for name in candidates
+            if "flash" in name.lower()
+            and not any(tag in name.lower() for tag in ("preview", "experimental"))
+        ]
+        model = sorted(preferred or candidates)[0]
+        status, data, headers = generate(model)
 
-    payload = convert_messages(messages)
-    url = base + "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
-    last_error = None
-    for attempt in range(3):
-        try:
-            status, data, headers = _request(url, key, method="POST", payload=payload, timeout=timeout)
-            prompt_feedback = data.get("promptFeedback") or {}
-            if prompt_feedback.get("blockReason"):
-                raise GeminiProviderError("blocked", "A solicitação foi bloqueada pelas políticas de segurança do Gemini.", status, True)
-            candidates = data.get("candidates") or []
-            parts = []
-            for candidate in candidates:
-                for part in (candidate.get("content") or {}).get("parts", []):
-                    if isinstance(part, dict) and isinstance(part.get("text"), str):
-                        parts.append(part["text"])
-            answer = "".join(parts).strip()
-            if not answer:
-                reason = candidates[0].get("finishReason") if candidates else None
-                category = "blocked" if reason in ("SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT") else "empty_response"
-                raise GeminiProviderError(category, "O Gemini respondeu sem conteúdo de texto utilizável" + (": " + str(reason) if reason else "."), status, True)
-            usage = data.get("usageMetadata") or {}
-            return answer, model, {
-                "provider": "gemini", "model": model, "http_status": status,
-                "duration_ms": round((time.monotonic() - started) * 1000),
-                "input_tokens": usage.get("promptTokenCount"),
-                "output_tokens": usage.get("candidatesTokenCount"),
-                "result": "success", "error_category": None, "authenticated": True,
-            }
-        except GeminiProviderError as exc:
-            last_error = exc
-            if exc.category not in ("rate_limit", "provider_unavailable") or attempt >= 2:
-                raise
-            time.sleep(0.4 * (2 ** attempt))
-    raise last_error
+    prompt_feedback = data.get("promptFeedback") or {}
+    if prompt_feedback.get("blockReason"):
+        raise GeminiProviderError("blocked", "A solicitação foi bloqueada pelas políticas de segurança do Gemini.", status, True)
+    candidates = data.get("candidates") or []
+    parts = []
+    for candidate in candidates:
+        for part in (candidate.get("content") or {}).get("parts", []):
+            if isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+    answer = "".join(parts).strip()
+    if not answer:
+        reason = candidates[0].get("finishReason") if candidates else None
+        category = "blocked" if reason in ("SAFETY", "RECITATION", "BLOCKLIST", "PROHIBITED_CONTENT") else "empty_response"
+        raise GeminiProviderError(category, "O Gemini respondeu sem conteúdo de texto utilizável" + (": " + str(reason) if reason else "."), status, True)
+    usage = data.get("usageMetadata") or {}
+    return answer, model, {
+        "provider": "gemini", "model": model, "http_status": status,
+        "duration_ms": round((time.monotonic() - started) * 1000),
+        "input_tokens": usage.get("promptTokenCount"),
+        "output_tokens": usage.get("candidatesTokenCount"),
+        "result": "success", "error_category": None, "authenticated": True,
+    }
