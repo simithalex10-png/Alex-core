@@ -91,6 +91,16 @@ class FrierenTtsTests(unittest.TestCase):
     def test_text_is_capped(self):
         self.assertEqual(len(frieren_tts.build_tts_payload("a" * 5000)["contents"][0]["parts"][0]["text"]), 3500)
 
+
+    def test_synthesize_forwards_selected_voice_to_provider(self):
+        wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
+        response = {"candidates": [{"content": {"parts": [{"inlineData": {
+            "mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")
+        }}]}}]}
+        with patch.object(frieren_tts, "_request", return_value=response) as request:
+            self.assertEqual(frieren_tts.synthesize("Olá", voice="Aoede"), wav)
+        request.assert_called_once_with("Olá", voice="Aoede")
+
     def test_synthesize_extracts_wav_audio(self):
         wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
         response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}}]}
