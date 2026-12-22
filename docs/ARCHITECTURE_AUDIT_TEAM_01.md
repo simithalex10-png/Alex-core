@@ -189,6 +189,45 @@ O README indicava gemini-2.5-flash-image como modelo padrão, enquanto o adaptad
 
 Foi feita uma comparação estática dos caminhos /api usados pelo frontend principal e pelo editor privado com os caminhos declarados no servidor. Todos os endpoints literais encontrados no frontend têm correspondência no backend. Isso não substitui testes de autorização, método HTTP, payload ou comportamento em execução, mas reduz o risco de chamadas apontando para rotas inexistentes.
 
+
+### A-13 — Auditor com papel separado, mas sem independência de modelo/provedor
+
+**Severidade:** média  
+**Evidência:** agent_worker.py, agent_autonomy.py e README.md.
+
+A revisão é executada sob um papel de auditor distinto, mas agent_worker._model_review chama o mesmo remote_chat("gemini") usado pelo restante do fluxo. Portanto, há separação de instruções/papel, não independência de modelo, fornecedor ou sessão. O README já declara que agentes independentes com sessões/modelos separados ainda não existem.
+
+**Recomendação:** manter a descrição honesta no produto e, numa etapa futura, permitir um provedor/modelo independente para revisão, com orçamento e fallback explícitos.
+
+### A-14 — Crescimento sem retenção global na fila GPU
+
+**Severidade:** média-alta  
+**Evidência:** gpu_jobs.py.
+
+Cada tarefa concluída pode armazenar até 32 MB de MP4 diretamente em BYTEA no PostgreSQL. Há limites por arquivo, mas não foi identificada política de retenção, quota total, limpeza automática ou limite de profundidade da fila.
+
+**Risco:** crescimento do banco e degradação de desempenho se a geração for usada com frequência.
+
+**Recomendação:** antes de ativar uso recorrente, definir quota de fila, retenção por idade/status, expurgo auditável e armazenamento externo de mídia. Não apagar dados existentes automaticamente.
+
+### A-15 — Rate limit mantido apenas em memória do processo
+
+**Severidade:** média  
+**Evidência:** servidor.py, CHAT_RATE_BUCKETS e allow_chat_request.
+
+O limite por IP é guardado em dicionário local do processo. Isso funciona como proteção básica numa instância única, mas não é compartilhado entre instâncias e reinicia quando o processo reinicia.
+
+**Recomendação:** se houver escala horizontal, mover o contador para armazenamento compartilhado com expiração atômica (por exemplo, Redis/Key Value) e manter limite local como proteção adicional.
+
+### A-16 — Shutdown do worker pode exceder a janela de encerramento
+
+**Severidade:** média  
+**Evidência:** agent_worker.py, run_worker; servidor.py, main.
+
+O worker aguarda tarefas em andamento por até 25 segundos, mas o ThreadPoolExecutor é usado como context manager e o encerramento do executor aguarda suas tarefas. Chamadas remotas podem ter timeouts maiores que essa janela. Assim, o join de 25 segundos não é necessariamente um limite rígido para o encerramento do processo.
+
+**Recomendação:** testar SIGTERM com tarefa em andamento e definir uma estratégia explícita de drenagem/cancelamento. Se a carga justificar, separar o worker do web service e configurar a janela de shutdown de acordo com a plataforma.
+
 ## 4. Dependências e grafo de integração
 
 ```text
