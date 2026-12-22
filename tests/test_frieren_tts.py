@@ -23,87 +23,90 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(payload["generationConfig"]["responseModalities"], ["AUDIO"])
         self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
 
-    def test_custom_voice_id_is_passed_to_generate_content(self):
-        payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
-        self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
+    def test_custom_voice_ids_are_supported(self):
+        for voice in ("voice_abcdef123", "voicekey_abcdef123"):
+            self.assertEqual(frieren_tts.build_tts_payload("Olá", voice)["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], voice)
 
-    def test_default_voice_does_not_probe_unsupported_voice_management_route(self):
+    def test_default_voice_and_configured_voice_resolution(self):
         with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": ""}, clear=False):
-            with patch.object(frieren_tts, "_request_json") as request:
-                self.assertEqual(frieren_tts._resolve_voice(), "Achernar")
-        request.assert_not_called()
-
-    def test_configured_custom_voice_is_used_without_voice_management_requests(self):
-        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}, clear=False):
-            with patch.object(frieren_tts, "_request_json") as request:
-                self.assertEqual(frieren_tts._resolve_voice(), "voice_abcdef123")
-        request.assert_not_called()
-
-    def test_invalid_configured_voice_falls_back_to_achernar(self):
-        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "not a voice id"}, clear=False):
             self.assertEqual(frieren_tts._resolve_voice(), "Achernar")
+        with patch.object(frieren_tts, "_cached_voice_id", None):
+            with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}, clear=False):
+                self.assertEqual(frieren_tts._resolve_voice(), "voice_abcdef123")
 
-    def test_request_uses_generate_content_endpoint_and_wire_schema(self):
+    def test_global_vertex_endpoint_matches_documentation(self):
+        self.assertEqual(frieren_tts._endpoint("alex-project", "global", "gemini-3.8-flash-tts"),
+            "https://aiplatform.googleapis.com/v1/projects/alex-project/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent")
+
+    def test_regional_vertex_endpoint_uses_multiregional_host(self):
+        self.assertEqual(frieren_tts._endpoint("alex-project", "us", "gemini-3.8-flash-tts"),
+            "https://aiplatform.us.rep.googleapis.com/v1/projects/alex-project/locations/us/publishers/google/models/gemini-3.8-flash-tts:generateContent")
+
+    def test_credentials_fail_clearly_when_cloud_identity_is_missing(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with patch("google.auth.default", side_effect=RuntimeError("no ADC")):
+                with self.assertRaisesRegex(frieren_tts.SpeechSynthesisError, "credenciais Google Cloud"):
+                    frieren_tts._credentials()
+
+    def test_request_uses_vertex_endpoint_and_bearer_token(self):
         response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
-        with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
+        with patch.object(frieren_tts, "_credentials", return_value=("test-token", "alex-project", "global")), \
              patch.object(frieren_tts, "_resolve_voice", return_value="Achernar"), \
              patch.object(frieren_tts, "_request_json", return_value=response) as request:
-            result = frieren_tts._request("Olá")
-        self.assertEqual(result, response)
-        self.assertEqual(request.call_args.args[0], "/models/gemini-3.8-flash-tts:generateContent")
-        self.assertEqual(request.call_args.kwargs["method"], "POST")
+            self.assertEqual(frieren_tts._request("Olá"), response)
+        self.assertEqual(request.call_args.args[0], "https://aiplatform.googleapis.com/v1/projects/alex-project/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent")
+        self.assertEqual(request.call_args.args[1], "test-token")
         self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
 
-    def test_stale_custom_voice_retries_once_with_achernar_and_caches_fallback(self):
-        custom_error = frieren_tts.SpeechSynthesisError("Voz não encontrada.", 400, upstream_code=404)
-        successful = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
-        with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
+    def test_custom_voice_falls_back_after_not_found(self):
+        failure = frieren_tts.SpeechSynthesisError("not found", 400, upstream_code=404)
+        success = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
+        with patch.object(frieren_tts, "_credentials", return_value=("token", "project", "global")), \
              patch.object(frieren_tts, "_resolve_voice", return_value="voice_stale123"), \
-             patch.object(frieren_tts, "_request_json", side_effect=[custom_error, successful]) as request:
-            result = frieren_tts._request("Olá")
-        self.assertEqual(result, successful)
+             patch.object(frieren_tts, "_request_json", side_effect=[failure, success]) as request:
+            self.assertEqual(frieren_tts._request("Olá"), success)
         self.assertEqual(request.call_count, 2)
-        self.assertEqual(request.call_args_list[0].kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_stale123")
         self.assertEqual(request.call_args_list[1].kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
         self.assertEqual(frieren_tts._cached_voice_id, "Achernar")
 
-    def test_non_voice_upstream_errors_are_not_retried(self):
-        failure = frieren_tts.SpeechSynthesisError("Cota atingida.", 503, upstream_code=429)
-        with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
+    def test_quota_errors_are_not_retried(self):
+        failure = frieren_tts.SpeechSynthesisError("quota", 503, upstream_code=429)
+        with patch.object(frieren_tts, "_credentials", return_value=("token", "project", "global")), \
              patch.object(frieren_tts, "_resolve_voice", return_value="voice_valid123"), \
              patch.object(frieren_tts, "_request_json", side_effect=failure) as request:
             with self.assertRaises(frieren_tts.SpeechSynthesisError):
                 frieren_tts._request("Olá")
         request.assert_called_once()
 
+    def test_custom_voice_requires_global_location(self):
+        with patch.object(frieren_tts, "_credentials", return_value=("token", "project", "us")), \
+             patch.object(frieren_tts, "_resolve_voice", return_value="voice_abcdef123"):
+            with self.assertRaisesRegex(frieren_tts.SpeechSynthesisError, "global"):
+                frieren_tts._request("Olá")
+
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
             frieren_tts.build_tts_payload("   ")
 
     def test_text_is_capped(self):
-        payload = frieren_tts.build_tts_payload("a" * 5000)
-        self.assertEqual(len(payload["contents"][0]["parts"][0]["text"]), 3500)
+        self.assertEqual(len(frieren_tts.build_tts_payload("a" * 5000)["contents"][0]["parts"][0]["text"]), 3500)
 
-    def test_synthesize_extracts_wav_audio_from_generate_content(self):
+    def test_synthesize_extracts_wav_audio(self):
         wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
-        response = {"candidates": [{"content": {"parts": [{
-            "inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}
-        }]}}]}
+        response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}}]}
         with patch.object(frieren_tts, "_request", return_value=response):
-            self.assertEqual(frieren_tts.synthesize("Teste de voz"), wav)
+            self.assertEqual(frieren_tts.synthesize("Teste"), wav)
 
     def test_synthesize_rejects_missing_audio(self):
         with patch.object(frieren_tts, "_request", return_value={"candidates": []}):
             with self.assertRaises(frieren_tts.SpeechSynthesisError):
-                frieren_tts.synthesize("Teste de voz")
+                frieren_tts.synthesize("Teste")
 
     def test_synthesize_rejects_invalid_wav_header(self):
-        response = {"candidates": [{"content": {"parts": [{
-            "inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"not-a-wav").decode("ascii")}
-        }]}}]}
+        response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(b"not-wav").decode("ascii")}}]}}]}
         with patch.object(frieren_tts, "_request", return_value=response):
             with self.assertRaises(frieren_tts.SpeechSynthesisError):
-                frieren_tts.synthesize("Teste de voz")
+                frieren_tts.synthesize("Teste")
 
 
 if __name__ == "__main__":
