@@ -106,5 +106,17 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('<option value="8">8 segundos</option>', html[html.index('id="visionVideoDuration"'):html.index('id="visionVideoRatio"')])
         self.assertNotIn('<option value="8">8 segundos</option>', html[html.index('id="studioDuration"'):html.index('id="studioRatio"')])
 
+
+    def test_billable_frieren_tts_requires_admin_session_and_frontend_sends_it(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('if request_path not in ("/api/chat", "/api/live/session", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():', server)
+        start = html.index("async function speak(text)")
+        end = html.index("function startVoiceListening", start)
+        speech_flow = html[start:end]
+        self.assertIn("'X-Alex-Session':accessPassword", speech_flow)
+        self.assertIn("if(!accessPassword||!adminAuth)", speech_flow)
+
+
 if __name__ == "__main__":
     unittest.main()
