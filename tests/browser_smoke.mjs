@@ -86,10 +86,38 @@ try {
     await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
   }
 
+  await page.locator('.nav button[data-page="adultStudio"]').click();
+  await page.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#adultStudio.page.active").count(), 0,
+    "private Character Studio must not open before server authentication");
+
   await page.locator('.nav button[data-page="chat"]').click();
   await page.locator("#chat.page.active").waitFor({ state: "visible" });
   await page.locator('[data-prompt]').first().click();
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "quick prompt must populate composer");
+
+  let chatPayload = null;
+  await page.route("**/api/chat", async route => {
+    chatPayload = route.request().postDataJSON();
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ reply: "Resposta simulada do núcleo para o teste." })
+    });
+  });
+  await page.locator("#prompt").fill("Teste funcional do envio de mensagem.");
+  await page.locator("#chatForm button[type=submit]").click();
+  await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
+  assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
+    "chat form must send the typed message to the server");
+  await page.unroute("**/api/chat");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.nav button[data-page="chat"]').click();
+  await page.locator("#chat.page.active").waitFor({ state: "visible" });
+  await page.locator("#messages").getByText("Teste funcional do envio de mensagem.").waitFor({ state: "visible" });
+  await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
+  await page.locator("#clearChat").click();
+  await page.locator("#messages").getByText("Teste funcional do envio de mensagem.").waitFor({ state: "detached" });
   await page.locator("#refreshStatus").click();
 
   await page.locator('.nav button[data-page="characters"]').click();
@@ -144,8 +172,26 @@ try {
   await page.locator("#admin.page.active").waitFor({ state: "visible", timeout: 10000 });
   assert.equal(await page.locator("#adminNav").isHidden(), false, "admin navigation should unlock only after server authentication");
 
+  await page.locator('.nav button[data-page="adultStudio"]').click();
+  await page.locator("#adultStudio.page.active").waitFor({ state: "visible" });
+  await page.locator("#adminNav").click();
+  await page.locator("#admin.page.active").waitFor({ state: "visible" });
+
   await page.locator('.nav button[data-page="companion"]').click();
   await page.locator("#companion.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#voiceToggle").innerText(), "Desativar voz da Frieren",
+    "Frieren neural voice must be enabled by default");
+  await page.locator("#voiceToggle").click();
+  assert.equal(await page.locator("#voiceToggle").innerText(), "Ativar voz da Frieren",
+    "voice toggle must disable speech output");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.nav button[data-page="companion"]').click();
+  await page.locator("#companion.page.active").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#voiceToggle").innerText(), "Ativar voz da Frieren",
+    "voice preference must persist across a full reload");
+  await page.locator("#voiceToggle").click();
+  assert.equal(await page.locator("#voiceToggle").innerText(), "Desativar voz da Frieren",
+    "voice toggle must restore speech output");
   // Exercise the neural TTS UI contract with a tiny valid silent WAV.
   const wav = Buffer.alloc(44 + 480);
   wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVE", 8);
