@@ -37,14 +37,18 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
 
-    def test_live_voice_routes_assistant_transcript_to_frieren_tts_and_keeps_live_audio_muted(self):
+    def test_live_voice_plays_native_audio_and_requests_portuguese_transcripts(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
+        live = (ROOT / "live_voice.py").read_text(encoding="utf-8")
         start = html.index("async function startLiveVoiceMode")
         end = html.index("function stopVoiceMode", start)
         live_flow = html[start:end]
         self.assertLess(live_flow.index("audio.play().catch"), live_flow.index("await import("))
-        self.assertIn("audio.muted=true", live_flow)
-        self.assertIn("if(voiceOn)speak(entry.text)", html)
+        self.assertIn("audio.muted=!voiceOn", live_flow)
+        self.assertIn("audio.volume=1", live_flow)
+        self.assertNotIn("if(voiceOn)speak(entry.text)", html)
+        self.assertIn('"input_audio_transcription"', live)
+        self.assertIn('"output_audio_transcription"', live)
         start = html.index("async function speak(text)")
         end = html.index("function startVoiceListening", start)
         speech_flow = html[start:end]

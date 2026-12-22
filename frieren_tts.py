@@ -1,4 +1,4 @@
-"""Server-side Gemini 3.8 TTS with a persistent original Frieren-inspired voice."""
+"""Gemini 3.8 TTS through the supported GenerateContent API."""
 import base64
 import json
 import os
@@ -57,21 +57,16 @@ def build_tts_payload(text, voice=FALLBACK_VOICE):
     if not re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|[A-Za-z][A-Za-z0-9_-]{1,80})", voice):
         raise SpeechSynthesisError("Identificador de voz configurado inválido.", 503)
     return {
-        "model": _model_name(),
-        "input": [{
-            "type": "user_input",
-            "content": [{
-                "type": "text",
+        "contents": [{
+            "role": "user",
+            "parts": [{
                 "text": text,
-                "annotations": [{
-                    "type": "speech_metadata",
-                    "style": VOICE_STYLE,
-                }],
+                "speechMetadata": {"style": VOICE_STYLE},
             }],
         }],
-        "response_format": {"type": "audio"},
-        "generation_config": {
-            "speech_config": [{"voice": voice}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {"voiceConfig": {"voice": voice}},
         },
     }
 
@@ -117,11 +112,7 @@ def _resolve_voice(key):
     with _voice_lock:
         if _cached_voice_id:
             return _cached_voice_id
-        query = urllib.parse.urlencode({
-            "type": "prompted",
-            "search": VOICE_DISPLAY_NAME,
-            "page_size": "50",
-        })
+        query = urllib.parse.urlencode({"type": "prompted", "search": VOICE_DISPLAY_NAME, "page_size": "50"})
         try:
             listed = _request_json("/voices?" + query, key)
             for item in listed.get("voices") or []:
@@ -158,32 +149,35 @@ def _request(text):
     except SpeechSynthesisError as exc:
         print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + str(exc)[:160], flush=True)
         voice = FALLBACK_VOICE
-    payload = build_tts_payload(text, voice)
+    model = _model_name()
+    path = "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
     try:
-        return _request_json("/interactions", key, method="POST", payload=payload, timeout=60)
+        return _request_json(path, key, method="POST", payload=build_tts_payload(text, voice), timeout=60)
     except SpeechSynthesisError as exc:
-        # A stored/custom voice can be deleted or become unavailable after it was cached.
-        # Retry once with the provider's stable built-in voice instead of silently losing speech.
-        if voice == FALLBACK_VOICE or exc.upstream_code != 404:
+        if voice == FALLBACK_VOICE or exc.upstream_code not in (400, 404):
             raise
         global _cached_voice_id
         with _voice_lock:
             _cached_voice_id = None
         print("[ALEX TTS] Voz personalizada indisponível; repetindo com Achernar.", flush=True)
-        fallback_payload = build_tts_payload(text, FALLBACK_VOICE)
-        return _request_json("/interactions", key, method="POST", payload=fallback_payload, timeout=60)
+        return _request_json(path, key, method="POST", payload=build_tts_payload(text, FALLBACK_VOICE), timeout=60)
 
 
 def _audio_parts(result):
     output_audio = result.get("output_audio")
     if isinstance(output_audio, dict):
         yield output_audio
+    for candidate in result.get("candidates") or []:
+        content = candidate.get("content") or {}
+        for part in content.get("parts") or []:
+            inline_data = part.get("inlineData") or part.get("inline_data")
+            if isinstance(inline_data, dict):
+                yield inline_data
     for step in result.get("steps") or []:
-        if step.get("type") != "model_output":
-            continue
-        for part in step.get("content") or []:
-            if part.get("type") == "audio":
-                yield part
+        if step.get("type") == "model_output":
+            for part in step.get("content") or []:
+                if part.get("type") == "audio":
+                    yield part
 
 
 def synthesize(text):

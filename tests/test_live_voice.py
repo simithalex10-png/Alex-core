@@ -13,6 +13,8 @@ class LiveVoiceTests(unittest.TestCase):
         self.assertEqual(payload["generation_config"]["thinking_level"], "minimal")
         self.assertEqual(payload["generation_config"]["speech_config"][0]["language"], "pt-BR")
         self.assertEqual(payload["generation_config"]["speech_config"][0]["voice"], "Aoede")
+        self.assertEqual(payload["input_audio_transcription"]["language_codes"], ["pt-BR"])
+        self.assertEqual(payload["output_audio_transcription"]["language_codes"], ["pt-BR"])
         self.assertIn("português brasileiro", payload["system_instruction"])
         self.assertIn("Tom mais descontraído", payload["system_instruction"])
 
