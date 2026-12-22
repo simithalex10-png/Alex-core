@@ -1377,7 +1377,7 @@ class Handler(BaseHTTPRequestHandler):
         if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
-        if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize") and not self.allow_chat_request():
+        if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
             return
         try:
@@ -1485,6 +1485,17 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     print("[ALEX GPU] Não foi possível enfileirar tarefa: " + type(exc).__name__, flush=True)
                     self.send_json(503, {"error": "Fila GPU indisponível. Verifique o banco de dados."})
+                return
+            if request_path == "/api/frieren/action":
+                try:
+                    import frieren_actions
+                    result = frieren_actions.execute_message(data.get("message", ""))
+                    self.send_json(200, result)
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX FRIEREN] Ação conversacional falhou: " + type(exc).__name__ + ": " + str(exc)[:180], flush=True)
+                    self.send_json(503, {"error": "Não foi possível executar essa ação agora."})
                 return
             if request_path == "/api/voice/synthesize":
                 try:
@@ -1933,7 +1944,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200 if agent else 404, {"ok": bool(agent), "agent": agent} if agent else {"error": "Agente não encontrado."})
                 return
             if request_path == "/api/agents/tool":
-                tool_name = str(data.get("tool", ""))[:80]
+                if not self.require_access():
+                    return
+                tool_name = str(data.get("tool", ""))[:80
                 result = agent_tools.run_tool(tool_name, data.get("arguments", {}))
                 self.send_json(200, {"ok": True, "tool": tool_name, "result": result})
                 return
