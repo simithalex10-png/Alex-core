@@ -55,6 +55,27 @@ class AdminAuthenticationTests(unittest.TestCase):
         }, clear=True):
             self.assertTrue(servidor.admin_session_signing_secret())
 
+    def test_handler_validates_sessions_with_the_same_derived_key_used_for_issuance(self):
+        from types import SimpleNamespace
+        password_hash = servidor._ADMIN_PASSWORD_HASHER.hash("secret")
+        environment = {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "k" * 64,
+        }
+        with patch.dict("os.environ", environment, clear=True):
+            derived = servidor.admin_session_signing_secret()
+            valid = servidor.create_admin_session_token(derived)
+            handler = SimpleNamespace(
+                headers={"X-Alex-Session": valid},
+                path="/api/admin/chat",
+                command="GET",
+                client_address=("203.0.113.10", 12345),
+            )
+            self.assertTrue(servidor.Handler.authorized(handler))
+            wrong_key_token = servidor.create_admin_session_token(password_hash)
+            handler.headers = {"X-Alex-Session": wrong_key_token}
+            self.assertFalse(servidor.Handler.authorized(handler))
+
     def test_session_token_has_random_nonce_and_is_bound_to_secret_and_expiry(self):
         secret = "session-signing-secret"
         token_one = servidor.create_admin_session_token(secret, issued_at=1000)
