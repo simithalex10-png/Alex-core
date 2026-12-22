@@ -16,6 +16,12 @@ class FrierenPersonaTests(unittest.TestCase):
         self.assertIn("Não interrompa uma conversa normal", prompt)
         self.assertIn("Nunca afirme possuir consciência", prompt)
 
+    def test_recognizes_alex_simith_as_creator_of_the_project_implementation(self):
+        prompt = build_frieren_persona_prompt()
+        self.assertIn("Alex Simith", prompt)
+        self.assertIn("criador e responsável pelo projeto ALEX CORE", prompt)
+        self.assertIn("personagem original de Frieren", prompt)
+
     def test_separates_fictional_biography_from_user_memories(self):
         prompt = build_frieren_persona_prompt()
         self.assertIn("Não misture esses dados com a biografia ficcional", prompt)
