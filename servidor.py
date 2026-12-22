@@ -1548,7 +1548,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/voice/synthesize":
                 try:
                     import frieren_tts
-                    audio = frieren_tts.synthesize(data.get("text", ""))
+                    audio = frieren_tts.synthesize(data.get("text", ""), data.get("voice", "Achernar"))
                     self.send_audio(200, audio)
                 except frieren_tts.SpeechSynthesisError as exc:
                     self.send_json(exc.status, {"error": str(exc)})
@@ -1559,7 +1559,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/live/session":
                 try:
                     import live_voice
-                    voice = str(data.get("voice") or "Aoede")[:160]
+                    voice = str(data.get("voice") or "Achernar")[:160]
                     persona = str(data.get("persona") or "")[:6000]
                     session = live_voice.create_live_session(voice, persona)
                     self.send_json(201, session)
