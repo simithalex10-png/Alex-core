@@ -44,14 +44,17 @@ class AdminPasswordAuthTests(unittest.TestCase):
             "ALEX_SESSION_SIGNING_KEY": "separate-test-signing-key",
         }, clear=False):
             signing_secret = servidor.admin_session_signing_secret()
-            token = servidor.create_admin_session_token(signing_secret, issued_at=int(servidor.time.time()))
-            handler = servidor.Handler.__new__(servidor.Handler)
-            handler.headers = {"X-Alex-Session": token}
-            handler.path = "/api/admin/private/conversation"
-            self.assertTrue(handler.authorized())
-
-            handler.headers = {"X-Alex-Session": "invalid.token"}
-            self.assertFalse(handler.authorized())
+            issued_at = 1_800_000_000
+            token = servidor.create_admin_session_token(signing_secret, issued_at=issued_at)
+            request = type("Request", (), {
+                "headers": {"X-Alex-Session": token},
+                "path": "/api/admin/private/conversation",
+            })()
+            with patch("servidor.time.time", return_value=issued_at):
+                self.assertTrue(servidor.validate_admin_session_token(token, signing_secret))
+                self.assertTrue(servidor.Handler.authorized(request))
+                request.headers = {"X-Alex-Session": "invalid.token"}
+                self.assertFalse(servidor.Handler.authorized(request))
 
     def test_frieren_namespace_cannot_be_used_as_private_memory(self):
         with self.assertRaises(ValueError):
