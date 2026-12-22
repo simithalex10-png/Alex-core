@@ -123,10 +123,10 @@ def _resolve_voice():
     return _cached_voice_id
 
 
-def _request(text):
+def _request(text, voice=None):
     global _cached_voice_id
     token, project, location = _credentials()
-    voice = _resolve_voice()
+    voice = str(voice or _resolve_voice()).strip()
     if voice.startswith(("voice_", "voicekey_")) and location != "global":
         raise SpeechSynthesisError("Voz personalizada da Frieren exige FRIEREN_TTS_LOCATION=global.", 503)
     url = _endpoint(project, location, _model_name())
@@ -156,8 +156,8 @@ def _audio_parts(result):
                     yield part
 
 
-def synthesize(text):
-    result = _request(text)
+def synthesize(text, voice=None):
+    result = _request(text, voice=voice)
     for part in _audio_parts(result):
         encoded = part.get("data")
         mime = str(part.get("mime_type") or part.get("mimeType") or "audio/wav").lower()
