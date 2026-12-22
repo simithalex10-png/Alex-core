@@ -719,6 +719,9 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(audio)
 
     def send_json(self, status, payload):
+        if int(status) >= 400 and isinstance(payload, dict):
+            payload = dict(payload)
+            payload.setdefault("status", int(status))
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
