@@ -20,9 +20,12 @@ class AdminAuthenticationTests(unittest.TestCase):
             self.assertTrue(servidor.verify_admin_password("correct-horse-battery"))
             self.assertFalse(servidor.verify_admin_password("wrong-password"))
 
-    def test_non_argon2id_hash_and_oversized_password_are_rejected(self):
+    def test_non_argon2id_hash_weak_work_factor_and_oversized_password_are_rejected(self):
         with patch.dict("os.environ", {"ALEX_ACCESS_PASSWORD_HASH": "not-a-hash"}, clear=True):
             self.assertFalse(servidor.verify_admin_password("anything"))
+        weak_hash = servidor.PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash("secret")
+        with patch.dict("os.environ", {"ALEX_ACCESS_PASSWORD_HASH": weak_hash}, clear=True):
+            self.assertFalse(servidor.verify_admin_password("secret"))
         password_hash = servidor._ADMIN_PASSWORD_HASHER.hash("secret")
         with patch.dict("os.environ", {"ALEX_ACCESS_PASSWORD_HASH": password_hash}, clear=True):
             self.assertFalse(servidor.verify_admin_password("x" * 1025))
