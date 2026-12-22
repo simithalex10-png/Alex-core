@@ -1,4 +1,5 @@
 import base64
+import os
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +7,13 @@ import frieren_tts
 
 
 class FrierenTtsTests(unittest.TestCase):
+    def setUp(self):
+        self.cache = patch.object(frieren_tts, "_cached_voice_id", None)
+        self.cache.start()
+
+    def tearDown(self):
+        self.cache.stop()
+
     def test_default_payload_uses_supported_generate_content_schema(self):
         payload = frieren_tts.build_tts_payload("Olá, tudo bem?")
         self.assertEqual(payload["contents"][0]["role"], "user")
@@ -19,17 +27,21 @@ class FrierenTtsTests(unittest.TestCase):
         payload = frieren_tts.build_tts_payload("Olá", "voice_abcdef123")
         self.assertEqual(payload["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_abcdef123")
 
-    def test_voice_design_payload_omits_model_for_stored_prompted_voice(self):
-        with patch.object(frieren_tts, "_api_key", return_value="test-key"):
-            with patch.object(frieren_tts, "_cached_voice_id", None):
-                with patch.object(frieren_tts, "_voice_lock"):
-                    with patch.object(frieren_tts, "_request_json", return_value={"id": "voice_abcdef123"}) as request:
-                        frieren_tts._resolve_voice("test-key")
-        payload = request.call_args.kwargs["payload"]
-        self.assertTrue(payload["store"])
-        self.assertEqual(payload["voice"]["type"], "prompted")
-        self.assertNotIn("model", payload["voice"])
-        self.assertIn("prompted", payload["voice"])
+    def test_default_voice_does_not_probe_unsupported_voice_management_route(self):
+        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": ""}, clear=False):
+            with patch.object(frieren_tts, "_request_json") as request:
+                self.assertEqual(frieren_tts._resolve_voice(), "Achernar")
+        request.assert_not_called()
+
+    def test_configured_custom_voice_is_used_without_voice_management_requests(self):
+        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "voice_abcdef123"}, clear=False):
+            with patch.object(frieren_tts, "_request_json") as request:
+                self.assertEqual(frieren_tts._resolve_voice(), "voice_abcdef123")
+        request.assert_not_called()
+
+    def test_invalid_configured_voice_falls_back_to_achernar(self):
+        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "not a voice id"}, clear=False):
+            self.assertEqual(frieren_tts._resolve_voice(), "Achernar")
 
     def test_request_uses_generate_content_endpoint_and_wire_schema(self):
         response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
@@ -42,7 +54,7 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(request.call_args.kwargs["method"], "POST")
         self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
 
-    def test_stale_custom_voice_retries_once_with_achernar(self):
+    def test_stale_custom_voice_retries_once_with_achernar_and_caches_fallback(self):
         custom_error = frieren_tts.SpeechSynthesisError("Voz não encontrada.", 400, upstream_code=404)
         successful = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
         with patch.object(frieren_tts, "_api_key", return_value="test-key"), \
@@ -53,6 +65,7 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(request.call_count, 2)
         self.assertEqual(request.call_args_list[0].kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "voice_stale123")
         self.assertEqual(request.call_args_list[1].kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Achernar")
+        self.assertEqual(frieren_tts._cached_voice_id, "Achernar")
 
     def test_non_voice_upstream_errors_are_not_retried(self):
         failure = frieren_tts.SpeechSynthesisError("Cota atingida.", 503, upstream_code=429)
