@@ -464,7 +464,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <label class="studio-consent"><input id="studioFictional" type="checkbox"> Confirmo que o personagem é inteiramente fictício e não representa uma pessoa real.</label>
    <label class="studio-consent"><input id="studioAdult" type="checkbox"> Confirmo que o personagem é adulto e tem pelo menos 25 anos.</label>
    <div class="studio-tabs"><button class="btn primary" id="studioGenerateImage" type="button">✧ Gerar imagem</button><button class="btn" id="studioGenerateVideo" type="button">▶ Enviar para GPU gratuita</button></div>
-   <div class="field-wrap"><label for="studioDuration">Duração do vídeo</label><select class="select" id="studioDuration"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option><option value="8">8 segundos</option></select></div>
+   <div class="field-wrap"><label for="studioDuration">Duração do vídeo</label><select class="select" id="studioDuration"><option value="4">4 segundos</option><option value="6" selected>6 segundos</option></select></div>
    <div class="field-wrap"><label for="studioRatio">Formato</label><select class="select" id="studioRatio"><option value="9:16">Vertical · 9:16</option><option value="16:9">Horizontal · 16:9</option></select></div>
    <div class="studio-status" id="studioProviderStatus" role="status">Verificando provedores de imagem e vídeo…</div>
    <div class="studio-status" id="studioTaskStatus" role="status">Nenhuma tarefa de vídeo iniciada.</div>
@@ -1605,13 +1605,13 @@ let studioImageData='';
 async function studioLoad(){
  if(!adminAuth||!accessPassword){showPage('adminLogin');return}
  try{
-  const [characters,poolData]=await Promise.all([adminRequest('/api/creative/characters'),adminRequest('/api/creative/gpu/pool')]);
+  const [characters,poolData,workerData]=await Promise.all([adminRequest('/api/creative/characters'),adminRequest('/api/creative/gpu/pool'),adminRequest('/api/agents/worker')]);
   const select=$('studioCharacter'),selected=select.value;
   select.innerHTML='<option value="">Criar sem identidade vinculada</option>';
   (characters.characters||[]).filter(item=>Number(item.profile?.age||0)>=25).forEach(item=>{const option=document.createElement('option');option.value=item.id;option.textContent=(item.profile&&item.profile.name)||item.id;select.appendChild(option)});
   if(selected&&Array.from(select.options).some(item=>item.value===selected))select.value=selected;
   const pool=poolData.pool||{},queue=pool.queue||{};
-  $('studioProviderStatus').textContent='Imagem: motor ALEX VISION · GPU Pool: '+(pool.status==='online'?pool.workers_online+' worker(s) conectado(s)':'aguardando GPU gratuita')+' · fila: '+(queue.queued||0)+' aguardando / '+(queue.running||0)+' em execução. Sem fallback pago.';
+  const gpuReadiness=!workerData.gpu_worker_token_configured?'GPU desativada: configure ALEX_GPU_WORKER_TOKEN no Render e no worker externo.':pool.status==='online'?pool.workers_online+' worker(s) GPU conectado(s).':'token configurado, mas nenhum worker GPU está online.'; $('studioProviderStatus').textContent='Imagem: motor ALEX VISION · GPU: '+gpuReadiness+' · fila: '+(queue.queued||0)+' aguardando / '+(queue.running||0)+' em execução. Sem fallback pago.';
  }catch(error){$('studioProviderStatus').textContent='Não foi possível consultar o GPU Pool: '+error.message}
 }
 function studioValidate(){
@@ -1655,7 +1655,7 @@ $('studioGenerateVideo').addEventListener('click',async()=>{
  try{
   const prompt='Fictional adult character, age '+$('studioAge').value+'. Non-explicit cinematic scene, fully clothed, no sexual activity, no nudity. '+$('studioPrompt').value.trim();
   const requestedDuration=Number($('studioDuration').value);
-  const data=await adminRequest('/api/creative/gpu/jobs',{method:'POST',body:JSON.stringify({prompt,duration_seconds:requestedDuration===4?4:6,aspect_ratio:$('studioRatio').value})});
+  const data=await adminRequest('/api/creative/gpu/jobs',{method:'POST',body:JSON.stringify({prompt,duration_seconds:requestedDuration,aspect_ratio:$('studioRatio').value})});
   studioVideoTaskId=data.job.id;$('studioCheckVideo').disabled=false;$('studioDownloadVideo').disabled=true;
   $('studioTaskStatus').textContent='Tarefa '+studioVideoTaskId+' salva na fila GPU · status: '+data.job.status+'.';
   $('studioProviderStatus').textContent=data.pool_status==='online'?'GPU disponível. A tarefa aguardará sua vez.':'Nenhuma GPU gratuita conectada. O pedido ficou salvo e aguardará um worker, sem cobrança.';
