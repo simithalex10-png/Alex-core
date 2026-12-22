@@ -1606,6 +1606,7 @@ async function refreshRealtimeData(manual=false){
    const response=await fetch('/api/status',{headers:{'X-Alex-Session':accessPassword,'Accept':'application/json'},cache:'no-store'});
    const status=await readApiJson(response,'Atualização do status administrativo',true);
    if(response.status===401||response.status===403){expireAdminSession();throw Error('Sessão administrativa expirada.')}
+   if(!response.ok)throw Error(status?.error||'Falha ao atualizar o status administrativo (HTTP '+response.status+').');
    if(response.ok){
     lastStatus=status;
     const providers=(status.providers||[]).filter(p=>p.id!=='local'&&p.configured);
