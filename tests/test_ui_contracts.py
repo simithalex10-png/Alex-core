@@ -11,6 +11,7 @@ class UIContractTests(unittest.TestCase):
         server = (ROOT / "servidor.py").read_text(encoding="utf-8")
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('"/api/frieren/action", "/api/provider-test"', server)
+        self.assertIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action")', server)
         self.assertIn("async function readApiJson(response,context='servidor')", html)
         self.assertIn("Ação da Frieren", html)
         self.assertIn("Conversa com a Frieren", html)
