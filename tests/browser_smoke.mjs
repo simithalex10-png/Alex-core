@@ -107,6 +107,11 @@ try {
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
     "chat form must send the typed message to the server");
   await page.unroute("**/api/chat");
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator('.nav button[data-page="chat"]').click();
+  await page.locator("#chat.page.active").waitFor({ state: "visible" });
+  await page.locator("#messages").getByText("Teste funcional do envio de mensagem.").waitFor({ state: "visible" });
+  await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
   await page.locator("#refreshStatus").click();
 
   await page.locator('.nav button[data-page="characters"]').click();
