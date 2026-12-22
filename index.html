@@ -265,16 +265,17 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <link rel="stylesheet" href="/alex-core-redesign.css?v=8">
 </head>
 <body>
+<a class="skip-link" href="#mainContent">Pular para o conteúdo principal</a>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
 
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><button data-page="chat"><span>⌂</span>Início</button><button class="active" data-page="companion"><span>✦</span>Frieren</button><button data-page="characters"><span>♙</span>Personagens</button><button data-page="vision"><span>✧</span>Vision</button><button data-page="adultStudio"><span>◇</span>Character Studio</button><button data-page="admin" id="adminNav" hidden><span>⌘</span>Administrador</button></nav>
+ <nav class="nav" aria-label="Navegação principal"><button type="button" data-page="chat" aria-controls="chat"><span>⌂</span>Início</button><button type="button" class="active" data-page="companion" aria-current="page" aria-controls="companion"><span>✦</span>Frieren</button><button type="button" data-page="characters" aria-controls="characters"><span>♙</span>Personagens</button><button type="button" data-page="vision" aria-controls="vision"><span>✧</span>Vision</button><button type="button" data-page="adultStudio" aria-controls="adultStudio"><span>◇</span>Character Studio</button><button type="button" data-page="admin" id="adminNav" hidden aria-controls="admin"><span>⌘</span>Administrador</button></nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
-<main>
-<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill"><i class="dot"></i><span id="connection">Verificando núcleo</span></div></div></header>
+<main id="mainContent" tabindex="-1">
+<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
 <section class="page" id="chat">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
@@ -548,7 +549,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <p class="foot" id="adminNotice" style="margin-top:18px">Os indicadores refletem dados retornados pelo servidor. Recursos que dependem de provedores externos exigem chaves válidas e cota disponível; execução de agentes exige aprovação administrativa e o worker ativo.</p>
  </div>
 </section>
-</main></div><div class="toast" id="toast" role="status"></div>
+</main></div><div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
@@ -1022,8 +1023,8 @@ function showPage(id){
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
  frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden);
- document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));
- document.querySelectorAll('.nav button').forEach(btn=>btn.classList.toggle('active',btn.dataset.page===id||(login&&btn.dataset.page==='admin')));
+ document.querySelectorAll('.page').forEach(p=>{const active=p.id===id;p.classList.toggle('active',active);p.setAttribute('aria-hidden',String(!active));});
+ document.querySelectorAll('.nav button').forEach(btn=>{const active=btn.dataset.page===id||(login&&btn.dataset.page==='admin');btn.classList.toggle('active',active);if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
  $('eyebrow').textContent=admin?'FRIEREN · ADMINISTRADOR':login?'ALEX CORE · PRIVATE CONSOLE':companion?'FRIEREN · COMPANION':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':'ALEX CORE · INTELLIGENCE';
  $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':id==='vision'?'Estúdio criativo':id==='adultStudio'?'Adult Character Studio':'Converse com a Frieren';
  $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':id==='vision'?'Criação visual, personagens e exploração artística com IA.':id==='adultStudio'?'Criação privada de personagens fictícios adultos.':id==='characters'?'Crie, edite e escolha quem conversa com você.':'Sua inteligência pessoal, com a Frieren em primeiro plano.';
