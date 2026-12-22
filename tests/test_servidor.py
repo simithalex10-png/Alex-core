@@ -355,7 +355,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_visual_asset_delete_removes_private_asset(self):
         req = urllib.request.Request(self.base + "/api/creative/assets?id=asset-1", method="DELETE",
-            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")})
+            headers={"X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())})
         with patch("servidor.creative_assets.delete_asset", return_value=True) as delete:
             with urllib.request.urlopen(req, timeout=5) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -373,7 +373,7 @@ class CoreApiTests(unittest.TestCase):
     def test_video_download_returns_private_mp4_after_authentication(self):
         req = urllib.request.Request(
             self.base + "/api/creative/video/download?id=task-1",
-            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+            headers={"X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())},
         )
         with patch("servidor.video_engine.download_task_video", return_value=b"fake-mp4") as download:
             with urllib.request.urlopen(req, timeout=5) as response:
@@ -717,7 +717,7 @@ class CoreApiTests(unittest.TestCase):
         }).encode("utf-8")
         req = urllib.request.Request(
             self.base + "/api/memory", data=data, method="PUT",
-            headers={"Content-Type": "application/json", "X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+            headers={"Content-Type": "application/json", "X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())},
         )
         with patch("servidor.db_update_memory", return_value=True) as update:
             with urllib.request.urlopen(req, timeout=5) as response:
