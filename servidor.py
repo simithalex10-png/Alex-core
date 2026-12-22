@@ -637,7 +637,11 @@ def verify_admin_password(supplied):
     if not credential:
         return False
     if credential_type == "argon2id":
-        if not credential.startswith("$argon2id$"):
+        parameters = re.match(r"^\\$argon2id\\$v=19\\$m=(\\d+),t=(\\d+),p=(\\d+)\\$", credential)
+        if not parameters:
+            return False
+        memory_cost, time_cost, parallelism = (int(value) for value in parameters.groups())
+        if not (65536 <= memory_cost <= 262144 and 3 <= time_cost <= 10 and 2 <= parallelism <= 8):
             return False
         try:
             return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
