@@ -17,6 +17,9 @@ from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from argon2 import PasswordHasher
+from argon2.exceptions import InvalidHashError, VerificationError
+
 from agent_core import build_plan
 from agent_engine import build_intelligent_plan
 import agent_store
@@ -603,6 +606,51 @@ def db_delete_conversation(conversation_id):
         cur.execute("DELETE FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
         return cur.rowcount > 0
 
+_ADMIN_PASSWORD_HASHER = PasswordHasher(
+    time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16
+)
+
+
+def admin_password_credential():
+    """Returns the configured credential; Argon2id always takes precedence over legacy plaintext."""
+    password_hash = os.environ.get("ALEX_ACCESS_PASSWORD_HASH", "").strip()
+    if password_hash:
+        return "argon2id", password_hash
+    legacy_password = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
+    if legacy_password:
+        return "legacy", legacy_password
+    return "", ""
+
+
+def verify_admin_password(supplied):
+    """Verifies a submitted password without storing or logging its plaintext value."""
+    if not isinstance(supplied, str) or not supplied:
+        return False
+    credential_type, credential = admin_password_credential()
+    if not credential:
+        return False
+    if credential_type == "argon2id":
+        try:
+            return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
+        except (VerificationError, InvalidHashError, ValueError, TypeError):
+            return False
+    return hmac.compare_digest(supplied.encode("utf-8"), credential.encode("utf-8"))
+
+
+def admin_session_signing_secret():
+    """Derives a session key from a separate server secret and the current credential."""
+    credential = admin_password_credential()[1]
+    if not credential:
+        return ""
+    server_secret = os.environ.get("ALEX_SESSION_SIGNING_KEY", "").strip()
+    if server_secret:
+        return hmac.new(
+            server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
+        ).hexdigest()
+    # Transitional fallback for existing deployments; configure the separate key in production.
+    return credential
+
+
 def create_admin_session_token(password, issued_at=None):
     issued = str(int(time.time()) if issued_at is None else int(issued_at))
     signature = hmac.new(str(password).encode("utf-8"), issued.encode("ascii"), hashlib.sha256).hexdigest()
@@ -651,23 +699,23 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def authorized(self):
-        expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
-        if not expected:
+        _, credential = admin_password_credential()
+        if not credential:
             return False
         session_token = self.headers.get("X-Alex-Session", "")
-        if session_token and validate_admin_session_token(session_token, expected):
+        if session_token and validate_admin_session_token(session_token, credential):
             return True
-        # Senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
+        # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
         if urllib.parse.urlsplit(self.path).path == "/api/status":
             supplied = self.headers.get("X-Alex-Password", "")
-            return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+            return verify_admin_password(supplied)
         return False
 
     def require_access(self):
         if self.authorized():
             return True
-        if not os.environ.get("ALEX_ACCESS_PASSWORD", "").strip():
-            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD nas variáveis privadas do Render."})
+        if not admin_password_credential()[1]:
+            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) nas variáveis privadas do Render."})
             return False
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
@@ -1027,7 +1075,7 @@ class Handler(BaseHTTPRequestHandler):
                         database_connected = cur.fetchone() is not None
                 except Exception as db_error:
                     print("[ALEX CORE] Verificação PostgreSQL falhou: " + type(db_error).__name__)
-            session_token = create_admin_session_token(os.environ.get("ALEX_ACCESS_PASSWORD", ""))
+            session_token = create_admin_session_token(admin_session_signing_secret())
             self.send_json(200, {
                 "ollama": local, "models": models,
                 "database": database_connected, "database_configured": database_configured,
@@ -1346,7 +1394,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 form = urllib.parse.parse_qs(self.rfile.read(length).decode("utf-8"), keep_blank_values=True)
                 token = form.get("session_token", [""])[0]
-                expected = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
+                expected = admin_session_signing_secret()
                 if not expected:
                     self.send_json(503, {"error": "A autenticação administrativa não está configurada."})
                     return
