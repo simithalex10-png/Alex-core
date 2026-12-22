@@ -106,6 +106,8 @@ def build_interaction_payload(voice="Achernar", persona=""):
             "thinking_level": thinking_level,
             "speech_config": [{"voice": voice, "language": "pt-BR"}],
         },
+        "input_audio_transcription": {"language_codes": ["pt-BR"]},
+        "output_audio_transcription": {"language_codes": ["pt-BR"]},
     }
 
 def _request(path, method="GET", payload=None):
