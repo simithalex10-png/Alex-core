@@ -34,6 +34,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 |---|---|
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
+| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz Gemini 3.8 TTS previamente criada (`voice_...`); sem ID, usa Achernar |
 | `OPENAI_IMAGE_MODEL` | Modelo OpenAI de geração de imagens; padrão `gpt-image-1` |
 | `OPENAI_API_KEY` | Chave OpenAI |
 | `ANTHROPIC_API_KEY` | Chave Anthropic |
