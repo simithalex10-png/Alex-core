@@ -4,6 +4,9 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+import os
+from unittest.mock import patch
+from argon2 import PasswordHasher
 
 import servidor
 
@@ -79,17 +82,26 @@ class ApiHttpContractTests(unittest.TestCase):
         self.assertIn("application/json", content_type)
         self.assertIn("JSON", data["error"])
 
-    def test_put_rejects_non_json_content_type_when_authenticated(self):
-        # The route is protected. Authentication failure is still a JSON response.
-        response, raw, content_type, data = self.request(
-            "PUT",
-            "/api/memory",
-            body="not-json",
-            headers={"Content-Type": "text/plain"},
-        )
-        self.assertEqual(response.status, 401)
+    def test_put_rejects_non_json_content_type_after_authentication(self):
+        password_hash = PasswordHasher().hash("api-contract-test-password")
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_ACCESS_PASSWORD": "",
+            "ALEX_SESSION_SIGNING_KEY": "api-contract-test-signing-key",
+        }, clear=False):
+            token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+            response, raw, content_type, data = self.request(
+                "PUT",
+                "/api/memory",
+                body="not-json",
+                headers={
+                    "Content-Type": "text/plain",
+                    "X-Alex-Session": token,
+                },
+            )
+        self.assertEqual(response.status, 415)
         self.assertIn("application/json", content_type)
-        self.assertIn("error", data)
+        self.assertEqual(data["error"], "Esta rota aceita apenas application/json.")
 
 
 if __name__ == "__main__":
