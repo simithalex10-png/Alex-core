@@ -37,10 +37,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def _success_requests(self, answer="Resposta Gemini"):
         return [
-            (200, {"models": [
-                {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
-                {"name": "models/gemini-3.5-pro-preview", "supportedGenerationMethods": ["generateContent"]},
-            ]}, {}),
+            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"candidates": [{"content": {"parts": [{"text": answer}]}}],
                    "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7}}, {}),
         ]
@@ -68,7 +65,14 @@ class GeminiProviderTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-retired-model"}):
             with patch.object(
                 gemini, "_request",
-                side_effect=self._success_requests("Resposta após seleção dinâmica"),
+                side_effect=[
+                    gemini.GeminiProviderError("model_unavailable", "Modelo removido", 404, True),
+                    (200, {"models": [
+                        {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+                        {"name": "models/gemini-3.5-pro-preview", "supportedGenerationMethods": ["generateContent"]},
+                    ]}, {}),
+                    (200, {"candidates": [{"content": {"parts": [{"text": "Resposta após seleção dinâmica"}]}}]}, {}),
+                ],
             ) as request:
                 answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(answer, "Resposta após seleção dinâmica")
@@ -79,13 +83,23 @@ class GeminiProviderTests(unittest.TestCase):
     def test_model_catalog_without_generation_support_fails_clearly(self):
         with patch.object(
             gemini, "_request",
-            return_value=(200, {"models": [
-                {"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}
-            ]}, {}),
+            side_effect=[
+                gemini.GeminiProviderError("model_unavailable", "Modelo removido", 404, True),
+                (200, {"models": [
+                    {"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}
+                ]}, {}),
+            ],
         ):
             with self.assertRaises(gemini.GeminiProviderError) as ctx:
                 gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(ctx.exception.category, "model_unavailable")
+
+    def test_configured_model_skips_full_catalog_lookup(self):
+        with patch.object(gemini, "_request", side_effect=self._success_requests()) as request:
+            gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(request.call_count, 2)
+        self.assertTrue(request.call_args_list[0].args[0].endswith("/models/gemini-3.5-flash-lite"))
+        self.assertTrue(request.call_args_list[1].args[0].endswith(":generateContent"))
 
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):
@@ -99,7 +113,7 @@ class GeminiProviderTests(unittest.TestCase):
 
     def test_empty_response(self):
         responses = [
-            (200, {"models": [{"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}]}, {}),
+            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
             (200, {"candidates": []}, {}),
         ]
         with patch.object(gemini, "_request", side_effect=responses):
