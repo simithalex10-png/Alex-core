@@ -209,6 +209,51 @@ try {
   await ttsRequest;
   await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Áudio gerado\. Toque em/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
   assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
+
+  // Verify neural TTS failure falls back to the device speech API with a deterministic browser stub.
+  await page.evaluate(() => {
+    window.__alexSpeechFallbackCalls = [];
+    class TestSpeechUtterance {
+      constructor(text) { this.text = text; this.lang = ""; }
+    }
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      configurable: true, value: TestSpeechUtterance
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        cancel() {},
+        getVoices() { return [{ name: "Google português do Brasil", lang: "pt-BR" }]; },
+        speak(utterance) {
+          window.__alexSpeechFallbackCalls.push(utterance.text);
+          utterance.onstart?.();
+          queueMicrotask(() => utterance.onend?.());
+        }
+      }
+    });
+  });
+  await page.unroute("**/api/voice/synthesize");
+  await page.route("**/api/voice/synthesize", route => route.fulfill({
+    status: 503, contentType: "application/json",
+    body: JSON.stringify({ error: "Neural TTS unavailable in this test." })
+  }));
+  const fallbackResponse = page.waitForResponse(response =>
+    response.url().endsWith("/api/voice/synthesize") && response.status() === 503
+  );
+  await page.evaluate(() => {
+    if (typeof window.speak !== "function") throw new Error("Frieren speak() function is not exposed to the browser test");
+    return window.speak("Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.");
+  });
+  await fallbackResponse;
+  await page.waitForFunction(() =>
+    (window.__alexSpeechFallbackCalls || []).length > 0 &&
+    /voz neural indisponível|voz pt-BR/i.test(document.querySelector("#voiceStatus")?.textContent || ""),
+    null, { timeout: 10000 }
+  );
+  const fallbackCalls = await page.evaluate(() => window.__alexSpeechFallbackCalls);
+  assert.ok(fallbackCalls.some(text => text.includes("Sou a Frieren")),
+    "neural TTS failure must speak the response using the device's pt-BR voice");
+  await page.unroute("**/api/voice/synthesize");
   page.once("dialog", dialog => dialog.dismiss());
   await page.locator("#voiceModeButton").click();
   await page.locator("#voiceModeButton").waitFor({ state: "visible" });
