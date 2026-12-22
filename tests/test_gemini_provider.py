@@ -37,7 +37,10 @@ class GeminiProviderTests(unittest.TestCase):
 
     def _success_requests(self, answer="Resposta Gemini"):
         return [
-            (200, {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]}, {}),
+            (200, {"models": [
+                {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+                {"name": "models/gemini-3.5-pro-preview", "supportedGenerationMethods": ["generateContent"]},
+            ]}, {}),
             (200, {"candidates": [{"content": {"parts": [{"text": answer}]}}],
                    "usageMetadata": {"promptTokenCount": 11, "candidatesTokenCount": 7}}, {}),
         ]
@@ -61,20 +64,17 @@ class GeminiProviderTests(unittest.TestCase):
             gemini.chat([{"role": "user", "content": "oi"}], "../invalid")
         self.assertEqual(ctx.exception.category, "invalid_model")
 
-    def test_retired_configured_model_falls_back_to_current_default(self):
-        unavailable = gemini.GeminiProviderError(
-            "model_unavailable", "Modelo descontinuado", 404, True
-        )
-        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-2.5-flash"}):
+    def test_retired_configured_model_selects_available_flash_dynamically(self):
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-retired-model"}):
             with patch.object(
                 gemini, "_request",
-                side_effect=[unavailable] + self._success_requests("Resposta após fallback"),
+                side_effect=self._success_requests("Resposta após seleção dinâmica"),
             ) as request:
                 answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
-        self.assertEqual(answer, "Resposta após fallback")
+        self.assertEqual(answer, "Resposta após seleção dinâmica")
         self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(meta["model"], "gemini-3.5-flash-lite")
-        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_count, 2)
 
     def test_valid_response_and_token_usage(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()):
