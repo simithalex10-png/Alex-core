@@ -307,8 +307,8 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-section-label"><span>✧</span> Conversa</div>
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
-   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button></div>
-   <div class="voice-preferences"><strong>Voz principal: Frieren · Gemini TTS</strong><small>Prioriza a voz neural em português brasileiro. Se o serviço estiver indisponível, usa a voz pt-BR disponível no celular ou navegador.</small><select id="liveVoiceSelect" hidden aria-hidden="true"><option value="Achernar" selected>Frieren</option></select></div>
+   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button><button class="btn" id="voiceStop" type="button">■ Interromper fala</button></div>
+   <div class="voice-preferences"><strong>Voz principal: Frieren · Gemini TTS</strong><small>Achernar é o padrão. As demais vozes são alternativas. Se a síntese neural falhar, a interface informa o erro em vez de trocar silenciosamente por uma voz do dispositivo.</small><label for="liveVoiceSelect">Voz de saída</label><select id="liveVoiceSelect"><option value="Achernar" selected>Frieren · Achernar (padrão)</option><option value="Aoede">Aoede · alternativa</option><option value="Autonoe">Autonoe · alternativa</option><option value="Callirrhoe">Callirrhoe · alternativa</option><option value="Despina">Despina · alternativa</option><option value="Erinome">Erinome · alternativa</option><option value="Kore">Kore · alternativa</option><option value="Leda">Leda · alternativa</option><option value="Vindemiatrix">Vindemiatrix · alternativa</option></select></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -556,6 +556,7 @@ const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return 
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;
+const savedTtsVoice=store.get('frieren_tts_voice','Achernar');
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
 let frieren3dEmbedFrame=null;
 function setFrieren3DStatus(message){const node=$('frieren3dStatus');if(node)node.textContent=message;}
@@ -1333,31 +1334,13 @@ async function talk(message,target='chat'){
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
-function speakWithBrowser(text){
- if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window))return false;
- try{
-  window.speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(text);
-  const voices=window.speechSynthesis.getVoices();
-  const pt=voices.filter(v=>/^pt[-_]BR$/i.test(v.lang||''));
-  const preferred=pt.find(v=>/luciana|francisca|maria|brasil|portugu[eê]s/i.test(v.name||''))||pt[0];
-  if(preferred)utterance.voice=preferred;
-  utterance.lang=preferred?.lang||'pt-BR';utterance.rate=1;utterance.pitch=1.02;utterance.volume=1;
-  utterance.onstart=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando'};
-  utterance.onend=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';if(voiceModeActive&&!liveSession)startVoiceListening()};
-  utterance.onerror=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);if(voiceModeActive)startVoiceListening()};
-  window.speechSynthesis.speak(utterance);
-  $('voiceStatus').textContent='Voz neural indisponível; usando a voz pt-BR deste dispositivo.';
-  return true;
- }catch(error){console.warn('Fallback de voz do navegador indisponível:',error);return false}
-}
 async function speak(text){
  const spoken=String(text||'').trim().slice(0,3500);if(!spoken)return;
  try{
   if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
   if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
   $('voiceStatus').textContent='Gerando áudio da Frieren…';
-  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
+  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken,voice:$('liveVoiceSelect').value||'Achernar'})});
   if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
@@ -1367,9 +1350,18 @@ async function speak(text){
   try{await audio.play()}catch(error){audio.controls=true;audio.style.cssText='display:block;width:min(340px,90vw);height:42px;margin:10px auto';$('voiceStatus').textContent='Áudio gerado. Toque em ▶ para reproduzir.';$('voiceStatus').after(audio)}
  }catch(error){
   console.warn('Gemini TTS indisponível:',error.message||error);
-  if(!speakWithBrowser(spoken)){$('voiceStatus').textContent=error.message||'Não foi possível gerar a voz da Frieren.';toast('A voz neural e a voz do navegador estão indisponíveis.')}
+  $('voiceStatus').textContent=(error.message||'Não foi possível gerar a voz neural da Frieren.')+' A resposta em texto continua disponível.';toast('A síntese neural falhou; nenhuma voz alternativa foi simulada.')
  }
 }
+$('liveVoiceSelect').value=['Achernar','Aoede','Autonoe','Callirrhoe','Despina','Erinome','Kore','Leda','Vindemiatrix'].includes(savedTtsVoice)?savedTtsVoice:'Achernar';
+$('liveVoiceSelect').addEventListener('change',()=>store.set('frieren_tts_voice',$('liveVoiceSelect').value));
+function stopFrierenSpeech(){
+ if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
+ if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
+ $('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);
+ $('mood').textContent='● Tranquila';$('voiceStatus').textContent='Fala interrompida.';
+}
+$('voiceStop').addEventListener('click',stopFrierenSpeech);
 function startVoiceListening(){
  if(!voiceModeActive||working||(frierenAudio&&!frierenAudio.paused)||!voiceRecognition)return;
  try{clearTimeout(voiceRestartTimer);voiceRecognition.start();$('mood').textContent='● Ouvindo';$('voiceStatus').textContent='Estou ouvindo. Fale normalmente; quando terminar, vou responder e voltar a ouvir.'}
