@@ -703,7 +703,7 @@ class Handler(BaseHTTPRequestHandler):
         if not credential:
             return False
         session_token = self.headers.get("X-Alex-Session", "")
-        if session_token and validate_admin_session_token(session_token, credential):
+        if session_token and validate_admin_session_token(session_token, admin_session_signing_secret()):
             return True
         # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
         if urllib.parse.urlsplit(self.path).path == "/api/status":
