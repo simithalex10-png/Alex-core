@@ -175,6 +175,20 @@ O pool registra workers por heartbeat e distribui tarefas; não provisiona hardw
 
 A arquitetura atual é coerente com uma instância privada de proprietário único, mas não constitui isolamento multiusuário. Abrir cadastro ou permitir vários usuários exigiria identidade por usuário, autorização por recurso e migração de dados.
 
+
+### A-12 — Documentação de modelo de imagem divergente do código
+
+**Severidade:** baixa-média  
+**Evidência:** README.md e image_engine.py.
+
+O README indicava gemini-2.5-flash-image como modelo padrão, enquanto o adaptador usa gemini-3.1-flash-image. Isso pode levar a diagnóstico incorreto e configuração inconsistente.
+
+**Correção nesta branch:** o README foi alinhado ao padrão real do adaptador.
+
+### Verificação adicional de contratos HTTP
+
+Foi feita uma comparação estática dos caminhos /api usados pelo frontend principal e pelo editor privado com os caminhos declarados no servidor. Todos os endpoints literais encontrados no frontend têm correspondência no backend. Isso não substitui testes de autorização, método HTTP, payload ou comportamento em execução, mas reduz o risco de chamadas apontando para rotas inexistentes.
+
 ## 4. Dependências e grafo de integração
 
 ```text
