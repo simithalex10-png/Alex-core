@@ -2033,6 +2033,10 @@ class Handler(BaseHTTPRequestHandler):
 
             if context:
                 system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(context, ensure_ascii=False)[:8000]
+                if character_id_for_context := str(data.get("character_id") or "frieren-default")[:100]:
+                    if character_id_for_context == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
+                        import rpg_runtime
+                        system += "\n\n" + rpg_runtime.build_rpg_context(context["rpg_state"])
             character_id = str(data.get("character_id") or "frieren-default")[:100]
             if character_id == "frieren-default":
                 system += "\n\n" + frieren_persona.build_frieren_persona_prompt()
