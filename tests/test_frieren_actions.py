@@ -8,7 +8,7 @@ class FrierenActionTests(unittest.TestCase):
     def test_detects_explicit_web_search(self):
         action = detect_action("Frieren, pesquise sobre energia solar")
         self.assertEqual(action["tool"], "search_web")
-        self.assertEqual(action["arguments"]["query"], "sobre energia solar")
+        self.assertEqual(action["arguments"]["query"], "energia solar")
 
     def test_detects_explicit_plan_request(self):
         action = detect_action("Crie um plano para organizar meu projeto")
