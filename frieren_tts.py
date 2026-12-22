@@ -3,26 +3,16 @@ import base64
 import json
 import os
 import re
-import threading
 import urllib.error
-import urllib.parse
 import urllib.request
 
 BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
-VOICE_DISPLAY_NAME = "ALEX CORE Frieren"
-VOICE_DESIGN_PROMPT = (
-    "An original adult feminine Brazilian Portuguese voice in a relaxed middle register, soft and clear, "
-    "serene and introspective with restrained warmth. The delivery feels naturally unhurried but conversational, "
-    "with subtle dry irony and gentle emotional nuance; never childish, shrill, breathy, theatrical, or robotic. "
-    "Create a distinctive, consistent vocal identity for a calm, observant fantasy companion."
-)
 VOICE_STYLE = "Natural Brazilian Portuguese, calm and conversational, with restrained warmth and subtle emotional nuance."
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 _cached_voice_id = None
-_voice_lock = threading.Lock()
 
 
 class SpeechSynthesisError(RuntimeError):
@@ -102,53 +92,30 @@ def _request_json(path, key, method="GET", payload=None, timeout=30):
         raise SpeechSynthesisError("O serviço Gemini retornou uma resposta inválida.", 502) from None
 
 
-def _resolve_voice(key):
+def _resolve_voice(_key=None):
+    """Use an explicitly configured designed voice, otherwise a supported preset.
+
+    Voice design/list operations belong to the Vertex AI Voices API and cannot be
+    discovered by probing the Gemini Developer API endpoint with an API key.
+    Provision a designed voice separately and set FRIEREN_TTS_VOICE_ID to its ID.
+    """
     global _cached_voice_id
-    configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
-    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
-        return configured
     if _cached_voice_id:
         return _cached_voice_id
-    with _voice_lock:
-        if _cached_voice_id:
-            return _cached_voice_id
-        query = urllib.parse.urlencode({"type": "prompted", "search": VOICE_DISPLAY_NAME, "page_size": "50"})
-        try:
-            listed = _request_json("/voices?" + query, key)
-            for item in listed.get("voices") or []:
-                if str(item.get("display_name") or item.get("displayName") or "").strip() == VOICE_DISPLAY_NAME:
-                    voice_id = str(item.get("id") or item.get("voice_id") or "").strip()
-                    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-                        _cached_voice_id = voice_id
-                        return voice_id
-        except SpeechSynthesisError as exc:
-            print("[ALEX TTS] Voice Library indisponível; tentando criar a voz: " + str(exc)[:160], flush=True)
-        created = _request_json("/voices", key, method="POST", payload={
-            "store": True,
-            "voice": {
-                "type": "prompted",
-                "display_name": VOICE_DISPLAY_NAME,
-                "gender": "female",
-                "language_code": "pt-BR",
-                "prompted": {"input": VOICE_DESIGN_PROMPT},
-            },
-        }, timeout=60)
-        voice_id = str(created.get("id") or (created.get("voice") or {}).get("id") or "").strip()
-        if not re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", voice_id):
-            raise SpeechSynthesisError("O Gemini não retornou o identificador da voz personalizada da Frieren.", 502)
-        _cached_voice_id = voice_id
-        return voice_id
+    configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
+    if re.fullmatch(r"voice_[A-Za-z0-9_-]{6,}", configured):
+        _cached_voice_id = configured
+    else:
+        _cached_voice_id = FALLBACK_VOICE
+    return _cached_voice_id
 
 
 def _request(text):
+    global _cached_voice_id
     key = _api_key()
     if not key:
         raise SpeechSynthesisError("A chave Gemini não está configurada no Render.", 503)
-    try:
-        voice = _resolve_voice(key)
-    except SpeechSynthesisError as exc:
-        print("[ALEX TTS] Voz personalizada indisponível; usando Achernar: " + str(exc)[:160], flush=True)
-        voice = FALLBACK_VOICE
+    voice = _resolve_voice()
     model = _model_name()
     path = "/models/" + urllib.parse.quote(model, safe="") + ":generateContent"
     try:
@@ -156,10 +123,9 @@ def _request(text):
     except SpeechSynthesisError as exc:
         if voice == FALLBACK_VOICE or exc.upstream_code not in (400, 404):
             raise
-        global _cached_voice_id
-        with _voice_lock:
-            _cached_voice_id = None
-        print("[ALEX TTS] Voz personalizada indisponível; repetindo com Achernar.", flush=True)
+        # Do not retry a stale configured voice on every subsequent utterance.
+        _cached_voice_id = FALLBACK_VOICE
+        print("[ALEX TTS] Voz personalizada recusada; usando Achernar até a próxima inicialização.", flush=True)
         return _request_json(path, key, method="POST", payload=build_tts_payload(text, FALLBACK_VOICE), timeout=60)
 
 
