@@ -162,5 +162,75 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertIn("a.action='ci_waiting'", connection.cur.sql)
         self.assertIn("INTERVAL '15 seconds'", connection.cur.sql)
 
+
+    def test_ensure_schema_creates_worker_heartbeat_table(self):
+        class Cursor:
+            def __init__(self): self.statements = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.statements.append(" ".join(str(sql).split()))
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch.object(agent_store, "_READY", False), patch("agent_store._connect", return_value=connection):
+            agent_store.ensure_schema()
+        self.assertTrue(any("CREATE TABLE IF NOT EXISTS alex_agent_worker_heartbeats" in sql
+                            for sql in connection.cur.statements))
+
+    def test_worker_heartbeat_upserts_only_allowlisted_operational_metadata(self):
+        class Cursor:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args):
+                self.sql = " ".join(str(sql).split())
+                self.args = args
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertTrue(agent_store.heartbeat_worker(
+                "host:42", "running", {"poll_seconds": 3, "token": "must-not-persist"}))
+        self.assertIn("ON CONFLICT(worker_id) DO UPDATE", connection.cur.sql)
+        self.assertEqual(connection.cur.args[0], "host:42")
+        self.assertEqual(connection.cur.args[2], "running")
+        self.assertEqual(connection.cur.args[4], '{"poll_seconds": 3}')
+        self.assertNotIn("must-not-persist", connection.cur.args[4])
+
+    def test_worker_heartbeat_rejects_invalid_identity_and_status(self):
+        with patch("agent_store.ensure_schema"):
+            with self.assertRaises(ValueError):
+                agent_store.heartbeat_worker("", "running")
+            with self.assertRaises(ValueError):
+                agent_store.heartbeat_worker("host:42", "unknown")
+
+    def test_worker_heartbeat_listing_uses_bounded_staleness_and_limit(self):
+        class Cursor:
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args):
+                self.sql = " ".join(str(sql).split())
+                self.args = args
+            def fetchall(self): return [{"worker_id": "host:42", "alive": True}]
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            rows = agent_store.list_worker_heartbeats(stale_after_seconds=60, limit=10)
+        self.assertTrue(rows[0]["alive"])
+        self.assertIn("updated_at > NOW()", connection.cur.sql)
+        self.assertEqual(connection.cur.args, (60, "owner", 10))
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            agent_store.list_worker_heartbeats(stale_after_seconds=9999, limit=999)
+        self.assertEqual(connection.cur.args, (300, "owner", 50))
+
 if __name__ == "__main__":
     unittest.main()
