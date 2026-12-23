@@ -247,7 +247,7 @@ try {
   await fallbackResponse;
   await page.waitForFunction(() =>
     (window.__alexSpeechFallbackCalls || []).length > 0 &&
-    /voz neural indisponível|voz pt-BR/i.test(document.querySelector("#voiceStatus")?.textContent || ""),
+    /voz neural indisponível|voz alternativa pt-BR|voz pt-BR/i.test(document.querySelector("#voiceStatus")?.textContent || ""),
     null, { timeout: 10000 }
   );
   const fallbackCalls = await page.evaluate(() => window.__alexSpeechFallbackCalls);
