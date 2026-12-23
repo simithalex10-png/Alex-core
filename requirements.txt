@@ -1,5 +1,5 @@
 psycopg[binary]>=3.3,<4.0
 Pillow>=11.0,<13.0
-google-auth>=2.40,<3.0
+google-auth[requests]>=2.40,<3.0
 boto3>=1.38,<2.0
 argon2-cffi>=23.1,<26
