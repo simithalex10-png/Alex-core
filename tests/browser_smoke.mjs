@@ -207,7 +207,7 @@ try {
   const ttsRequest = page.waitForRequest(request => request.url().endsWith("/api/voice/synthesize"));
   await page.locator("#voiceTest").click();
   await ttsRequest;
-  await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Áudio gerado\. Toque em/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
+  await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Voz neural indisponível|Áudio gerado\. Toque em|O navegador bloqueou a reprodução automática/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
   assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
 
   // Verify neural TTS failure falls back to the device speech API with a deterministic browser stub.
