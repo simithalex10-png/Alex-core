@@ -21,8 +21,8 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 1. Abra o [Blueprint do Render](https://dashboard.render.com/blueprint/new?repo=https%3A%2F%2Fgithub.com%2Fsimithalex10-png%2FAlex-core).
 2. Autorize o acesso ao repositório `simithalex10-png/Alex-core` e selecione a branch `main`.
 3. O Render lê o arquivo `render.yaml` e cria o serviço.
-4. Em Environment, configure `DATABASE_URL` com a URL interna do PostgreSQL e `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey). O servidor também reconhece temporariamente a variável antiga `Key.grmini` para compatibilidade.
-5. Configure `ALEX_ACCESS_PASSWORD` com uma senha longa e exclusiva. Não reutilize sua senha de outros serviços.
+4. Em Environment, configure `DATABASE_URL` com a URL interna do PostgreSQL, `ALEX_ACCESS_PASSWORD_HASH`, `ALEX_SESSION_SIGNING_KEY` e `GEMINI_API_KEY` com sua chave privada do [Google AI Studio](https://aistudio.google.com/app/apikey). O servidor também reconhece temporariamente a variável antiga `Key.grmini` para compatibilidade.
+5. Gere localmente um hash Argon2id e uma chave de sessão independente. Configure `ALEX_ACCESS_PASSWORD_HASH` e `ALEX_SESSION_SIGNING_KEY` nas variáveis privadas do Render. A variável legada `ALEX_ACCESS_PASSWORD` não é mais aceita pelo backend.
 6. Salve e faça o deploy. Abra a URL HTTPS que o Render fornecer.
 7. No ALEX CORE, digite a mesma senha privada no campo de acesso e escolha Automático ou Google Gemini.
 
@@ -34,6 +34,9 @@ O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para a
 
 | Variável | Uso |
 |---|---|
+| `ALEX_ACCESS_PASSWORD_HASH` | Hash Argon2id da senha administrativa; obrigatório |
+| `ALEX_SESSION_SIGNING_KEY` | Segredo aleatório independente, com pelo menos 32 caracteres; obrigatório |
+| `ALEX_ACCESS_PASSWORD` | Variável legada ignorada pelo backend atual; remova após validar o login seguro |
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
 | `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
