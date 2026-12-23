@@ -1,0 +1,4 @@
+# Local database backups; never commit production data.
+/backups/
+*.dump
+*.dump.sha256
