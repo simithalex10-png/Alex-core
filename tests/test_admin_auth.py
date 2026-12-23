@@ -90,6 +90,25 @@ class AdminPasswordAuthTests(unittest.TestCase):
         audit.assert_called_once_with("admin_login", "success", "203.0.113.11", "/api/status", "POST")
         self.assertNotIn("plaintext-secret", repr(audit.call_args))
 
+    def test_require_access_fails_closed_when_session_signing_key_is_missing(self):
+        from types import SimpleNamespace
+        password_hash = PasswordHasher().hash("session-test-secret")
+        handler = SimpleNamespace(
+            headers={"X-Alex-Password": "session-test-secret"},
+            path="/api/status",
+            command="POST",
+            client_address=("203.0.113.12", 12345),
+            send_json=lambda status, body: setattr(handler, "response", (status, body)),
+        )
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "short",
+        }, clear=True):
+            with patch("servidor.record_security_audit"):
+                self.assertFalse(servidor.Handler.require_access(handler))
+        self.assertEqual(handler.response[0], 503)
+        self.assertIn("ALEX_SESSION_SIGNING_KEY", handler.response[1]["error"])
+
     def test_missing_or_invalid_hash_fails_closed(self):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "not-an-argon2-hash", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
