@@ -98,9 +98,9 @@ class FrierenTtsTests(unittest.TestCase):
 
     def test_request_uses_the_selected_prebuilt_voice(self):
         response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
-        with patch.object(frieren_tts, "_credentials", return_value=("test-token", "alex-project", "global")), \\
-             patch.object(frieren_tts, "_request_json", return_value=response) as request:
-            self.assertEqual(frieren_tts._request("Olá", voice="Aoede"), response)
+        with patch.object(frieren_tts, "_credentials", return_value=("test-token", "alex-project", "global")):
+            with patch.object(frieren_tts, "_request_json", return_value=response) as request:
+                self.assertEqual(frieren_tts._request("Olá", voice="Aoede"), response)
         self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Aoede")
 
     def test_empty_text_is_rejected(self):
