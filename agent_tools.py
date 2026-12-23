@@ -218,6 +218,8 @@ def github_read_file(path, ref="", timeout_seconds=15):
         content = base64.b64decode(encoded, validate=False).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         raise ValueError("O arquivo não é texto UTF-8 legível.") from None
+    if len(content.encode("utf-8")) > 250_000:
+        raise ValueError("Arquivo excede o limite de busca de 250 KB.")
     if _contains_secret_material(content):
         raise PermissionError("O arquivo contém material semelhante a credencial e não pode ser exibido ao agente.")
     return {"repository": _github_repo(), "path": safe_path, "content": content[:GITHUB_MAX_FILE_CHARS],
@@ -381,8 +383,8 @@ def github_create_file(path, branch_name, content, message, timeout_seconds=20):
     branch = _github_autopilot_branch(branch_name)
     content = str(content or "")
     message = re.sub(r"\s+", " ", str(message or "")).strip()[:120]
-    if not content or len(content) > 16000:
-        raise ValueError("O novo arquivo deve conter entre 1 e 16000 caracteres.")
+    if not content or len(content) > 16000 or len(content.encode("utf-8")) > 16000:
+        raise ValueError("O novo arquivo deve conter entre 1 e 16000 caracteres/bytes.")
     if not message:
         raise ValueError("Informe uma mensagem de commit.")
     if _contains_secret_material(content):
@@ -448,6 +450,8 @@ def github_replace_text(path, branch_name, old_text, new_text, message, expected
         content = base64.b64decode(encoded, validate=False).decode("utf-8")
     except (ValueError, UnicodeDecodeError):
         raise ValueError("O arquivo não é texto UTF-8 legível.") from None
+    if len(content.encode("utf-8")) > 250_000:
+        raise ValueError("Arquivo excede o limite de patch de 250 KB.")
     if _contains_secret_material(content):
         raise PermissionError("O arquivo contém material semelhante a credencial e não pode ser alterado pelo agente.")
     occurrences = content.count(old_text)
