@@ -102,7 +102,9 @@ def _bounded_db_connection(url, timeout_seconds):
 
 GITHUB_DEFAULT_REPO = "simithalex10-png/Alex-core"
 GITHUB_MAX_FILE_CHARS = 16000
-GITHUB_BLOCKED_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "service-account.json", "id_rsa", "id_ed25519"}
+GITHUB_BLOCKED_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "service-account.json",
+    "id_rsa", "id_ed25519", "setup.py", "sitecustomize.py", "usercustomize.py",
+    "conftest.py", "migrate.py", "migration.py"}
 GITHUB_SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.I),
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\b"),
