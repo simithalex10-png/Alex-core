@@ -198,12 +198,14 @@ class CoreApiTests(unittest.TestCase):
         agent_worker.RUNNING.set()
         try:
             with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "", "ALEX_MUSE_MCP_TOKEN": "", "ALEX_MUSE_ALLOWED_ORIGINS": "", "ALEX_GPU_WORKER_TOKEN": ""}):
-                status, body = self.request(
-                    "/api/agents/worker",
-                    headers={"X-Alex-Password": "test-admin-password"},
-                )
+                with patch("servidor.agent_store.list_worker_heartbeats", return_value=[]):
+                    status, body = self.request(
+                        "/api/agents/worker",
+                        headers={"X-Alex-Password": "test-admin-password"},
+                    )
             self.assertEqual(status, 200)
             self.assertTrue(body["running"])
+            self.assertEqual(body["worker_count"], 0)
             self.assertEqual(body["queue"], "postgresql")
             self.assertTrue(body["github_read_enabled"])
             self.assertFalse(body["github_write_enabled"])
