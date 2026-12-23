@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=9">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=10">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -1046,6 +1046,7 @@ function showPage(id){
  $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':id==='vision'?'Crie imagens, cenas e projetos visuais em um só lugar.':id==='adultStudio'?'Estúdio privado para personagens fictícios adultos.':id==='characters'?'Crie, edite e escolha os personagens das suas conversas.':'Converse com a Frieren, organize ideias e acesse seus recursos.';
 
 }
+document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
