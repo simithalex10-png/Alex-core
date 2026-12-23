@@ -84,6 +84,12 @@ try {
   for (const tab of ["chat", "companion", "characters", "vision"]) {
     await page.locator('.nav button[data-page="' + tab + '"]').click();
     await page.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+    const mobileDimensions = await page.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      content: document.documentElement.scrollWidth
+    }));
+    assert.ok(mobileDimensions.content <= mobileDimensions.viewport + 1,
+      "mobile page " + tab + " must not introduce horizontal overflow");
   }
 
   await page.locator('.nav button[data-page="adultStudio"]').click();
