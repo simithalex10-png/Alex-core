@@ -839,7 +839,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def authorized(self):
         _, credential = admin_password_credential()
-        if not credential:
+        if not credential or not admin_session_signing_secret():
             return False
         session_token = self.headers.get("X-Alex-Session", "")
         if session_token and validate_admin_session_token(session_token, admin_session_signing_secret()):
@@ -875,7 +875,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
                                  "retry_after_seconds": self._auth_blocked_seconds})
             return False
-        if not admin_password_credential()[1]:
+        if not admin_password_credential()[1] or not admin_session_signing_secret():
             record_security_audit("admin_api_access", "denied",
                                   client_ip_for_request(self), request_path, self.command)
             self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) e ALEX_SESSION_SIGNING_KEY nas variáveis privadas do Render."})
