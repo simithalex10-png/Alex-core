@@ -22,8 +22,12 @@ class PostgresBackupScriptTests(unittest.TestCase):
         self.assertIn("TARGET_DATABASE_URL", script)
         self.assertIn("target database is not empty", script)
         self.assertIn("--single-transaction", script)
-        self.assertNotIn("--clean", script)
-        self.assertNotIn("--create", script)
+        executable_lines = "\\n".join(
+            line for line in script.splitlines()
+            if not line.lstrip().startswith("#")
+        )
+        self.assertNotIn("--clean", executable_lines)
+        self.assertNotIn("--create", executable_lines)
 
 
 if __name__ == "__main__":
