@@ -863,26 +863,36 @@ class Handler(BaseHTTPRequestHandler):
 
     def require_access(self):
         request_path = urllib.parse.urlsplit(self.path).path
+        client_ip = client_ip_for_request(self)
         if self.authorized():
             if request_path != "/api/status":
+                record_auth_attempt(client_ip, True)
                 record_security_audit("admin_api_access", "allowed",
-                                      client_ip_for_request(self), request_path, self.command)
+                                      client_ip, request_path, self.command)
             return True
         if getattr(self, "_auth_blocked_seconds", 0):
             if request_path != "/api/status":
                 record_security_audit("admin_api_access", "throttled",
-                                      client_ip_for_request(self), request_path, self.command)
+                                      client_ip, request_path, self.command)
             self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
                                  "retry_after_seconds": self._auth_blocked_seconds})
             return False
         if not admin_password_credential()[1] or not admin_session_signing_secret():
             record_security_audit("admin_api_access", "denied",
-                                  client_ip_for_request(self), request_path, self.command)
+                                  client_ip, request_path, self.command)
             self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) e ALEX_SESSION_SIGNING_KEY nas variáveis privadas do Render."})
             return False
         if request_path != "/api/status":
+            blocked = auth_lockout_remaining(client_ip)
+            if blocked:
+                record_security_audit("admin_api_access", "throttled",
+                                      client_ip, request_path, self.command)
+                self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
+                                     "retry_after_seconds": blocked})
+                return False
+            record_auth_attempt(client_ip, False)
             record_security_audit("admin_api_access", "denied",
-                                  client_ip_for_request(self), request_path, self.command)
+                                  client_ip, request_path, self.command)
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
