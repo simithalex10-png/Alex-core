@@ -9,7 +9,7 @@ class AgentToolTests(unittest.TestCase):
     def test_registry_declares_scopes_and_risk(self):
         tools = registry()
         self.assertEqual({tool["name"] for tool in tools}, {
-            "plan_task", "analyze_python", "draft_code_change", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_create_branch", "github_commit_file", "github_open_pull_request", "github_check_ci", "github_ci_details"
+            "plan_task", "analyze_python", "draft_code_change", "generate_report", "creative_ideation", "search_memory", "search_web", "analyze_text_file", "task_history", "compare_tasks", "github_list_files", "github_read_file", "github_search_file", "github_create_branch", "github_commit_file", "github_create_file", "github_replace_text", "github_open_pull_request", "github_check_ci", "github_ci_details"
         })
         self.assertTrue(all(tool["permissions"] and tool["risk"] for tool in tools))
 
@@ -140,6 +140,104 @@ class AgentToolTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             github_read_file("README.md")
 
+    @patch("agent_tools._github_api")
+    def test_github_search_file_returns_bounded_context_and_sha(self, api):
+        import base64
+        from agent_tools import github_search_file
+        content = "alpha\\nneedle target\\nomega\\n"
+        api.return_value = {
+            "type": "file", "size": len(content.encode()), "sha": "a" * 40,
+            "content": base64.b64encode(content.encode()).decode(),
+        }
+        result = github_search_file("index.html", "needle", context_lines=1)
+        self.assertEqual(result["file_sha"], "a" * 40)
+        self.assertEqual(result["matching_lines"], 1)
+        self.assertEqual(result["matches"][0]["line"], 2)
+        self.assertIn("1: alpha", result["matches"][0]["snippet"])
+        self.assertIn("2: needle target", result["matches"][0]["snippet"])
+        self.assertIn("3: omega", result["matches"][0]["snippet"])
+
+    @patch("agent_tools._github_api")
+    def test_github_search_file_rejects_secret_material(self, api):
+        import base64
+        from agent_tools import github_search_file
+        content = "password=super-secret-value-123"
+        api.return_value = {"type": "file", "size": len(content),
+            "sha": "a" * 40, "content": base64.b64encode(content.encode()).decode()}
+        with self.assertRaises(PermissionError):
+            github_search_file("servidor.py", "password")
+
+    @patch("agent_tools._github_write_request")
+    def test_github_create_file_only_creates_new_files_in_autopilot_branch(self, request):
+        from agent_tools import github_create_file
+        request.side_effect = [
+            None,
+            ValueError("Branch ou arquivo de referência não encontrado no GitHub."),
+            {"commit": {"sha": "c" * 40}, "content": {"sha": "d" * 40}},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_create_file("tests/test_new_feature.py", "autopilot/repair-3d",
+                                        "def test_new_feature():\\n    assert True\\n",
+                                        "Add focused test")
+        self.assertTrue(result["created"])
+        self.assertFalse(result["production_changed"])
+        self.assertEqual(request.call_args_list[-1].args[0], "PUT")
+        self.assertNotIn("sha", request.call_args_list[-1].args[2])
+
+    @patch("agent_tools._github_write_request")
+    def test_github_create_file_refuses_to_overwrite_existing_file(self, request):
+        from agent_tools import github_create_file
+        request.side_effect = [None, {"sha": "b" * 40, "type": "file"}]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            with self.assertRaises(FileExistsError):
+                github_create_file("tests/test_existing.py", "autopilot/repair-3d",
+                                   "def test_existing(): pass", "Create test")
+        self.assertEqual(request.call_count, 2)
+
+    @patch("agent_tools._github_write_request")
+    def test_github_replace_text_requires_unique_match_and_expected_sha(self, request):
+        import base64
+        from agent_tools import github_replace_text
+        original = "alpha\\nold snippet\\nomega\\n"
+        current = {"sha": "b" * 40, "size": len(original.encode()),
+                   "content": base64.b64encode(original.encode()).decode()}
+        request.side_effect = [
+            None, current,
+            {"commit": {"sha": "c" * 40}, "content": {"sha": "d" * 40}},
+        ]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            result = github_replace_text("servidor.py", "autopilot/repair-3d",
+                "old snippet", "new snippet", "Patch source", "b" * 40)
+        payload = request.call_args_list[-1].args[2]
+        updated = base64.b64decode(payload["content"]).decode()
+        self.assertIn("new snippet", updated)
+        self.assertNotIn("old snippet", updated)
+        self.assertEqual(result["replacement_count"], 1)
+        self.assertFalse(result["production_changed"])
+
+    @patch("agent_tools._github_write_request")
+    def test_github_replace_text_rejects_stale_sha_and_duplicate_matches(self, request):
+        import base64
+        from agent_tools import github_replace_text
+        content = "old snippet\\nold snippet\\n"
+        current = {"sha": "b" * 40, "size": len(content.encode()),
+                   "content": base64.b64encode(content.encode()).decode()}
+        request.side_effect = [None, current]
+        with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
+            with self.assertRaisesRegex(ValueError, "Conflito otimista"):
+                github_replace_text("servidor.py", "autopilot/repair-3d",
+                    "old snippet", "new snippet", "Patch source", "c" * 40)
+            request.reset_mock()
+            request.side_effect = [None, current]
+            with self.assertRaisesRegex(ValueError, "exatamente uma vez"):
+                github_replace_text("servidor.py", "autopilot/repair-3d",
+                    "old snippet", "new snippet", "Patch source", "b" * 40)
+        self.assertEqual(request.call_count, 2)
+
+    def test_github_search_context_lines_are_bounded(self):
+        with self.assertRaises(ValueError):
+            run_tool("github_search_file", {"path": "index.html", "query": "needle", "context_lines": 9})
+
     def test_github_branch_writes_require_isolated_autopilot_prefix(self):
         from agent_tools import _github_autopilot_branch
         for branch in ("main", "master", "feature/test", "autopilot/../main"):
@@ -149,8 +247,14 @@ class AgentToolTests(unittest.TestCase):
         self.assertEqual(_github_autopilot_branch("autopilot/repair-3d"), "autopilot/repair-3d")
         from agent_tools import _github_write_path
         self.assertEqual(_github_write_path("docs/AUTOPILOT_GITHUB.md"), "docs/AUTOPILOT_GITHUB.md")
-        with self.assertRaises(PermissionError):
-            _github_write_path("servidor.py")
+        self.assertEqual(_github_write_path("servidor.py"), "servidor.py")
+        self.assertEqual(_github_write_path("index.html"), "index.html")
+        self.assertEqual(_github_write_path("static/app.js"), "static/app.js")
+        for blocked in ("render.yaml", "requirements.txt", ".github/workflows/validate.yml",
+                        "scripts/backup_postgres.sh", "migrations/001_init.sql", ".env"):
+            with self.subTest(blocked=blocked):
+                with self.assertRaises(PermissionError):
+                    _github_write_path(blocked)
 
     @patch("agent_tools._github_write_request")
     def test_github_branch_creation_is_idempotent(self, request):
