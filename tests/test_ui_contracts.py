@@ -31,6 +31,9 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("async function speakWithBrowser(text)", html)
         self.assertIn("new SpeechSynthesisUtterance(text)", html)
         self.assertIn("await speakWithBrowser(spoken)", html)
+        self.assertIn('id="voiceStop"', html)
+        self.assertIn("function stopFrierenSpeech()", html)
+        self.assertIn("window.speechSynthesis?.cancel()", html)
         speech_flow = html[html.index("async function speak(text)"):html.index("function startVoiceListening")]
         self.assertIn("fetch('/api/voice/synthesize'", speech_flow)
         self.assertNotIn("speechSynthesis.speak", speech_flow)
