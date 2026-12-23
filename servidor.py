@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import re
+import secrets
 import signal
 import time
 import threading
@@ -319,6 +320,13 @@ def ensure_db_schema():
                 CHECK (environment IN ('admin_adult_chat', 'admin_creator_chat'))
             )""",
             "CREATE INDEX IF NOT EXISTS alex_private_conversations_recent ON alex_private_conversations(owner_id, environment, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_security_audit (
+                id BIGSERIAL PRIMARY KEY, occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                event TEXT NOT NULL, outcome TEXT NOT NULL, client_ip INET NULL,
+                request_path TEXT NOT NULL DEFAULT '', request_method TEXT NOT NULL DEFAULT ''
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_security_audit_recent ON alex_security_audit(occurred_at DESC)",
+            "CREATE INDEX IF NOT EXISTS alex_security_audit_event_recent ON alex_security_audit(event, occurred_at DESC)",
             """CREATE TABLE IF NOT EXISTS alex_knowledge_documents (
                 id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, title TEXT NOT NULL,
                 content TEXT NOT NULL, digest TEXT NOT NULL, source TEXT NOT NULL DEFAULT 'manual',
@@ -658,20 +666,28 @@ def admin_session_signing_secret():
 
 def create_admin_session_token(password, issued_at=None):
     issued = str(int(time.time()) if issued_at is None else int(issued_at))
-    signature = hmac.new(str(password).encode("utf-8"), issued.encode("ascii"), hashlib.sha256).hexdigest()
-    return issued + "." + signature
+    nonce = secrets.token_urlsafe(24)
+    payload = issued + "." + nonce
+    signature = hmac.new(str(password).encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
+    return payload + "." + signature
 
 
 def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
     try:
-        issued_text, signature = str(token or "").split(".", 1)
+        if not isinstance(token, str) or len(token) > 256:
+            return False
+        issued_text, nonce, signature = token.split(".", 2)
         issued = int(issued_text)
+        if not nonce or len(nonce) > 64 or not re.fullmatch(r"[0-9a-f]{64}", signature):
+            return False
     except (ValueError, TypeError):
         return False
     current = int(time.time() if now is None else now)
-    if issued > current + 60 or current - issued > max(60, int(ttl_seconds)):
+    ttl = int(ttl_seconds)
+    if ttl < 60 or issued > current + 60 or current - issued > ttl:
         return False
-    expected = hmac.new(str(password).encode("utf-8"), issued_text.encode("ascii"), hashlib.sha256).hexdigest()
+    payload = issued_text + "." + nonce
+    expected = hmac.new(str(password).encode("utf-8"), payload.encode("ascii"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected)
 
 
@@ -721,6 +737,41 @@ def record_auth_attempt(client_ip, success, now=None):
             for key in expired:
                 AUTH_FAILURES.pop(key, None)
         return max(0, int(blocked_until - current + 0.999))
+
+def record_security_audit(event, outcome, client_ip="", path="", method=""):
+    """Persist only allowlisted security metadata; never store request bodies, passwords or tokens."""
+    allowed_events = {"admin_login", "admin_api_access"}
+    allowed_outcomes = {"success", "failure", "throttled", "allowed", "denied"}
+    safe_event = str(event or "")
+    safe_outcome = str(outcome or "")
+    if safe_event not in allowed_events:
+        safe_event = "unknown"
+    if safe_outcome not in allowed_outcomes:
+        safe_outcome = "unknown"
+    safe_path = urllib.parse.urlsplit(str(path or "")).path[:180]
+    safe_method = str(method or "").upper()
+    if safe_method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"}:
+        safe_method = ""
+    safe_ip = ""
+    try:
+        safe_ip = str(ipaddress.ip_address(str(client_ip or "").strip()))
+    except (ValueError, TypeError):
+        pass
+    try:
+        ensure_db_schema()
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""INSERT INTO alex_security_audit
+                (event, outcome, client_ip, request_path, request_method)
+                VALUES (%s, %s, NULLIF(%s, '')::inet, %s, %s)""",
+                (safe_event, safe_outcome, safe_ip, safe_path, safe_method))
+    except Exception as exc:
+        # Fallback contains metadata only; no IP, body, credential or token is emitted.
+        print("[ALEX SECURITY] " + json.dumps({
+            "event": safe_event, "outcome": safe_outcome,
+            "path": safe_path, "method": safe_method,
+            "audit_store": "unavailable", "error": type(exc).__name__,
+        }, ensure_ascii=False), flush=True)
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ALEX-CORE"
@@ -794,28 +845,44 @@ class Handler(BaseHTTPRequestHandler):
         if session_token and validate_admin_session_token(session_token, admin_session_signing_secret()):
             return True
         # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
-        if urllib.parse.urlsplit(self.path).path == "/api/status":
+        request_path = urllib.parse.urlsplit(self.path).path
+        if request_path == "/api/status":
             client_ip = client_ip_for_request(self)
             blocked = auth_lockout_remaining(client_ip)
             if blocked:
                 self._auth_blocked_seconds = blocked
+                record_security_audit("admin_login", "throttled", client_ip, request_path, self.command)
                 return False
             supplied = self.headers.get("X-Alex-Password", "")
             valid = verify_admin_password(supplied)
             record_auth_attempt(client_ip, valid)
+            record_security_audit("admin_login", "success" if valid else "failure",
+                                  client_ip, request_path, self.command)
             return valid
         return False
 
     def require_access(self):
+        request_path = urllib.parse.urlsplit(self.path).path
         if self.authorized():
+            if request_path != "/api/status":
+                record_security_audit("admin_api_access", "allowed",
+                                      client_ip_for_request(self), request_path, self.command)
             return True
         if getattr(self, "_auth_blocked_seconds", 0):
+            if request_path != "/api/status":
+                record_security_audit("admin_api_access", "throttled",
+                                      client_ip_for_request(self), request_path, self.command)
             self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
                                  "retry_after_seconds": self._auth_blocked_seconds})
             return False
         if not admin_password_credential()[1]:
-            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) nas variáveis privadas do Render."})
+            record_security_audit("admin_api_access", "denied",
+                                  client_ip_for_request(self), request_path, self.command)
+            self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) e ALEX_SESSION_SIGNING_KEY nas variáveis privadas do Render."})
             return False
+        if request_path != "/api/status":
+            record_security_audit("admin_api_access", "denied",
+                                  client_ip_for_request(self), request_path, self.command)
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
