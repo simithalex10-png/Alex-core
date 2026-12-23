@@ -9,8 +9,10 @@ services:
     healthCheckPath: /health
     autoDeployTrigger: commit
     envVars:
-      - key: ALEX_ACCESS_PASSWORD
-        generateValue: true
+      - key: ALEX_ACCESS_PASSWORD_HASH
+        sync: false
+      - key: ALEX_SESSION_SIGNING_KEY
+        sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: DATABASE_URL
