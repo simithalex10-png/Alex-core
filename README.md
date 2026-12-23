@@ -30,7 +30,7 @@ O GitHub Pages serve arquivos estáticos e não executa o servidor Python. Para 
 
 ## Variáveis de ambiente
 
-O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para ativar a síntese neural no servidor, configure `GOOGLE_CLOUD_PROJECT` e `GOOGLE_SERVICE_ACCOUNT_JSON` com uma service account autorizada a invocar modelos Vertex AI. A mesma credencial pode ser compartilhada com o adaptador Veo. Sem essa credencial, a interface usa a voz pt-BR disponível no navegador como alternativa; nenhuma chave privada deve ser enviada pelo chat.
+O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para ativar a síntese neural no servidor, configure `GOOGLE_CLOUD_PROJECT` e `GOOGLE_SERVICE_ACCOUNT_JSON` com uma service account autorizada a invocar modelos Vertex AI. A mesma credencial pode ser compartilhada com o adaptador Veo. Sem essa credencial, a interface usa a melhor voz pt-BR disponível no navegador como alternativa. Para criar uma identidade feminina original com Gemini Voice Design, confira os preços e execute explicitamente `python create_frieren_voice.py --confirm-billed-operation`; depois configure o ID retornado em `FRIEREN_TTS_VOICE_ID`. A criação é cobrada e nunca ocorre automaticamente. Não envie chaves ou JSON privado pelo chat.
 
 | Variável | Uso |
 |---|---|
