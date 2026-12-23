@@ -758,7 +758,7 @@ $('visionPromptAssist').addEventListener('click',async()=>{
  try{
   const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},
    body:JSON.stringify({provider:$('provider').value,message:'Estruture e refine o seguinte prompt para um modelo de geração de imagens. Preserve a intenção original e devolva apenas um prompt final claro, separado em identidade, figurino, pose, expressão, cenário, iluminação e composição.\n\n'+prompt})});
-  const result=await response.json();if(!response.ok)throw Error(result.error||'Assistente indisponível');
+  const result=await readApiJson(response,'Assistente de prompt');
   $('visionPrompt').value=String(result.reply||'').slice(0,5000);toast('Prompt estruturado.');
  }catch(error){toast('Assistente: '+error.message)}finally{button.disabled=false}
 });
@@ -886,7 +886,7 @@ $('visionVideoDownload').addEventListener('click',async()=>{
  const button=$('visionVideoDownload');button.disabled=true;
  try{
   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
-  if(!response.ok){let detail='Falha ao baixar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+  if(!response.ok){let detail='Falha ao baixar o MP4.';try{detail=(await readApiJson(response,'Download de vídeo',true)).error||detail}catch(error){detail=error.message||detail}throw Error(detail)}
   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download='alex-core-video.mp4';document.body.appendChild(link);link.click();link.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);toast('Download do vídeo iniciado.');
@@ -900,7 +900,7 @@ $('visionVideoCheck').addEventListener('click',async()=>{
   $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
   if(task.status==='succeeded'){
    const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
-   if(!response.ok){let detail='Falha ao carregar o MP4.';try{detail=(await response.json()).error||detail}catch(_){}throw Error(detail)}
+   if(!response.ok){let detail='Falha ao carregar o MP4.';try{detail=(await readApiJson(response,'Download de vídeo',true)).error||detail}catch(error){detail=error.message||detail}throw Error(detail)}
    const blob=await response.blob(),videoUrl=URL.createObjectURL(blob),player=$('visionVideoPreview');
    if(player.dataset.objectUrl)URL.revokeObjectURL(player.dataset.objectUrl);
    player.src=videoUrl;player.dataset.objectUrl=videoUrl;player.hidden=false;
@@ -1012,7 +1012,7 @@ async function createVisionSurprise(){
   const character=activeCharacter();
   const personaText=[persona,character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:''].filter(Boolean).join('\\n\\n');
   const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider:$('provider').value,message:'Crie uma ideia visual original e surpreendente que combine com minha personalidade e com o universo criativo desta conversa. Responda somente com um prompt visual detalhado para geração de imagem, sem introdução, sem explicações e sem texto dentro da imagem.',persona:personaText,knowledge:memory?[memory]:[],history:history.slice(-8)})});
-  const data=await response.json();if(!response.ok)throw Error(data.error||'Não foi possível criar o conceito.');
+  const data=await readApiJson(response,'Criação de conceito visual');
   $('visionPrompt').value=String(data.reply||'').trim().slice(0,5000);if(!$('visionPrompt').value)throw Error('A IA não retornou um conceito visual.');
   await generateVisionImage();
  }catch(error){$('visionStatus').textContent='Falha ao criar ideia: '+error.message;toast('Não foi possível criar a ideia.')}
@@ -1053,27 +1053,33 @@ function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|
  function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(role==='ai'?cleanAIMessage(content):content));if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(role==='ai'?cleanAIMessage(content):content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
 function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
 function expireAdminSession(){accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
-async function readApiJson(response,context='servidor'){
+async function readApiJson(response,context='servidor',allowHttpError=false){
  const raw=await response.text();
- let data;
- try{data=raw?JSON.parse(raw):{}}
- catch(_){
-  const contentType=response.headers.get('content-type')||'';
-  const trimmed=raw.trimStart().toLowerCase();
-  const isHtml=contentType.toLowerCase().includes('text/html')||trimmed.startsWith('<!doctype html')||trimmed.startsWith('<html');
-  if(isHtml)throw Error(context+': o servidor devolveu uma página HTML em vez de JSON (HTTP '+response.status+'). A rota pode estar indisponível ou o deploy pode estar desatualizado. Atualize a página e tente novamente.');
-  throw Error(context+': resposta inválida do servidor (HTTP '+response.status+').');
+ const contentType=response.headers.get('content-type')||'';
+ const trimmed=raw.trimStart().toLowerCase();
+ const isHtml=contentType.toLowerCase().includes('text/html')||trimmed.startsWith('<!doctype html')||trimmed.startsWith('<html');
+ if(isHtml){
+  const redirect=response.redirected?' A requisição também sofreu redirecionamento.':'';
+  throw Error(context+': esperado JSON, recebido HTML (HTTP '+response.status+'). Verifique a rota, o proxy e o deploy.'+redirect);
  }
- if(!response.ok)throw Error(data.error||data.message||context+' falhou (HTTP '+response.status+').');
+ if(response.status===204||response.status===205){
+  if(raw.trim())throw Error(context+': resposta sem conteúdo HTTP '+response.status+' trouxe um corpo inesperado.');
+  return null;
+ }
+ if(!raw.trim())throw Error(context+': o servidor retornou uma resposta vazia (HTTP '+response.status+').');
+ const isJson=/^application\/(?:[a-z0-9.+-]+\+)?json(?:\s*;|$)/i.test(contentType);
+ if(!isJson)throw Error(context+': esperado application/json, recebido '+(contentType||'Content-Type ausente')+' (HTTP '+response.status+').');
+ let data;
+ try{data=JSON.parse(raw)}
+ catch(_){throw Error(context+': JSON malformado recebido do servidor (HTTP '+response.status+').')}
+ if(!response.ok&&!allowHttpError)throw Error(data?.error||data?.message||context+' falhou (HTTP '+response.status+').');
  return data;
 }
 async function adminRequest(path,options={}){
  const headers={'X-Alex-Session':accessPassword,'Accept':'application/json',...(options.headers||{})};
  if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';
  const response=await fetch(path,{...options,headers,cache:'no-store'});
- const data=await response.json().catch(()=>({error:'Resposta inválida do servidor.'}));
- if(!response.ok)throw Error(data.error||('Falha HTTP '+response.status));
- return data;
+ return await readApiJson(response,path);
 }
 let creatorHistory=[];
 function renderCreatorHistory(){
@@ -1252,8 +1258,7 @@ async function requestStatus(){
  if(!accessPassword&&!adminLoginPassword)return null;
  const authHeaders=accessPassword?{'X-Alex-Session':accessPassword}:{'X-Alex-Password':adminLoginPassword};
  const r=await fetch('/api/status',{headers:{...authHeaders,'Accept':'application/json'},cache:'no-store'});
- const data=await r.json().catch(()=>({error:'Resposta inválida do servidor.'}));
- if(!r.ok)throw Error(data.error||('Falha de acesso HTTP '+r.status));
+ const data=await readApiJson(r,'Autenticação administrativa');
  if(data.session_token){accessPassword=data.session_token;try{sessionStorage.setItem('alex_admin_session',accessPassword)}catch{}}
  adminLoginPassword='';lastStatus=data;adminAuth=true;refreshAgentTasks().catch(()=>{});refreshGatewayRouting().catch(()=>{});
  $('adminNav').hidden=false;
@@ -1295,7 +1300,7 @@ $('accessForm').addEventListener('submit',async e=>{
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
 $('logoutButton').addEventListener('click',()=>{accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}adminAuth=false;lastStatus=null;$('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;showPage('adminLogin');toast('Sessão encerrada.')});
 $('refreshStatus').addEventListener('click',async()=>{try{await requestStatus();toast('Status atualizado.')}catch(e){toast(e.message)}});
-$('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider})});const data=await response.json().catch(()=>({error:'Resposta inválida do servidor.'}));if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
+$('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider})});const data=await readApiJson(response,'Teste de conexão do provedor',true);if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
 function activeCharacter(){return characters.find(c=>c.id===activeCharacterId)||characters[0]||null}
 function renderCharacters(){
  const list=$('characterList');list.replaceChildren();$('characterCount').textContent=characters.length+' PERSONAGEM'+(characters.length===1?'':'NS');
@@ -1350,7 +1355,7 @@ async function talk(message,target='chat'){
    }catch(error){actionKnowledge.push('A ferramenta não pôde ser acessada: '+String(error.message||error).slice(0,200));}
   }
   if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
-   try{const sr=await fetch('/api/search?q='+encodeURIComponent(text));const sd=await sr.json();if(sr.ok)research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
+   try{const sr=await fetch('/api/search?q='+encodeURIComponent(text),{headers:{'Accept':'application/json'},cache:'no-store'});const sd=await readApiJson(sr,'Pesquisa online');research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
   const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
   const data=await readApiJson(response,'Conversa com a Frieren');
@@ -1389,7 +1394,7 @@ async function speak(text){
   if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
   $('voiceStatus').textContent='Gerando áudio da Frieren…';
   const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
-  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha na síntese neural de voz.')}
+  if(!response.ok){const data=await readApiJson(response,'Síntese neural de voz',true);throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
   audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Português brasileiro'};
@@ -1482,7 +1487,7 @@ async function startLiveVoiceMode(){
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   liveMediaStream=stream;
   const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:'Achernar',persona:livePersona()})});
-  const credentials=await response.json();
+  const credentials=await readApiJson(response,'Sessão Gemini Live');
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
   liveInteractionId=credentials.interactionId;
   liveClient=new sdk.GoogleGenAI({apiKey:credentials.authToken,apiVersion:'v1beta'});
@@ -1617,7 +1622,7 @@ async function refreshRealtimeData(manual=false){
  try{
   if(accessPassword&&adminAuth){
    const response=await fetch('/api/status',{headers:{'X-Alex-Session':accessPassword,'Accept':'application/json'},cache:'no-store'});
-   const status=await response.json().catch(()=>({}));
+   const status=await readApiJson(response,'Atualização do status administrativo',true);
    if(response.status===401||response.status===403){expireAdminSession();throw Error('Sessão administrativa expirada.')}
    if(response.ok){
     lastStatus=status;
@@ -1739,7 +1744,7 @@ $('studioDownloadVideo').addEventListener('click',async()=>{
  const button=$('studioDownloadVideo');button.disabled=true;
  try{
   const response=await fetch('/api/creative/gpu/jobs/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
-  if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.error||'Falha ao baixar o MP4.')}
+  if(!response.ok){const data=await readApiJson(response,'Download do vídeo GPU',true);throw Error(data.error||'Falha ao baixar o MP4.')}
   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='alex-character-studio.mp4';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(error){toast(error.message)}
  finally{button.disabled=false}
