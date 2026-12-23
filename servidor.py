@@ -633,6 +633,12 @@ def verify_admin_password(supplied):
     credential_type, credential = admin_password_credential()
     if credential_type != "argon2id" or not credential:
         return False
+    parameters = re.match(r"^\\$argon2id\\$v=19\\$m=(\\d+),t=(\\d+),p=(\\d+)\\$", credential)
+    if not parameters:
+        return False
+    memory_cost, time_cost, parallelism = (int(value) for value in parameters.groups())
+    if not (65536 <= memory_cost <= 262144 and 3 <= time_cost <= 10 and 2 <= parallelism <= 8):
+        return False
     try:
         return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
     except (VerificationError, InvalidHashError, ValueError, TypeError):
@@ -640,10 +646,10 @@ def verify_admin_password(supplied):
 
 
 def admin_session_signing_secret():
-    """Derive session signing material only from a dedicated server secret and Argon2id hash."""
+    """Derive session signing material only from a dedicated 32+ character server secret."""
     credential_type, credential = admin_password_credential()
     server_secret = os.environ.get("ALEX_SESSION_SIGNING_KEY", "").strip()
-    if credential_type != "argon2id" or not credential or not server_secret:
+    if credential_type != "argon2id" or not credential or len(server_secret) < 32:
         return ""
     return hmac.new(
         server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
