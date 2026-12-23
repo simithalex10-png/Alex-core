@@ -1,6 +1,6 @@
 # ALEX AUTOPILOT: estado operacional e limites reais
 
-## Estado implementado nesta branch
+## Estado implementado na main
 
 O ALEX CORE já possui uma fila de missões persistida em PostgreSQL, separação de especialistas, aprovação administrativa, execução de ferramentas permitidas, revisões por etapa, auditoria de conclusão e recuperação de etapas interrompidas.
 
@@ -29,7 +29,7 @@ Ferramentas permitidas no registro atual:
 - `github_commit_file`: atualiza arquivos autorizados em branch isolada, exigindo SHA esperado.
 - `github_open_pull_request`: abre um PR em rascunho para `main`, reutilizando um PR aberto existente quando aplicável.
 - `github_check_ci`: consulta até dez execuções recentes do GitHub Actions por SHA completo ou resolve uma branch `autopilot/*` para seu SHA atual; considera apenas a tentativa mais recente de cada workflow e classifica o resultado como `pending`, `success`, `failure`, `neutral` ou `not_found`.
-- `github_ci_details`: consulta jobs e etapas de uma execução Actions, destacando nomes, estados e etapas com falha; não baixa logs completos.\n- `github_ci_details`: consulta os jobs de uma execução e identifica os nomes das etapas que falharam, sem executar código ou alterar o workflow.
+- `github_ci_details`: consulta jobs e etapas de uma execução Actions, destacando nomes, estados e etapas com falha; não baixa logs completos.
 
 **Limite importante:** o Autopilot pode criar branches e commits isolados em módulos de agente, testes e documentação, além de abrir PRs em rascunho quando essa etapa estiver no plano. Não executa shell arbitrário dentro do processo web, não faz merge e não publica deploys.
 
@@ -46,11 +46,11 @@ Essa abordagem reutiliza o executor de CI já configurado e evita provisionar um
 - Caminhos absolutos, traversal (`..`), `.git`, `.ssh`, arquivos `.env`, nomes com `secret`, `credential`, `token`, chaves privadas e certificados são bloqueados ou omitidos.
 - Arquivos devem ser UTF-8, ter no máximo 200 KB e a saída é truncada em 16 mil caracteres.
 - Escrita exige `ALEX_AUTOPILOT_GITHUB_TOKEN`, armazenado como segredo do serviço. Nunca inserir o token em prompts, tarefas ou logs.
-- A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`; não conceder Actions, Administration, Secrets ou Deployments.
+- A credencial deve ser fine-grained e limitada ao repositório `simithalex10-png/Alex-core`, com `Contents: Read and write`, `Pull requests: Read and write` e `Actions: Read-only` para consultar CI. Não conceder Administration, Secrets, Deployments ou permissões de outros repositórios.
 - A criação de branch aceita somente nomes `autopilot/<identificador>` e parte exclusivamente de `main`.
 - Escrita é limitada aos módulos de agente autorizados, `tests/test_*.py` e `docs/*.md`; arquivos de produção, workflows, dependências e configurações de deploy são bloqueados.
 - A leitura retorna o SHA do blob (`file_sha`), que deve ser enviado como `expected_sha` na atualização (controle otimista). Não há exclusão de arquivos, merge de PR ou deploy. A abertura de PR é idempotente e sempre começa como rascunho para revisão humana.
-- Sem a variável de token, as ferramentas de escrita falham de forma fechada; a leitura pública continua disponível.
+- Na auditoria de 23/12/2026, ALEX_AUTOPILOT_GITHUB_TOKEN não estava presente no ambiente Render; portanto, as ferramentas de escrita do Autopilot permanecem desabilitadas até o proprietário configurar o segredo. Sem o token, a leitura pública continua disponível.
 - O acesso público pode sofrer rate limit do GitHub; falhas são registradas como indisponibilidade, não como ausência de arquivos.
 
 ## Persistência e recuperação
@@ -91,14 +91,13 @@ Para operação dedicada, o comando de start de um serviço de background worker
 
 ## Próximas etapas para um agente de engenharia real
 
-1. Evoluir a integração GitHub baseada em token do servidor para GitHub App/OAuth com permissões mínimas, se necessário.
-2. Ampliar ferramentas read-only para issues, PRs e detalhes de jobs/logs; leitura de arquivos, branches e checks básicos já existe.
-3. Implementado parcialmente: criação de branches isoladas `autopilot/*` e atualização de arquivos com allowlist de caminhos e SHA esperado; ainda faltam limite agregado de diff, testes isolados e abertura automatizada de PR.
-4. Implementado parcialmente: o GitHub Actions executa os testes em runner efêmero sem credenciais de produção; ainda falta um executor isolado gerenciado diretamente pelo Autopilot.
-5. Implementado: consulta de checks por SHA ou branch autopilot/*, usando a tentativa mais recente de cada workflow, e leitura dos jobs/etapas para localizar falhas. Falta baixar e resumir logs detalhados dos jobs.
-6. Exigir aprovação humana para merge, publicação, alteração de segredos e operações destrutivas.
-7. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
-8. Separar worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
+1. Configurar ALEX_AUTOPILOT_GITHUB_TOKEN no Render com as permissões mínimas listadas acima; sem ele, escrita permanece desabilitada.
+2. Ampliar a allowlist de escrita para módulos centrais do produto e criar ferramentas de busca/patch por trecho para arquivos grandes; hoje a escrita se limita a módulos de agentes, testes e documentação.
+3. Adicionar criação segura de arquivos novos, limite agregado de diff e execução de testes isolada gerenciada pelo Autopilot.
+4. Baixar e resumir logs detalhados dos jobs do GitHub Actions; hoje a ferramenta identifica jobs e etapas, mas não extrai traceback completo.
+5. Exigir revisão humana para merge, publicação, alteração de segredos e operações destrutivas.
+6. Adicionar limites de orçamento, tempo, tentativas, tamanho de patch e número de tarefas.
+7. Separar o worker do serviço web quando houver capacidade e orçamento para hospedagem dedicada.
 
 ## Critério de comunicação
 

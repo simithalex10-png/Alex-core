@@ -13,6 +13,12 @@ services:
         sync: false
       - key: ALEX_SESSION_SIGNING_KEY
         sync: false
+      - key: ALEX_AUTOPILOT_GITHUB_TOKEN
+        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: GEMINI_MODEL
         value: gemini-3.5-flash-lite
       - key: DATABASE_URL

@@ -42,7 +42,7 @@ O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para a
 |---|---|
 | `ALEX_ACCESS_PASSWORD_HASH` | Hash Argon2id da senha administrativa; obrigatório |
 | `ALEX_SESSION_SIGNING_KEY` | Segredo aleatório independente, com pelo menos 32 caracteres; obrigatório |
-| `ALEX_ACCESS_PASSWORD` | Variável legada ignorada pelo backend atual; remova após validar o login seguro |
+| `ALEX_ACCESS_PASSWORD` | Variável legada ignorada; remova somente após confirmar o novo deploy e validar o login Argon2id |
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
 | `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
@@ -57,7 +57,6 @@ O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para a
 | `OPENROUTER_API_KEY` | Chave OpenRouter |
 | `MISTRAL_API_KEY` | Chave Mistral |
 | `TOGETHER_API_KEY` | Chave Together AI |
-| `ALEX_ACCESS_PASSWORD` | Senha obrigatória para rotas administrativas e armazenamento privado |
 | `DATABASE_URL` | URL interna do PostgreSQL para memória, personagens e conversas persistentes |
 | `ALEX_AUTOPILOT_GITHUB_TOKEN` | Token fine-grained privado e limitado ao repositório, para branches isoladas, commits permitidos e PRs em rascunho |
 | `OLLAMA_URL` | URL do Ollama, padrão `http://127.0.0.1:11434` |
@@ -131,18 +130,18 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 ## Privacidade e limites
 
 - As chaves ficam no ambiente do servidor, não no navegador.
-- A autenticação administrativa prioriza `ALEX_ACCESS_PASSWORD_HASH`, um hash Argon2id gerado com `argon2-cffi`. A senha é verificada no servidor e nunca precisa ser armazenada em texto puro. Após configurar o hash, deixe `ALEX_ACCESS_PASSWORD` vazio ou remova essa variável no Render. A compatibilidade com a variável antiga existe apenas para migração e só é usada quando o hash não está configurado. Os tokens de sessão usam `ALEX_SESSION_SIGNING_KEY` como segredo privado independente, combinado com a credencial atual; a troca do hash invalida sessões anteriores sem reutilizar o hash como chave de assinatura. A senha protege `/api/status`, `/api/provider-test`, `/api/memory`, `/api/characters` e `/api/conversations`. O chat (`/api/chat`) e a pesquisa (`/api/search`) continuam públicos; dados privados só são anexados ao chat quando a sessão administrativa válida é enviada.
+- A autenticação administrativa exige `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) e `ALEX_SESSION_SIGNING_KEY` (segredo independente com pelo menos 32 caracteres). A senha mestra é usada somente no bootstrap de login em `/api/status`; as demais rotas administrativas exigem sessão assinada, com expiração e nonce. A variável legada `ALEX_ACCESS_PASSWORD` não é aceita pelo backend atual e só deve ser removida do Render depois que a nova versão estiver publicada e o login seguro for validado. O chat (`/api/chat`), a pesquisa (`/api/search`) e a síntese de voz da Frieren continuam públicos, com rate limit; dados privados só são anexados ao chat quando uma sessão administrativa válida é enviada.
 - Sem `DATABASE_URL`, memória, personagens e conversas permanecem apenas no navegador. Com PostgreSQL configurado, os endpoints protegidos persistem os dados do administrador. O modelo atual é de proprietário único; contas multiusuário ainda exigem autenticação individual.
-- O serviço PostgreSQL gratuito criado para testes expira em 30 dias. Não o use como armazenamento definitivo sem migrar para uma instância durável.
+- A instância alex-core-memory (PostgreSQL 18, plano Free) tem expiração informada para 18/01/2027 18:02:22 UTC. Os scripts de backup/restauração estão em scripts/, mas ainda não houve dump nem restauração independente validada.
 - No modo online, o conteúdo enviado é processado pelo provedor selecionado e segue as políticas dele.
 - No modo local, o processamento ocorre no Ollama acessível pela URL definida em `OLLAMA_URL`. No Render, `127.0.0.1` aponta para o próprio contêiner, não para o seu iPhone ou computador pessoal; por padrão, o fallback local não estará disponível na hospedagem.
 - O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
-- O avatar atual é 2D animado e usa a voz disponível no navegador. Não é um modelo 3D realista nem uma voz neural exclusiva.
+- A Frieren possui fallback 2D e runtime 3D com importação VRM/GLB/GLTF; ainda não há um asset humanoide final no repositório. A voz neural usa Vertex AI quando as credenciais Google Cloud estão configuradas; sem elas, o navegador fornece a voz alternativa pt-BR.
 
 ## Arquivos
 
 - `index.html`: interface e lógica do navegador.
-- `servidor.py`: API HTTP, autenticação simples e roteamento dos modelos.
+- `servidor.py`: API HTTP, autenticação Argon2id, sessões assinadas e roteamento dos modelos.
 - `alex-avatar.svg`: avatar vetorial.
 - `app.webmanifest` e `sw.js`: instalação PWA e cache da interface.
 - `render.yaml`: definição do serviço Render.
