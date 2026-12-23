@@ -94,6 +94,18 @@ class UIInteractionContractTests(unittest.TestCase):
             "Enabled buttons without an event binding: " + ", ".join(missing),
         )
 
+
+    def test_navigation_exposes_current_page_and_hides_inactive_sections(self):
+        self.assertIn('class="skip-link" href="#mainContent"', self.html)
+        self.assertIn('id="mainContent" tabindex="-1"', self.html)
+        self.assertIn("setAttribute('aria-current','page')", self.scripts)
+        self.assertIn("setAttribute('aria-hidden',String(!active))", self.scripts)
+        self.assertIn('aria-controls="companion"', self.html)
+
+    def test_status_and_toast_regions_are_announced_accessibly(self):
+        self.assertIn('class="status-pill" role="status" aria-live="polite"', self.html)
+        self.assertIn('id="toast" role="status" aria-live="polite" aria-atomic="true"', self.html)
+
     def test_core_forms_have_stable_ids(self):
         self.assertTrue(self.parser.forms)
         self.assertTrue(all(self.parser.forms))
