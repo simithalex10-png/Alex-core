@@ -84,6 +84,25 @@ class FrierenTtsTests(unittest.TestCase):
             with self.assertRaisesRegex(frieren_tts.SpeechSynthesisError, "global"):
                 frieren_tts._request("Olá")
 
+    def test_voice_selection_accepts_prebuilt_voices_and_rejects_unknown_names(self):
+        for voice in frieren_tts.SUPPORTED_PREBUILT_VOICES:
+            self.assertEqual(frieren_tts.normalize_voice(voice), voice)
+        with self.assertRaises(frieren_tts.SpeechSynthesisError):
+            frieren_tts.normalize_voice("untrusted-voice-name")
+
+    def test_custom_voice_is_selectable_only_when_configured(self):
+        with patch.dict(os.environ, {"FRIEREN_TTS_VOICE_ID": "voice_custom123"}, clear=False):
+            self.assertEqual(frieren_tts.normalize_voice("voice_custom123"), "voice_custom123")
+            with self.assertRaises(frieren_tts.SpeechSynthesisError):
+                frieren_tts.normalize_voice("voice_other123")
+
+    def test_request_uses_the_selected_prebuilt_voice(self):
+        response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": "UklGRg=="}}]}}]}
+        with patch.object(frieren_tts, "_credentials", return_value=("test-token", "alex-project", "global")):
+            with patch.object(frieren_tts, "_request_json", return_value=response) as request:
+                self.assertEqual(frieren_tts._request("Olá", voice="Aoede"), response)
+        self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Aoede")
+
     def test_empty_text_is_rejected(self):
         with self.assertRaises(frieren_tts.SpeechSynthesisError):
             frieren_tts.build_tts_payload("   ")
@@ -94,8 +113,9 @@ class FrierenTtsTests(unittest.TestCase):
     def test_synthesize_extracts_wav_audio(self):
         wav = b"RIFF" + b"1234" + b"WAVE" + b"test-audio"
         response = {"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(wav).decode("ascii")}}]}}]}
-        with patch.object(frieren_tts, "_request", return_value=response):
-            self.assertEqual(frieren_tts.synthesize("Teste"), wav)
+        with patch.object(frieren_tts, "_request", return_value=response) as request:
+            self.assertEqual(frieren_tts.synthesize("Teste", voice="Aoede"), wav)
+        request.assert_called_once_with("Teste", voice="Aoede")
 
     def test_synthesize_rejects_missing_audio(self):
         with patch.object(frieren_tts, "_request", return_value={"candidates": []}):

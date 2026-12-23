@@ -9,6 +9,10 @@ import urllib.request
 
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
+SUPPORTED_PREBUILT_VOICES = (
+    "Achernar", "Aoede", "Autonoe", "Callirrhoe", "Despina",
+    "Erinome", "Kore", "Leda", "Vindemiatrix",
+)
 VOICE_STYLE = ("Natural, intimate Brazilian Portuguese conversation with relaxed medium pacing, clear articulation, subtle pitch movement, " 
               "warm but restrained emotional nuance, and spontaneous sentence intonation. Avoid announcer narration, sing-song delivery, " 
               "exaggerated sweetness, whispering, and monotony.")
@@ -156,10 +160,31 @@ def _resolve_voice():
     return _cached_voice_id
 
 
-def _request(text):
+def normalize_prebuilt_voice(voice):
+    """Accept only documented prebuilt voices for Gemini Live sessions."""
+    candidate = str(voice or FALLBACK_VOICE).strip()
+    if candidate not in SUPPORTED_PREBUILT_VOICES:
+        raise SpeechSynthesisError("A voz selecionada não está disponível.", 400)
+    return candidate
+
+
+def normalize_voice(voice=None):
+    """Allow prebuilt voices or the exact custom voice provisioned for this deployment."""
+    candidate = str(voice or "").strip()
+    if not candidate:
+        return _resolve_voice()
+    if candidate in SUPPORTED_PREBUILT_VOICES:
+        return candidate
+    configured = str(os.environ.get("FRIEREN_TTS_VOICE_ID") or "").strip()
+    if candidate == configured and re.fullmatch(r"(?:voice_[A-Za-z0-9_-]{6,}|voicekey_[A-Za-z0-9_-]{6,})", candidate):
+        return candidate
+    raise SpeechSynthesisError("A voz selecionada não está autorizada.", 400)
+
+
+def _request(text, voice=None):
     global _cached_voice_id
     token, project, location = _credentials()
-    voice = _resolve_voice()
+    voice = normalize_voice(voice)
     if voice.startswith(("voice_", "voicekey_")) and location != "global":
         raise SpeechSynthesisError("Voz personalizada da Frieren exige FRIEREN_TTS_LOCATION=global.", 503)
     url = _endpoint(project, location, _model_name())
@@ -189,8 +214,8 @@ def _audio_parts(result):
                     yield part
 
 
-def synthesize(text):
-    result = _request(text)
+def synthesize(text, voice=None):
+    result = _request(text, voice=voice)
     for part in _audio_parts(result):
         encoded = part.get("data")
         mime = str(part.get("mime_type") or part.get("mimeType") or "audio/wav").lower()
