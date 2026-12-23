@@ -8,6 +8,9 @@ class RenderBlueprintTests(unittest.TestCase):
         self.assertIn("autoDeployTrigger: commit", blueprint)
         self.assertNotIn("maxShutdownDelaySeconds", blueprint)
         self.assertIn("healthCheckPath: /health", blueprint)
+        self.assertIn("key: ALEX_ACCESS_PASSWORD_HASH", blueprint)
+        self.assertIn("key: ALEX_SESSION_SIGNING_KEY", blueprint)
+        self.assertNotIn("key: ALEX_ACCESS_PASSWORD\\n", blueprint)
 
 
 if __name__ == "__main__":
