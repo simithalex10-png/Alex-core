@@ -15,7 +15,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("async function readApiJson(response,context='servidor',allowHttpError=false)", html)
         self.assertIn("Ação da Frieren", html)
         self.assertIn("Conversa com a Frieren", html)
-        self.assertIn("página HTML em vez de JSON", html)
+        self.assertIn("esperado JSON, recebido HTML", html)
 
     def test_frieren_neural_tts_is_primary_with_device_voice_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
