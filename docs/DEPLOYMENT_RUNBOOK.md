@@ -40,7 +40,7 @@ The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX
 
 ## Last observed production version
 
-At the 23/12/2026 audit, the main branch was `16a7addf84851cf862ad612e8fab424b24bcc900`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
+At the 23/12/2026 audit, the main branch was `d01c09ff9cc3ab1fa451478b6f0a75600d0531bb`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
 
 ## Worker and database limitations
 

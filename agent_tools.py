@@ -23,8 +23,11 @@ TOOL_SPECS = [
     {"name":"compare_tasks","description":"Compara os resultados de duas tarefas existentes.","parameters":{"task_id_a":"string","task_id_b":"string"},"permissions":["agent:history_read"],"risk":"low","max_input_chars":220},
     {"name":"github_list_files","description":"Lista arquivos do repositório ALEX CORE autorizado, em modo somente leitura.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
     {"name":"github_read_file","description":"Lê um arquivo de texto permitido do repositório autorizado, sem acessar segredos.","parameters":{"path":"string","ref":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":240},
+    {"name":"github_search_file","description":"Busca texto em arquivos UTF-8 grandes e retorna somente trechos de contexto com número de linha e SHA.","parameters":{"path":"string","query":"string","ref":"string","context_lines":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":1000},
     {"name":"github_create_branch","description":"Cria uma branch isolada autopilot/* baseada em main; nunca altera main.","parameters":{"branch_name":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":100},
     {"name":"github_commit_file","description":"Atualiza um arquivo permitido em branch autopilot/* usando SHA esperado e bloqueio de segredos.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
+    {"name":"github_create_file","description":"Cria um arquivo novo permitido em branch autopilot/* sem sobrescrever arquivos existentes.","parameters":{"path":"string","branch_name":"string","content":"string","message":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":18000},
+    {"name":"github_replace_text","description":"Substitui uma única ocorrência exata em arquivo permitido, usando branch autopilot/* e expected_sha.","parameters":{"path":"string","branch_name":"string","old_text":"string","new_text":"string","message":"string","expected_sha":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":26000},
     {"name":"github_open_pull_request","description":"Abre ou reutiliza um PR em rascunho de autopilot/* para main; nunca faz merge.","parameters":{"head":"string","title":"string","body":"string"},"permissions":["agent:repo_write"],"risk":"high","max_input_chars":6000},
     {"name":"github_check_ci","description":"Consulta os checks Actions por SHA ou branch autopilot/*; somente leitura.","parameters":{"commit_sha":"string","branch_name":"string"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":120},
     {"name":"github_ci_details","description":"Consulta jobs e etapas de uma execução Actions; somente leitura.","parameters":{"run_id":"integer"},"permissions":["agent:repo_read"],"risk":"medium","max_input_chars":20},
@@ -48,8 +51,11 @@ TOOL_ARGUMENTS = {
     "compare_tasks": ({"task_id_a","task_id_b"},{"task_id_a","task_id_b"}),
     "github_list_files": (set(),{"path","ref"}),
     "github_read_file": ({"path"},{"path","ref"}),
+    "github_search_file": ({"path","query"},{"path","query","ref","context_lines"}),
     "github_create_branch": ({"branch_name"},{"branch_name"}),
     "github_commit_file": ({"path","branch_name","content","message","expected_sha"},{"path","branch_name","content","message","expected_sha"}),
+    "github_create_file": ({"path","branch_name","content","message"},{"path","branch_name","content","message"}),
+    "github_replace_text": ({"path","branch_name","old_text","new_text","message","expected_sha"},{"path","branch_name","old_text","new_text","message","expected_sha"}),
     "github_open_pull_request": ({"head","title","body"},{"head","title","body"}),
     "github_check_ci": (set(),{"commit_sha","branch_name"}),
     "github_ci_details": ({"run_id"},{"run_id"}),
@@ -65,8 +71,8 @@ def validate_tool_arguments(name, args):
     if set(args)-allowed or required-set(args):
         raise ValueError("Parâmetros ausentes ou não autorizados para "+name+".")
     for key,value in args.items():
-        if key in ("limit", "run_id"):
-            if isinstance(value,bool) or not isinstance(value,int) or (key == "run_id" and value < 1):
+        if key in ("limit", "run_id", "context_lines"):
+            if isinstance(value,bool) or not isinstance(value,int) or (key == "run_id" and value < 1) or (key == "context_lines" and not 0 <= value <= 8):
                 raise ValueError("O limite ou identificador deve ser um inteiro positivo.")
         elif not isinstance(value,str):
             raise ValueError("O parâmetro "+key+" deve ser texto.")
@@ -96,7 +102,9 @@ def _bounded_db_connection(url, timeout_seconds):
 
 GITHUB_DEFAULT_REPO = "simithalex10-png/Alex-core"
 GITHUB_MAX_FILE_CHARS = 16000
-GITHUB_BLOCKED_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "service-account.json", "id_rsa", "id_ed25519"}
+GITHUB_BLOCKED_NAMES = {".env", ".env.local", ".env.production", "credentials.json", "service-account.json",
+    "id_rsa", "id_ed25519", "setup.py", "sitecustomize.py", "usercustomize.py",
+    "conftest.py", "migrate.py", "migration.py"}
 GITHUB_SECRET_PATTERNS = (
     re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----", re.I),
     re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]{20,}\b"),
@@ -201,8 +209,36 @@ def github_read_file(path, ref="", timeout_seconds=15):
     data = _github_api(safe_path, timeout_seconds, ref)
     if not isinstance(data, dict) or data.get("type") != "file":
         raise ValueError("O caminho informado não é um arquivo de texto.")
-    if int(data.get("size") or 0) > 200_000:
-        raise ValueError("Arquivo excede o limite de leitura de 200 KB.")
+    if int(data.get("size") or 0) > 250_000:
+        raise ValueError("Arquivo excede o limite de leitura de 250 KB.")
+    encoded = data.get("content") or ""
+    if not encoded:
+        raise ValueError("GitHub não retornou conteúdo para este arquivo.")
+    try:
+        content = base64.b64decode(encoded, validate=False).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("O arquivo não é texto UTF-8 legível.") from None
+    if len(content.encode("utf-8")) > 250_000:
+        raise ValueError("Arquivo excede o limite de busca de 250 KB.")
+    if _contains_secret_material(content):
+        raise PermissionError("O arquivo contém material semelhante a credencial e não pode ser exibido ao agente.")
+    return {"repository": _github_repo(), "path": safe_path, "content": content[:GITHUB_MAX_FILE_CHARS],
+            "file_sha": str(data.get("sha") or ""), "characters_returned": min(len(content), GITHUB_MAX_FILE_CHARS),
+            "total_characters": len(content), "truncated": len(content) > GITHUB_MAX_FILE_CHARS, "read_only": True}
+
+def github_search_file(path, query, ref="", context_lines=3, timeout_seconds=15):
+    """Busca linhas em arquivos UTF-8 grandes e retorna apenas contexto limitado."""
+    safe_path = _github_safe_path(path)
+    needle = str(query or "")
+    if not needle or len(needle) > 500:
+        raise ValueError("A busca exige um texto entre 1 e 500 caracteres.")
+    if isinstance(context_lines, bool) or not isinstance(context_lines, int) or not 0 <= context_lines <= 8:
+        raise ValueError("context_lines deve ser um inteiro entre 0 e 8.")
+    data = _github_api(safe_path, timeout_seconds, ref)
+    if not isinstance(data, dict) or data.get("type") != "file":
+        raise ValueError("O caminho informado não é um arquivo de texto.")
+    if int(data.get("size") or 0) > 250_000:
+        raise ValueError("Arquivo excede o limite de busca de 250 KB.")
     encoded = data.get("content") or ""
     if not encoded:
         raise ValueError("GitHub não retornou conteúdo para este arquivo.")
@@ -212,9 +248,27 @@ def github_read_file(path, ref="", timeout_seconds=15):
         raise ValueError("O arquivo não é texto UTF-8 legível.") from None
     if _contains_secret_material(content):
         raise PermissionError("O arquivo contém material semelhante a credencial e não pode ser exibido ao agente.")
-    return {"repository": _github_repo(), "path": safe_path, "content": content[:GITHUB_MAX_FILE_CHARS],
-            "file_sha": str(data.get("sha") or ""), "characters_returned": min(len(content), GITHUB_MAX_FILE_CHARS),
-            "total_characters": len(content), "truncated": len(content) > GITHUB_MAX_FILE_CHARS, "read_only": True}
+    lines = content.splitlines()
+    folded = needle.casefold()
+    matches = []
+    matching_lines = 0
+    for index, line in enumerate(lines):
+        if folded not in line.casefold():
+            continue
+        matching_lines += 1
+        if len(matches) >= 10:
+            continue
+        start = max(0, index - context_lines)
+        end = min(len(lines), index + context_lines + 1)
+        snippet = "\n".join("%d: %s" % (number + 1, lines[number]) for number in range(start, end))
+        matches.append({"line": index + 1, "snippet": snippet[:2000]})
+    return {
+        "repository": _github_repo(), "path": safe_path,
+        "file_sha": str(data.get("sha") or ""), "total_characters": len(content),
+        "query": needle, "matching_lines": matching_lines, "matches": matches,
+        "truncated": matching_lines > len(matches), "read_only": True,
+    }
+
 
 GITHUB_AUTOPILOT_BRANCH = re.compile(r"^autopilot/[a-z0-9][a-z0-9._-]{1,70}$")
 
@@ -236,7 +290,7 @@ def _github_write_request(method, api_path, payload=None, timeout_seconds=20):
         "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=max(5, min(20, int(timeout_seconds)))) as response:
-            raw = response.read(300_000)
+            raw = response.read(600_000)
         return json.loads(raw.decode("utf-8")) if raw else {}
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
@@ -253,16 +307,28 @@ def _github_write_request(method, api_path, payload=None, timeout_seconds=20):
     except (urllib.error.URLError, TimeoutError):
         raise RuntimeError("GitHub indisponível ou excedeu o tempo de resposta.") from None
 
-GITHUB_WRITE_ALLOWED_PATHS = {"agent_tools.py", "agent_collaboration.py", "agent_engine.py",
-    "agent_worker.py", "agent_orchestrator.py"}
+GITHUB_WRITE_ALLOWED_PATHS = {
+    "README.md", "index.html", "alex-core-redesign.css",
+    "agent_tools.py", "agent_collaboration.py", "agent_engine.py",
+    "agent_worker.py", "agent_orchestrator.py",
+}
 
 def _github_write_path(path):
     safe = _github_safe_path(path)
-    allowed = (safe in GITHUB_WRITE_ALLOWED_PATHS
-        or re.fullmatch(r"tests/test_[a-z0-9_]+\.py", safe) is not None
-        or re.fullmatch(r"docs/[a-z0-9_.-]+\.md", safe, re.I) is not None)
+    root_file = "/" not in safe
+    root_source = root_file and safe.endswith(".py")
+    root_frontend = root_file and safe.endswith((".html", ".css", ".js"))
+    test_file = re.fullmatch(r"tests/test_[a-z0-9_]+\.py", safe, re.I) is not None
+    doc_file = re.fullmatch(r"docs/[a-z0-9_.-]+\.md", safe, re.I) is not None
+    static_source = re.fullmatch(r"static/[a-z0-9_./-]+\.(?:js|css|html)", safe, re.I) is not None
+    allowed = (safe in GITHUB_WRITE_ALLOWED_PATHS or root_source or root_frontend
+        or test_file or doc_file or static_source)
     if not allowed:
-        raise PermissionError("Escrita limitada a módulos do agente, testes test_*.py e documentação Markdown.")
+        raise PermissionError(
+            "Escrita permitida apenas em módulos Python da raiz, frontend estático, "
+            "testes, documentação e static/. Configurações, workflows, dependências, "
+            "scripts, migrações e segredos exigem revisão manual."
+        )
     return safe
 
 def github_create_branch(branch_name, timeout_seconds=20):
@@ -310,6 +376,107 @@ def github_commit_file(path, branch_name, content, message, expected_sha, timeou
     commit = result.get("commit") if isinstance(result.get("commit"), dict) else {}
     return {"path": safe_path, "branch": branch, "commit_sha": commit.get("sha"),
         "content_sha": (result.get("content") or {}).get("sha"), "production_changed": False}
+
+def github_create_file(path, branch_name, content, message, timeout_seconds=20):
+    """Cria arquivo novo em branch autopilot/*; nunca sobrescreve arquivo existente."""
+    safe_path = _github_write_path(path)
+    branch = _github_autopilot_branch(branch_name)
+    content = str(content or "")
+    message = re.sub(r"\s+", " ", str(message or "")).strip()[:120]
+    if not content or len(content) > 16000 or len(content.encode("utf-8")) > 16000:
+        raise ValueError("O novo arquivo deve conter entre 1 e 16000 caracteres/bytes.")
+    if not message:
+        raise ValueError("Informe uma mensagem de commit.")
+    if _contains_secret_material(content):
+        raise PermissionError("O conteúdo contém material semelhante a credencial e foi bloqueado.")
+    _github_write_request("GET", "/git/ref/heads/" + urllib.parse.quote(branch, safe="/"),
+                          timeout_seconds=timeout_seconds)
+    query = urllib.parse.urlencode({"ref": branch})
+    file_url = "/contents/" + urllib.parse.quote(safe_path, safe="/") + "?" + query
+    try:
+        _github_write_request("GET", file_url, timeout_seconds=timeout_seconds)
+    except ValueError as exc:
+        if "não encontrado" not in str(exc).casefold():
+            raise
+    else:
+        raise FileExistsError("O arquivo já existe nessa branch; use github_replace_text ou github_commit_file.")
+    payload = {
+        "message": message,
+        "content": base64.b64encode(content.encode("utf-8")).decode("ascii"),
+        "branch": branch,
+    }
+    result = _github_write_request("PUT", "/contents/" + urllib.parse.quote(safe_path, safe="/"),
+                                   payload, timeout_seconds)
+    commit = result.get("commit") if isinstance(result.get("commit"), dict) else {}
+    return {
+        "path": safe_path, "branch": branch, "commit_sha": commit.get("sha"),
+        "content_sha": (result.get("content") or {}).get("sha"),
+        "created": True, "production_changed": False,
+    }
+
+
+def github_replace_text(path, branch_name, old_text, new_text, message, expected_sha, timeout_seconds=20):
+    """Aplica uma única substituição textual exata com SHA otimista em branch autopilot/*."""
+    safe_path = _github_write_path(path)
+    branch = _github_autopilot_branch(branch_name)
+    old_text = str(old_text or "")
+    new_text = str(new_text or "")
+    message = re.sub(r"\s+", " ", str(message or "")).strip()[:120]
+    expected = str(expected_sha or "").strip()
+    if not old_text or len(old_text) > 12000 or not new_text or len(new_text) > 12000:
+        raise ValueError("old_text e new_text devem conter entre 1 e 12000 caracteres.")
+    if old_text == new_text:
+        raise ValueError("A substituição não altera o conteúdo.")
+    if not message:
+        raise ValueError("Informe uma mensagem de commit.")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", expected):
+        raise ValueError("Atualizações exigem expected_sha válido obtido na leitura.")
+    if _contains_secret_material(new_text):
+        raise PermissionError("A alteração contém material semelhante a credencial e foi bloqueada.")
+    _github_write_request("GET", "/git/ref/heads/" + urllib.parse.quote(branch, safe="/"),
+                          timeout_seconds=timeout_seconds)
+    query = urllib.parse.urlencode({"ref": branch})
+    file_url = "/contents/" + urllib.parse.quote(safe_path, safe="/") + "?" + query
+    current = _github_write_request("GET", file_url, timeout_seconds=timeout_seconds)
+    current_sha = str(current.get("sha") or "")
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", current_sha):
+        raise ValueError("GitHub não retornou um SHA válido do arquivo.")
+    if expected != current_sha:
+        raise ValueError("Conflito otimista: o arquivo mudou desde a última leitura.")
+    if int(current.get("size") or 0) > 250_000:
+        raise ValueError("Arquivo excede o limite de patch de 250 KB.")
+    encoded = current.get("content") or ""
+    try:
+        content = base64.b64decode(encoded, validate=False).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        raise ValueError("O arquivo não é texto UTF-8 legível.") from None
+    if len(content.encode("utf-8")) > 250_000:
+        raise ValueError("Arquivo excede o limite de patch de 250 KB.")
+    if _contains_secret_material(content):
+        raise PermissionError("O arquivo contém material semelhante a credencial e não pode ser alterado pelo agente.")
+    occurrences = content.count(old_text)
+    if occurrences != 1:
+        raise ValueError("O trecho antigo precisa ocorrer exatamente uma vez; ocorrências encontradas: " + str(occurrences) + ".")
+    updated = content.replace(old_text, new_text, 1)
+    if len(updated.encode("utf-8")) > 250_000:
+        raise ValueError("O arquivo atualizado excede o limite de 250 KB.")
+    if _contains_secret_material(updated):
+        raise PermissionError("A alteração resultante contém material semelhante a credencial e foi bloqueada.")
+    payload = {
+        "message": message,
+        "content": base64.b64encode(updated.encode("utf-8")).decode("ascii"),
+        "branch": branch,
+        "sha": current_sha,
+    }
+    result = _github_write_request("PUT", "/contents/" + urllib.parse.quote(safe_path, safe="/"),
+                                   payload, timeout_seconds)
+    commit = result.get("commit") if isinstance(result.get("commit"), dict) else {}
+    return {
+        "path": safe_path, "branch": branch, "commit_sha": commit.get("sha"),
+        "content_sha": (result.get("content") or {}).get("sha"),
+        "replacement_count": 1, "production_changed": False,
+    }
+
 
 def github_open_pull_request(head, title, body, timeout_seconds=20):
     branch = _github_autopilot_branch(head)
@@ -433,10 +600,18 @@ def run_tool(name, args, timeout_seconds=60):
         return github_list_files(args.get("path", ""), args.get("ref", ""), timeout_seconds)
     if name == "github_read_file":
         return github_read_file(args["path"], args.get("ref", ""), timeout_seconds)
+    if name == "github_search_file":
+        return github_search_file(args["path"], args["query"], args.get("ref", ""),
+                                  args.get("context_lines", 3), timeout_seconds)
     if name == "github_create_branch":
         return github_create_branch(args["branch_name"], timeout_seconds)
     if name == "github_commit_file":
         return github_commit_file(args["path"], args["branch_name"], args["content"], args["message"], args["expected_sha"], timeout_seconds)
+    if name == "github_create_file":
+        return github_create_file(args["path"], args["branch_name"], args["content"], args["message"], timeout_seconds)
+    if name == "github_replace_text":
+        return github_replace_text(args["path"], args["branch_name"], args["old_text"], args["new_text"],
+                                   args["message"], args["expected_sha"], timeout_seconds)
     if name == "github_open_pull_request":
         return github_open_pull_request(args["head"], args["title"], args["body"], timeout_seconds)
     if name == "github_check_ci":
