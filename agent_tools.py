@@ -391,8 +391,9 @@ def github_create_file(path, branch_name, content, message, timeout_seconds=20):
     file_url = "/contents/" + urllib.parse.quote(safe_path, safe="/") + "?" + query
     try:
         _github_write_request("GET", file_url, timeout_seconds=timeout_seconds)
-    except ValueError:
-        pass
+    except ValueError as exc:
+        if "não encontrado" not in str(exc).casefold():
+            raise
     else:
         raise FileExistsError("O arquivo já existe nessa branch; use github_replace_text ou github_commit_file.")
     payload = {
