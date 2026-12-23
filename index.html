@@ -1403,16 +1403,16 @@ async function speakWithBrowser(text){
 }
 function prepareSpeechText(value){
  return String(value||'')
-  .replace(/```[\\s\\S]*?```/g,' Trecho de código omitido. ')
-  .replace(/!\\[([^\\]]*)\\]\\([^)]*\\)/g,'$1')
-  .replace(/\\[([^\\]]+)\\]\\(https?:\\/\\/[^)]+\\)/g,'$1')
-  .replace(/^\\s{0,3}#{1,6}\\s*/gm,'')
-  .replace(/^\\s*(?:[-*+] |\\d+\\. )/gm,'')
+  .replace(/```[\s\S]*?```/g,' Trecho de código omitido. ')
+  .replace(/!\[([^\]]*)\]\([^)]*\)/g,'$1')
+  .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g,'$1')
+  .replace(/^\s{0,3}#{1,6}\s*/gm,'')
+  .replace(/^\s*(?:[-*+] |\d+\. )/gm,'')
   .replace(/`([^`]+)`/g,'$1')
-  .replace(/(\\*\\*|__)(.*?)\\1/g,'$2')
-  .replace(/https?:\\/\\/\\S+/g,'')
+  .replace(/(\*\*|__)(.*?)\1/g,'$2')
+  .replace(/https?:\/\/\S+/g,'')
   .replace(/[>*_~]/g,'')
-  .replace(/\\s+/g,' ').trim();
+  .replace(/\s+/g,' ').trim();
 }
 async function speak(text){
  const spoken=prepareSpeechText(text).slice(0,3500);if(!spoken)return;
