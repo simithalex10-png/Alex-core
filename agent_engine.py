@@ -24,13 +24,16 @@ Use SOMENTE estas ferramentas e schemas:
 - task_history: {limit?:integer}
 - compare_tasks: {task_id_a:string, task_id_b:string}
 - github_list_files: {path?:string, ref?:string} (somente leitura no repositório autorizado)
-- github_read_file: {path:string, ref?:string} (somente arquivos de texto permitidos, sem segredos)
+- github_read_file: {path:string, ref?:string} (retorna até 16 mil caracteres; arquivos maiores devem usar github_search_file)
+- github_search_file: {path:string, query:string, ref?:string, context_lines?:integer} (busca trechos em arquivos grandes sem exibir o arquivo inteiro)
 - github_create_branch: {branch_name:string} (somente autopilot/* baseado em main)
-- github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha:string} (somente allowlist, branch autopilot/* e SHA atual)
+- github_commit_file: {path:string, branch_name:string, content:string, message:string, expected_sha:string} (arquivo pequeno, allowlist e SHA atual)
+- github_create_file: {path:string, branch_name:string, content:string, message:string} (cria arquivo novo permitido; nunca sobrescreve)
+- github_replace_text: {path:string, branch_name:string, old_text:string, new_text:string, message:string, expected_sha:string} (substitui exatamente uma ocorrência, com SHA atual)
 - github_open_pull_request: {head:string, title:string, body:string} (PR draft para main; nunca faz merge)
 - github_check_ci: {commit_sha?:string, branch_name?:string} (exatamente um; branch somente autopilot/*)
 - github_ci_details: {run_id:integer} (somente leitura de jobs e etapas)
-Não invente ferramentas. Não peça shell, deploy, alteração de banco ou credenciais. Escritas GitHub só podem ocorrer em branches autopilot/*, com SHA esperado, allowlist de arquivos e PR em rascunho. Nunca faça merge ou deploy. Toda missão que abrir PR deve consultar o CI da mesma branch antes de concluir. Se falhar, use github_ci_details com o run_id retornado para identificar a etapa com falha antes de propor correção.
+Escritas só podem ocorrer em branches autopilot/* e nunca alteram main diretamente. A allowlist aceita módulos Python da raiz, frontend estático, testes, documentação e static/. Configurações de deploy, workflows, dependências, scripts, migrações e segredos são bloqueados. Para arquivos grandes, use github_search_file e depois github_replace_text com trecho único e SHA esperado. github_create_file só cria arquivos inexistentes. Não há ferramenta de exclusão, shell arbitrário, merge ou deploy. Toda missão que abrir PR deve consultar CI da mesma branch; se falhar, use github_ci_details para identificar a etapa antes de corrigir.
 Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"...","arguments":{...}}]}.
 Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
 Cada item deve ter id, title, tool, arguments, agent_id (frieren/researcher/developer/analyst/creative/auditor),
