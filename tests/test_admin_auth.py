@@ -69,6 +69,7 @@ class AdminPasswordAuthTests(unittest.TestCase):
         self.assertFalse(servidor.validate_admin_session_token(token_one, secret, now=1000 + 28801))
         self.assertFalse(servidor.validate_admin_session_token(token_one + ".extra", secret, now=1001))
         self.assertFalse(servidor.validate_admin_session_token("1.bad.bad", secret, now=1001))
+        self.assertFalse(servidor.validate_admin_session_token("1.!!!!." + "0" * 64, secret, now=1001))
 
     def test_admin_login_attempt_is_audited_without_recording_password(self):
         from types import SimpleNamespace
