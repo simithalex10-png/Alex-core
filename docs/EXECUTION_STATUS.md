@@ -18,15 +18,16 @@ Este documento separa código integrado, testes, integração real e publicaçã
 - #131: geração de cenas do Vision sem exigir personagem salvo.
 - #132: scripts de backup/restore PostgreSQL com checksum, destino separado, confirmação e validação de shell no CI.
 - #133: auditorias históricas, runbook e Blueprint alinhado a credenciais administrativas sync:false.
+- #135: placeholders sync:false para token GitHub do Autopilot e credenciais Google Cloud, além de correções na documentação de voz, segurança e operação.
 
 ## Último estado verificado
 
-- main no momento desta atualização: 16a7addf84851cf862ad612e8fab424b24bcc900, integrado após a PR #134.
-- CI da PR #134: aprovado em backend, JavaScript e smoke tests de navegador. CI de push da main para o SHA acima: aprovado.
+- main no momento desta atualização: d01c09ff9cc3ab1fa451478b6f0a75600d0531bb, integrado após a PR #135.
+- CI da PR #134: aprovado em backend, JavaScript e smoke tests de navegador. CI da PR #135: aprovado. CI de push da main para o SHA acima: aprovado.
 - Render alex-core-ve51: branch main, autoDeploy=yes, gatilho commit. O último deploy ainda marcado live era 531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1, anterior à main. Nenhum SHA recente foi confirmado em produção. A issue #113 acompanha a reconexão do webhook GitHub/Render.
 - PostgreSQL alex-core-memory: PostgreSQL 18, plano Free, status available, expiração informada para 18/01/2027 18:02:22 UTC. PR #132 colocou o procedimento e scripts no repositório, mas nenhum dump ou restore independente foi executado/validado.
 - TTS neural: GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON não estavam presentes no ambiente Render. O fallback pt-BR do navegador continua sendo a alternativa; voz neural real ainda não foi validada em produção. Criação de voz personalizada é paga e não foi executada.
-- AUTOPILOT: fila, agentes, histórico, aprovações, CI gate, branches/PRs e heartbeats existem. ALEX_AUTOPILOT_GITHUB_TOKEN não estava presente no Render; portanto, as escritas GitHub do app estão desabilitadas. A allowlist de escrita agora permite módulos Python da raiz, frontend estático, testes, documentação e arquivos-fonte em static/. O Autopilot possui busca contextual para arquivos de até 250 KB, criação segura de arquivos novos e patches textuais exatos com SHA. Configurações, workflows, dependências, scripts, migrações e segredos continuam bloqueados. Ainda não há shell arbitrário, sandbox de código gerenciado pelo agente, merge ou deploy.
+- AUTOPILOT: fila, agentes, histórico, aprovações, CI gate, branches/PRs e heartbeats existem. ALEX_AUTOPILOT_GITHUB_TOKEN não estava presente no Render; portanto, as escritas GitHub do app estão desabilitadas. A PR #136 propõe ampliar a allowlist para módulos Python da raiz, frontend estático, testes, documentação e arquivos-fonte em static/, com busca contextual para arquivos de até 250 KB, criação segura de arquivos novos e patches textuais exatos com SHA. A mudança ainda depende de CI e integração; configurações, workflows, dependências, scripts, migrações e segredos continuam bloqueados. Ainda não há shell arbitrário, sandbox de código gerenciado pelo agente, merge ou deploy.
 - 3D: runtime suporta importação VRM/GLB/GLTF. A árvore da main não contém arquivos .vrm, .glb ou .gltf; falta um asset humanoide licenciado com skeleton, expressões e animações para validar o avatar final.
 - Segurança: o novo formato de sessão inclui nonce e invalida sessões anteriores após o deploy; administradores podem precisar entrar novamente. A trilha alex_security_audit guarda evento, resultado, IP validado, caminho sem query e método, sem corpos, prompts, senhas ou tokens. O contador de lockout é local ao processo; escalar para múltiplas instâncias exige armazenamento compartilhado.
 
