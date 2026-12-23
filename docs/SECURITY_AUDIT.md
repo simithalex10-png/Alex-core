@@ -6,7 +6,7 @@
 - A assinatura de sessão deriva de `ALEX_SESSION_SIGNING_KEY` (mínimo de 32 caracteres) e do hash Argon2id atual.
 - Cada sessão inclui nonce aleatório, assinatura HMAC-SHA256 e expiração de oito horas.
 - Alterar o hash ou a chave invalida sessões existentes; após a publicação da mudança de nonce, administradores podem precisar entrar novamente.
-- O login administrativo e as rotas protegidas possuem bloqueio progressivo após falhas repetidas de autenticação.
+- O login administrativo e as rotas protegidas possuem bloqueio progressivo após falhas repetidas de autenticação. O contador atual é local ao processo; antes de escalar para múltiplas instâncias, ele deve migrar para um armazenamento compartilhado.
 - A senha legada em texto puro não é aceita pelo backend atual.
 
 ## Trilha de auditoria
