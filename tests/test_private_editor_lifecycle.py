@@ -51,7 +51,7 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("savedEntries.forEach(entry=>collect(entry.materials))", self.editor)
 
     def test_gltf_import_supports_external_buffers_and_textures(self):
-        self.assertIn('multiple accept=".glb,.gltf,.bin,image/*,model/gltf-binary,model/gltf+json"', self.editor)
+        self.assertIn('multiple accept=".glb,.gltf,.vrm,.bin,image/*,model/gltf-binary,model/gltf+json"', self.editor)
         self.assertIn("manager.setURLModifier", self.editor)
         self.assertIn("await loader.parseAsync(source,'')", self.editor)
         self.assertIn("asset.webkitRelativePath||asset.name", self.editor)
@@ -60,6 +60,38 @@ class PrivateEditorLifecycleTests(unittest.TestCase):
         self.assertIn("const objectUrls=new Map()", self.editor)
         self.assertIn("URL.revokeObjectURL(url)", self.editor)
         self.assertIn("loadFile(e.target.files)", self.editor)
+
+    def test_private_editor_registers_a_real_vrm_loader_and_updates_the_vrm_rig(self):
+        self.assertIn("VRMLoaderPlugin", self.editor)
+        self.assertIn("loader.register(parser=>new VRMLoaderPlugin(parser))", self.editor)
+        self.assertIn("vrm=gltf.userData.vrm||null", self.editor)
+        self.assertIn("root=vrm?.scene||gltf.scene", self.editor)
+        self.assertIn("if(vrm)vrm.update(dt)", self.editor)
+
+    def test_private_editor_accepts_binary_vrm_assets(self):
+        self.assertIn("name.endsWith('.vrm')", self.editor)
+        self.assertIn("/\\.(glb|vrm)$/i.test(file.name)", self.editor)
+
+    def test_face_expression_controls_support_vrm_and_glb_morph_targets(self):
+        self.assertIn("function applyFaceExpression(name,weight)", self.editor)
+        self.assertIn("vrm.expressionManager.setValue(name,value)", self.editor)
+        self.assertIn("node.morphTargetDictionary", self.editor)
+        self.assertIn("id=\"applyExpression\"", self.editor)
+
+    def test_audio_lip_sync_is_explicitly_amplitude_based_and_stops_cleanly(self):
+        self.assertIn("id=\"startLipSync\"", self.editor)
+        self.assertIn("createMediaElementSource(audio)", self.editor)
+        self.assertIn("audioAnalyser.getByteFrequencyData(audioData)", self.editor)
+        self.assertIn("applyFaceExpression('aa',0)", self.editor)
+
+    def test_appearance_snapshot_restores_camera_and_mesh_materials(self):
+        self.assertIn("version:3,model:modelSignature(),camera:", self.editor)
+        self.assertIn("data.camera.position", self.editor)
+        self.assertIn("![2,3].includes(data.version)", self.editor)
+
+    def test_editor_reduces_mobile_pixel_ratio_and_pauses_when_hidden(self):
+        self.assertIn("matchMedia('(max-width: 850px)').matches?1.35:1.6", self.editor)
+        self.assertIn("document.addEventListener('visibilitychange'", self.editor)
 
 
 if __name__ == "__main__":
