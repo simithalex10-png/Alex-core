@@ -320,7 +320,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
    <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button></div>
-   <div class="voice-preferences"><strong>Voz principal: Gemini TTS · feminina</strong><small>Voz sintética original em português brasileiro. Se o serviço neural estiver indisponível, a Frieren seleciona a melhor voz pt-BR disponível neste dispositivo. O áudio é gerado por IA.</small><select id="liveVoiceSelect" hidden aria-hidden="true"><option value="Achernar" selected>Frieren</option></select></div>
+   <div class="voice-preferences"><strong>Voz principal: Frieren · feminina</strong><small>Voz original em português brasileiro. O padrão usa a voz configurada para a Frieren; você também pode escolher uma alternativa. Se o TTS neural falhar, a voz pt-BR do dispositivo continua disponível.</small><label for="liveVoiceSelect">Voz de saída</label><select id="liveVoiceSelect" aria-label="Voz de saída da Frieren"><option value="default" selected>Frieren · padrão</option><option value="Achernar">Achernar · suave</option><option value="Aoede">Aoede</option><option value="Autonoe">Autonoe</option><option value="Callirrhoe">Callirrhoe</option><option value="Despina">Despina</option><option value="Erinome">Erinome</option><option value="Kore">Kore</option><option value="Leda">Leda</option><option value="Vindemiatrix">Vindemiatrix</option></select></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
     <div class="actions expression-actions frieren-expression-actions" aria-label="Expressões da Frieren"><button class="btn" data-expression="happy">☺ Sorrir</button><button class="btn" data-expression="curious">✧ Curiosa</button><button class="btn" data-expression="sleepy">☾ Sonolenta</button><button class="btn" id="wave">♧ Acenar</button></div>
@@ -565,6 +565,10 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
+const frierenVoiceSelect=$('liveVoiceSelect');
+const savedFrierenVoice=store.get('frieren_tts_voice','default');
+if([...frierenVoiceSelect.options].some(option=>option.value===savedFrierenVoice))frierenVoiceSelect.value=savedFrierenVoice;
+frierenVoiceSelect.addEventListener('change',()=>{store.set('frieren_tts_voice',frierenVoiceSelect.value);$('voiceStatus').textContent='Voz selecionada: '+frierenVoiceSelect.options[frierenVoiceSelect.selectedIndex].text;});
 let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 if(store.get('frieren_voice_migration_v3',false)!==true){voiceOn=true;store.set('frieren_voice_enabled_v2',true);store.set('frieren_voice_migration_v3',true)}else{voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;}
@@ -1420,7 +1424,7 @@ async function speak(text){
   if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
   if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
   $('voiceStatus').textContent='Gerando áudio da Frieren…';
-  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken})});
+  const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken,voice:$('liveVoiceSelect').value==='default'?'':$('liveVoiceSelect').value})});
   if(!response.ok){const data=await readApiJson(response,'Síntese neural de voz',true);throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
@@ -1513,7 +1517,7 @@ async function startLiveVoiceMode(){
   const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   liveMediaStream=stream;
-  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:'Achernar',persona:livePersona()})});
+  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({voice:$('liveVoiceSelect').value==='default'?'Achernar':$('liveVoiceSelect').value,persona:livePersona()})});
   const credentials=await readApiJson(response,'Sessão Gemini Live');
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
   liveInteractionId=credentials.interactionId;
