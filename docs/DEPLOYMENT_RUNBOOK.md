@@ -36,11 +36,11 @@ If GitHub checks pass but no Render deploy appears:
 
 ## Administrator authentication
 
-The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX_SESSION_SIGNING_KEY` of at least 32 characters. The legacy `ALEX_ACCESS_PASSWORD` value is ignored. Keep both required values in Render's private environment only. The Blueprint uses `sync: false` so a Blueprint sync does not rotate or overwrite these secrets.
+The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX_SESSION_SIGNING_KEY` of at least 32 characters. The legacy `ALEX_ACCESS_PASSWORD` value is ignored. Keep both required values in Render's private environment only. The Blueprint uses `sync: false` so a Blueprint sync does not rotate or overwrite these secrets. `ALEX_AUTOPILOT_GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_SERVICE_ACCOUNT_JSON` are also declared as optional `sync: false` values; they must be configured manually to enable GitHub write operations and neural TTS.
 
 ## Last observed production version
 
-At the 23/12/2026 audit, the main branch was `88de023dfbe21cede4b23da505b181226ae0d64e`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
+At the 23/12/2026 audit, the main branch was `16a7addf84851cf862ad612e8fab424b24bcc900`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
 
 ## Worker and database limitations
 
