@@ -324,6 +324,23 @@ class CoreApiTests(unittest.TestCase):
         generate.assert_called_once()
         save.assert_called_once()
 
+    @patch("creative_assets.create_generation", return_value=("generation-1", "asset-1"))
+    @patch("image_engine.generate_image", return_value={
+        "image": "data:image/png;base64,AA==", "provider": "gemini",
+        "model": "test-model", "orchestration": {"mode": "single"}})
+    def test_scene_keyframes_can_be_generated_without_character(self, generate, save):
+        status, body = self.request("/api/creative/scenes/generate", {
+            "scenes": [{"title": "Cena aberta", "description": "Uma estação espacial distante."}]
+        }, headers={"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["reference_count"], 0)
+        self.assertEqual(body["generated"][0]["asset_id"], "asset-1")
+        generate.assert_called_once()
+        self.assertIsNone(generate.call_args.kwargs["character_profile"])
+        save.assert_called_once()
+        self.assertIsNone(save.call_args.args[0])
+
     def test_visual_asset_upload_requires_admin_authentication(self):
         status, body = self.request("/api/creative/assets", {"character_id": "frieren", "data_base64": "AA=="})
         self.assertEqual(status, 401)
