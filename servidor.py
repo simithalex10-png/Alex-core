@@ -15,6 +15,7 @@ import urllib.request
 import uuid
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http import HTTPStatus
 from pathlib import Path
 
 from argon2 import PasswordHasher
@@ -673,8 +674,38 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "ALEX-CORE"
     sys_version = ""
 
+    def setup(self):
+        super().setup()
+        self.request_id = uuid.uuid4().hex
+
     def log_message(self, fmt, *args):
-        print("[ALEX CORE] " + (fmt % args))
+        try:
+            status = int(args[1]) if len(args) > 1 else None
+        except (TypeError, ValueError):
+            status = None
+        event = {
+            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "level": "info",
+            "event": "http_access",
+            "request_id": getattr(self, "request_id", None),
+            "method": getattr(self, "command", None),
+            "path": urllib.parse.urlsplit(getattr(self, "path", "")).path,
+            "status": status,
+            "client_ip": self.client_address[0] if getattr(self, "client_address", None) else None,
+        }
+        print(json.dumps(event, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+    def send_error(self, code, message=None, explain=None):
+        """API failures must remain JSON even for unsupported HTTP methods."""
+        path = urllib.parse.urlsplit(getattr(self, "path", "")).path
+        if path.startswith("/api/"):
+            try:
+                phrase = HTTPStatus(code).phrase
+            except ValueError:
+                phrase = "Erro HTTP"
+            self.send_json(code, {"error": str(message or phrase)[:240], "status": int(code)})
+            return
+        super().send_error(code, message, explain)
 
     def send_audio(self, status, audio, content_type="audio/wav"):
         self.send_response(status)
@@ -682,12 +713,16 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(audio)))
         self.send_header("Cache-Control", "private, no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
         self.send_header("Content-Disposition", 'inline; filename="frieren.wav"')
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(audio)
 
     def send_json(self, status, payload):
+        if int(status) >= 400 and isinstance(payload, dict):
+            payload = dict(payload)
+            payload.setdefault("status", int(status))
         body = json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -1346,6 +1381,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if not self.require_access():
             return
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type and content_type != "application/json":
+            self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -1427,6 +1466,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
+            return
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type and content_type != "application/json":
+            self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
