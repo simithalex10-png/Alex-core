@@ -17,6 +17,20 @@
 <meta name="twitter:title" content="ALEX CORE | Sua companheira de IA">
 <meta name="twitter:description" content="Uma experiência de IA com Frieren, voz e recursos inteligentes.">
 <meta name="twitter:image" content="https://alex-core-ve51.onrender.com/assets/frieren-2d.jpg">
+<script>
+/* GitHub Pages is static and cannot serve the ALEX CORE API. Keep the legacy
+   project URL usable by forwarding visitors to the canonical full-stack host. */
+(function () {
+  var isLegacyPages = window.location.hostname === "simithalex10-png.github.io";
+  var isProjectPath = window.location.pathname === "/Alex-core" ||
+    window.location.pathname.indexOf("/Alex-core/") === 0;
+  if (!isLegacyPages || !isProjectPath) return;
+  var destination = new URL("https://alex-core-ve51.onrender.com/");
+  destination.search = window.location.search;
+  destination.hash = window.location.hash;
+  window.location.replace(destination.href);
+})();
+</script>
 <link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/alex-avatar.svg" type="image/svg+xml">
 <title>ALEX CORE</title>
 <style>
