@@ -9,7 +9,7 @@
 
 ## Automatic deployment policy
 
-The Render Blueprint sets `autoDeployTrigger: commit`. Render should start a production deploy for each commit to `main`. Pull requests must still pass GitHub Actions before they are merged.
+The Render service currently reports `autoDeploy=yes`, `autoDeployTrigger=commit`, branch `main`. Render should start a production deploy for each commit to `main`. Pull requests must still pass GitHub Actions before they are merged. However, as of 23/12/2026, pushes are not producing deploy records; see issue #113. Do not assume the webhook is healthy until a deploy for the exact main SHA reaches `live`.
 
 The validation workflow runs Python syntax checks, the backend test suite, and JavaScript syntax checks. A successful pull-request run alone is not proof that the merged `main` commit has passed; verify the push workflow for the exact merge commit.
 
@@ -33,6 +33,14 @@ If GitHub checks pass but no Render deploy appears:
 - Verify the Blueprint is synced and `autoDeployTrigger` remains `commit`.
 - Inspect Render Events for ignored commits, missing checks, or integration errors.
 - Do not trigger a manual deploy while automatic deployment is enabled; resolve the integration problem first.
+
+## Administrator authentication
+
+The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX_SESSION_SIGNING_KEY` of at least 32 characters. The legacy `ALEX_ACCESS_PASSWORD` value is ignored. Keep both required values in Render's private environment only. The Blueprint uses `sync: false` so a Blueprint sync does not rotate or overwrite these secrets.
+
+## Last observed production version
+
+At the 23/12/2026 audit, the main branch was `88de023dfbe21cede4b23da505b181226ae0d64e`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
 
 ## Worker and database limitations
 
