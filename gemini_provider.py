@@ -129,31 +129,41 @@ def chat(messages, model=None):
     try:
         status, data, headers = generate(model)
     except GeminiProviderError as exc:
-        if exc.category not in ("model_unavailable", "invalid_model"):
+        recoverable = ("model_unavailable", "invalid_model", "timeout", "connection_error", "provider_unavailable")
+        if exc.category not in recoverable:
             raise
-        # Só consultamos o catálogo se a geração direta falhar por modelo.
-        # O caminho normal usa uma única chamada HTTP ao Gemini.
-        status, catalog, _ = _request(base + "/models", key, timeout=timeout)
+        # Se o modelo configurado estiver indisponível ou demorar além do limite,
+        # consulta o catálogo e tenta um modelo Flash compatível mais leve.
+        try:
+            status, catalog, _ = _request(base + "/models", key, timeout=timeout)
+        except GeminiProviderError:
+            raise exc
         available = []
         for item in catalog.get("models", []):
             name = str(item.get("name", "")).removeprefix("models/")
             methods = item.get("supportedGenerationMethods", [])
-            if name and "generateContent" in methods:
+            if name and name != model and "generateContent" in methods:
                 available.append(name)
-        candidates = [name for name in available if name != model]
-        if not candidates:
-            raise GeminiProviderError(
-                "model_unavailable",
-                "A chave Gemini não tem outro modelo disponível com suporte a generateContent.",
-                status,
-                True,
-            ) from exc
-        preferred = [
-            name for name in candidates
-            if "flash" in name.lower()
-            and not any(tag in name.lower() for tag in ("preview", "experimental"))
-        ]
-        model = sorted(preferred or candidates)[0]
+        if not available:
+            if exc.category in ("model_unavailable", "invalid_model"):
+                raise GeminiProviderError(
+                    "model_unavailable",
+                    "A chave Gemini não tem outro modelo disponível com suporte a generateContent.",
+                    status,
+                    True,
+                ) from exc
+            raise exc
+        def model_priority(name):
+            lowered = name.lower()
+            preview = any(tag in lowered for tag in ("preview", "experimental"))
+            if "flash-lite" in lowered:
+                tier = 0
+            elif "flash" in lowered:
+                tier = 1
+            else:
+                tier = 2
+            return (tier, preview, name)
+        model = sorted(available, key=model_priority)[0]
         status, data, headers = generate(model)
 
     prompt_feedback = data.get("promptFeedback") or {}
