@@ -23,6 +23,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Validate PostgreSQL backup scripts
+        run: bash -n scripts/backup_postgres.sh scripts/restore_postgres.sh
+
       - name: Validate JavaScript
         run: |
           node <<'NODE'
