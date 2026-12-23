@@ -68,7 +68,7 @@ class SecurityAuditTests(unittest.TestCase):
         payload = b'{"text":"Teste de voz"}'
         fake = SimpleNamespace(
             path="/api/voice/synthesize",
-            headers={"Content-Length": str(len(payload))},
+            headers={"Content-Length": str(len(payload)), "Content-Type": "application/json"},
             rfile=io.BytesIO(payload),
             command="POST",
             allow_chat_request=lambda: True,
