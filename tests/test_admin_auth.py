@@ -110,6 +110,29 @@ class AdminPasswordAuthTests(unittest.TestCase):
         self.assertEqual(handler.response[0], 503)
         self.assertIn("ALEX_SESSION_SIGNING_KEY", handler.response[1]["error"])
 
+    def test_unauthenticated_admin_api_requests_trigger_progressive_lockout(self):
+        from types import SimpleNamespace
+        password_hash = PasswordHasher().hash("session-test-secret")
+        handler = SimpleNamespace(
+            headers={},
+            path="/api/admin/private/conversation",
+            command="GET",
+            client_address=("203.0.113.13", 12345),
+            authorized=lambda: False,
+            send_json=lambda status, body: setattr(handler, "response", (status, body)),
+        )
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "s" * 64,
+        }, clear=True):
+            with patch.dict(servidor.AUTH_FAILURES, {}, clear=True):
+                with patch("servidor.record_security_audit"):
+                    for _ in range(5):
+                        self.assertFalse(servidor.Handler.require_access(handler))
+                        self.assertEqual(handler.response[0], 401)
+                    self.assertFalse(servidor.Handler.require_access(handler))
+                    self.assertEqual(handler.response[0], 429)
+
     def test_missing_or_invalid_hash_fails_closed(self):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "not-an-argon2-hash", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
