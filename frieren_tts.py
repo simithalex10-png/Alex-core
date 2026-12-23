@@ -9,7 +9,13 @@ import urllib.request
 
 DEFAULT_MODEL = "gemini-3.8-flash-tts"
 FALLBACK_VOICE = "Achernar"
-VOICE_STYLE = "Natural Brazilian Portuguese, calm and conversational, with restrained warmth and subtle emotional nuance."
+VOICE_STYLE = ("Natural, intimate Brazilian Portuguese conversation with relaxed medium pacing, clear articulation, subtle pitch movement, " 
+              "warm but restrained emotional nuance, and spontaneous sentence intonation. Avoid announcer narration, sing-song delivery, " 
+              "exaggerated sweetness, whispering, and monotony.")
+VOICE_DESIGN_PROMPT = ("An original adult feminine voice in her late twenties to early thirties, speaking native Brazilian Portuguese with a neutral Southeast Brazil accent. " 
+                       "Medium register, soft warm timbre with a subtle natural texture, clear consonants, relaxed breath, and an effortless conversational cadence. " 
+                       "She sounds intelligent, calm, attentive, and quietly expressive, with gentle warmth and naturally varied intonation. " 
+                       "Keep the voice realistic and intimate, never childlike, overly high-pitched, theatrical, robotic, or like a specific real person or performer.")
 MAX_TEXT_CHARS = 3500
 MAX_AUDIO_BYTES = 12 * 1024 * 1024
 CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform"
@@ -22,6 +28,33 @@ class SpeechSynthesisError(RuntimeError):
         self.status = status
         self.upstream_code = upstream_code
 
+
+
+def build_voice_design_payload():
+    """Return a concise, original feminine Brazilian Portuguese voice design request."""
+    return {
+        "store": True,
+        "voice": {
+            "type": "VOICE_TYPE_PROMPTED",
+            "displayName": "ALEX CORE Frieren PT-BR",
+            "gender": "female",
+            "languageCode": "pt-BR",
+            "prompted": {"input": VOICE_DESIGN_PROMPT},
+        },
+    }
+
+
+def create_designed_voice():
+    """Create one billable, stored voice; call only from an explicit provisioning command."""
+    token, project, location = _credentials()
+    if location != "global":
+        raise SpeechSynthesisError("A criação de voz personalizada exige FRIEREN_TTS_LOCATION=global.", 503)
+    url = "https://aiplatform.googleapis.com/v1beta1/projects/" + urllib.parse.quote(project, safe="") + "/locations/global/voices"
+    result = _request_json(url, token, payload=build_voice_design_payload(), timeout=90)
+    voice_id = str(result.get("id") or "").strip()
+    if not voice_id.startswith("voice_"):
+        raise SpeechSynthesisError("O Google Cloud não retornou um identificador válido para a voz criada.", 502)
+    return result
 
 def _model_name():
     model = str(os.environ.get("GEMINI_TTS_MODEL") or DEFAULT_MODEL).strip()
