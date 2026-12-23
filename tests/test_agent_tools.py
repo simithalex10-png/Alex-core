@@ -144,7 +144,7 @@ class AgentToolTests(unittest.TestCase):
     def test_github_search_file_returns_bounded_context_and_sha(self, api):
         import base64
         from agent_tools import github_search_file
-        content = "alpha\\nneedle target\\nomega\\n"
+        content = "alpha\nneedle target\nomega\n"
         api.return_value = {
             "type": "file", "size": len(content.encode()), "sha": "a" * 40,
             "content": base64.b64encode(content.encode()).decode(),
@@ -177,7 +177,7 @@ class AgentToolTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"ALEX_AUTOPILOT_GITHUB_TOKEN": "test-token"}):
             result = github_create_file("tests/test_new_feature.py", "autopilot/repair-3d",
-                                        "def test_new_feature():\\n    assert True\\n",
+                                        "def test_new_feature():\n    assert True\n",
                                         "Add focused test")
         self.assertTrue(result["created"])
         self.assertFalse(result["production_changed"])
@@ -198,7 +198,7 @@ class AgentToolTests(unittest.TestCase):
     def test_github_replace_text_requires_unique_match_and_expected_sha(self, request):
         import base64
         from agent_tools import github_replace_text
-        original = "alpha\\nold snippet\\nomega\\n"
+        original = "alpha\nold snippet\nomega\n"
         current = {"sha": "b" * 40, "size": len(original.encode()),
                    "content": base64.b64encode(original.encode()).decode()}
         request.side_effect = [
@@ -219,7 +219,7 @@ class AgentToolTests(unittest.TestCase):
     def test_github_replace_text_rejects_stale_sha_and_duplicate_matches(self, request):
         import base64
         from agent_tools import github_replace_text
-        content = "old snippet\\nold snippet\\n"
+        content = "old snippet\nold snippet\n"
         current = {"sha": "b" * 40, "size": len(content.encode()),
                    "content": base64.b64encode(content.encode()).decode()}
         request.side_effect = [None, current]
