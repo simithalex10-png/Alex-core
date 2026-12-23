@@ -70,6 +70,26 @@ class AdminPasswordAuthTests(unittest.TestCase):
         self.assertFalse(servidor.validate_admin_session_token(token_one + ".extra", secret, now=1001))
         self.assertFalse(servidor.validate_admin_session_token("1.bad.bad", secret, now=1001))
 
+    def test_admin_login_attempt_is_audited_without_recording_password(self):
+        from types import SimpleNamespace
+        password_hash = PasswordHasher().hash("session-test-secret")
+        handler = SimpleNamespace(
+            headers={"X-Alex-Password": "plaintext-secret"},
+            path="/api/status",
+            command="POST",
+            client_address=("203.0.113.11", 12345),
+        )
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "s" * 64,
+        }, clear=True):
+            with patch("servidor.verify_admin_password", return_value=True):
+                with patch("servidor.record_auth_attempt"):
+                    with patch("servidor.record_security_audit") as audit:
+                        self.assertTrue(servidor.Handler.authorized(handler))
+        audit.assert_called_once_with("admin_login", "success", "203.0.113.11", "/api/status", "POST")
+        self.assertNotIn("plaintext-secret", repr(audit.call_args))
+
     def test_missing_or_invalid_hash_fails_closed(self):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "not-an-argon2-hash", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
