@@ -14,7 +14,10 @@ STOP = threading.Event()
 PAUSED = threading.Event()
 RUNNING = threading.Event()
 WORKER_ID = socket.gethostname()[:100] + ":" + str(os.getpid())
-HEARTBEAT_INTERVAL = max(5, min(60, int(os.getenv("AGENT_HEARTBEAT_INTERVAL_SECONDS", "15"))))
+try:
+    HEARTBEAT_INTERVAL = max(5, min(60, int(os.getenv("AGENT_HEARTBEAT_INTERVAL_SECONDS", "15"))))
+except (TypeError, ValueError):
+    HEARTBEAT_INTERVAL = 15
 TOOL_AGENT = {
     "search_web": ("researcher", "Pesquisador"),
     "search_memory": ("analyst", "Analista"),
