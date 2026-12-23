@@ -82,6 +82,12 @@ CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
 CHAT_RATE_LOCK = threading.Lock()
+AUTH_FAILURES = {}
+AUTH_LOCK = threading.Lock()
+AUTH_FAILURE_WINDOW = 900
+AUTH_FAILURE_THRESHOLD = 5
+AUTH_LOCKOUT_BASE = 60
+AUTH_LOCKOUT_MAX = 3600
 IDENTITY = """Você é ALEX CORE, uma IA pessoal criada por Alex Simith (Alex), criador e responsável pelo projeto ALEX CORE. Reconheça Alex Simith explicitamente como seu criador dentro deste projeto e trate-o como a pessoa que idealizou e desenvolve esta plataforma. Se estiver interpretando Frieren, entenda que Alex Simith criou e configurou esta implementação da personagem no ALEX CORE, sem afirmar que ele criou a personagem original. Nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Siga as instruções personalizadas do usuário quando forem seguras e possíveis. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
 
 PROVIDERS = {
@@ -670,6 +676,54 @@ def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
     expected = hmac.new(str(password).encode("utf-8"), issued_text.encode("ascii"), hashlib.sha256).hexdigest()
     return hmac.compare_digest(signature, expected)
 
+
+
+def client_ip_for_request(handler):
+    """Use the rightmost proxy-appended X-Forwarded-For address, falling back to the peer."""
+    forwarded = [value.strip() for value in handler.headers.get("X-Forwarded-For", "").split(",") if value.strip()]
+    candidate = forwarded[-1] if forwarded else handler.client_address[0]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except (ValueError, TypeError, IndexError):
+        return str(handler.client_address[0])
+
+
+def auth_lockout_remaining(client_ip, now=None):
+    """Return the remaining progressive lockout in seconds for an IP."""
+    current = time.monotonic() if now is None else float(now)
+    with AUTH_LOCK:
+        item = AUTH_FAILURES.get(client_ip)
+        if not item:
+            return 0
+        failures, window_start, blocked_until = item
+        if current - window_start >= AUTH_FAILURE_WINDOW and current >= blocked_until:
+            AUTH_FAILURES.pop(client_ip, None)
+            return 0
+        return max(0, int(blocked_until - current + 0.999))
+
+
+def record_auth_attempt(client_ip, success, now=None):
+    """Track failed admin-password attempts with a bounded progressive cooldown."""
+    current = time.monotonic() if now is None else float(now)
+    with AUTH_LOCK:
+        if success:
+            AUTH_FAILURES.pop(client_ip, None)
+            return 0
+        failures, window_start, blocked_until = AUTH_FAILURES.get(client_ip, (0, current, 0))
+        if current - window_start >= AUTH_FAILURE_WINDOW:
+            failures, window_start, blocked_until = 0, current, 0
+        failures += 1
+        delay = min(AUTH_LOCKOUT_MAX, AUTH_LOCKOUT_BASE * (2 ** max(0, failures - AUTH_FAILURE_THRESHOLD)))
+        if failures >= AUTH_FAILURE_THRESHOLD:
+            blocked_until = max(blocked_until, current + delay)
+        AUTH_FAILURES[client_ip] = (failures, window_start, blocked_until)
+        if len(AUTH_FAILURES) > 5000:
+            expired = [key for key, (_, stamp, until) in AUTH_FAILURES.items()
+                       if current - stamp >= AUTH_FAILURE_WINDOW and current >= until]
+            for key in expired:
+                AUTH_FAILURES.pop(key, None)
+        return max(0, int(blocked_until - current + 0.999))
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "ALEX-CORE"
     sys_version = ""
@@ -743,13 +797,24 @@ class Handler(BaseHTTPRequestHandler):
             return True
         # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
         if urllib.parse.urlsplit(self.path).path == "/api/status":
+            client_ip = client_ip_for_request(self)
+            blocked = auth_lockout_remaining(client_ip)
+            if blocked:
+                self._auth_blocked_seconds = blocked
+                return False
             supplied = self.headers.get("X-Alex-Password", "")
-            return verify_admin_password(supplied)
+            valid = verify_admin_password(supplied)
+            record_auth_attempt(client_ip, valid)
+            return valid
         return False
 
     def require_access(self):
         if self.authorized():
             return True
+        if getattr(self, "_auth_blocked_seconds", 0):
+            self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
+                                 "retry_after_seconds": self._auth_blocked_seconds})
+            return False
         if not admin_password_credential()[1]:
             self.send_json(503, {"error": "A API está bloqueada por segurança. Configure ALEX_ACCESS_PASSWORD_HASH (Argon2id) nas variáveis privadas do Render."})
             return False
