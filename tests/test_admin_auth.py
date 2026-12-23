@@ -98,6 +98,7 @@ class AdminPasswordAuthTests(unittest.TestCase):
             path="/api/status",
             command="POST",
             client_address=("203.0.113.12", 12345),
+            authorized=lambda: False,
             send_json=lambda status, body: setattr(handler, "response", (status, body)),
         )
         with patch.dict(os.environ, {
