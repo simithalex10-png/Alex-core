@@ -13,6 +13,9 @@ class CollaborationTests(unittest.TestCase):
         self.assertFalse(allowed_tool("researcher", "analyze_python"))
         self.assertTrue(allowed_tool("developer", "analyze_python"))
         self.assertEqual(agent_for_tool("draft_code_change"), "developer")
+        self.assertEqual(agent_for_tool("github_search_file"), "developer")
+        self.assertTrue(allowed_tool("developer", "github_create_file"))
+        self.assertTrue(allowed_tool("developer", "github_replace_text"))
         self.assertTrue(allowed_tool("developer", "draft_code_change"))
         self.assertFalse(allowed_tool("analyst", "draft_code_change"))
 
