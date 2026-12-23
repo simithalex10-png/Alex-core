@@ -678,6 +678,16 @@ def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
 
 
 
+def client_ip_for_request(handler):
+    """Use the rightmost proxy-appended X-Forwarded-For address, falling back to the peer."""
+    forwarded = [value.strip() for value in handler.headers.get("X-Forwarded-For", "").split(",") if value.strip()]
+    candidate = forwarded[-1] if forwarded else handler.client_address[0]
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except (ValueError, TypeError, IndexError):
+        return str(handler.client_address[0])
+
+
 def auth_lockout_remaining(client_ip, now=None):
     """Return the remaining progressive lockout in seconds for an IP."""
     current = time.monotonic() if now is None else float(now)
@@ -787,7 +797,7 @@ class Handler(BaseHTTPRequestHandler):
             return True
         # A senha mestra só autentica o bootstrap em /api/status; operações usam token expirável.
         if urllib.parse.urlsplit(self.path).path == "/api/status":
-            client_ip = self.client_address[0]
+            client_ip = client_ip_for_request(self)
             blocked = auth_lockout_remaining(client_ip)
             if blocked:
                 self._auth_blocked_seconds = blocked
