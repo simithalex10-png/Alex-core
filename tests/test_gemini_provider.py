@@ -90,6 +90,30 @@ class GeminiProviderTests(unittest.TestCase):
                 gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(ctx.exception.category, "model_unavailable")
 
+    def test_timeout_falls_back_to_lighter_supported_model(self):
+        timeout = gemini.GeminiProviderError("timeout", "Tempo esgotado", None, None)
+        catalog = (200, {"models": [
+            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+        ]}, {})
+        generated = (200, {"candidates": [{"content": {"parts": [{"text": "Resposta pelo Flash Lite"}]}}]}, {})
+        with patch.object(gemini, "_request", side_effect=[timeout, catalog, generated]) as request:
+            answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(answer, "Resposta pelo Flash Lite")
+        self.assertEqual(model, "gemini-3.5-flash-lite")
+        self.assertEqual(meta["result"], "success")
+        self.assertEqual(request.call_count, 3)
+
+    def test_timeout_is_preserved_when_no_fallback_model_is_available(self):
+        timeout = gemini.GeminiProviderError("timeout", "Tempo esgotado", None, None)
+        catalog = (200, {"models": [
+            {"name": "models/embedding-only", "supportedGenerationMethods": ["embedContent"]}
+        ]}, {})
+        with patch.object(gemini, "_request", side_effect=[timeout, catalog]):
+            with self.assertRaises(gemini.GeminiProviderError) as ctx:
+                gemini.chat([{"role": "user", "content": "oi"}])
+        self.assertEqual(ctx.exception.category, "timeout")
+
     def test_configured_model_skips_full_catalog_lookup(self):
         with patch.object(gemini, "_request", side_effect=self._success_requests()) as request:
             gemini.chat([{"role": "user", "content": "oi"}])
