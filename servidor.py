@@ -633,7 +633,7 @@ def verify_admin_password(supplied):
     credential_type, credential = admin_password_credential()
     if credential_type != "argon2id" or not credential:
         return False
-    parameters = re.match(r"^\\$argon2id\\$v=19\\$m=(\\d+),t=(\\d+),p=(\\d+)\\$", credential)
+    parameters = re.match(r"^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$", credential)
     if not parameters:
         return False
     memory_cost, time_cost, parallelism = (int(value) for value in parameters.groups())
