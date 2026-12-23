@@ -87,7 +87,7 @@ class ApiHttpContractTests(unittest.TestCase):
         with patch.dict(os.environ, {
             "ALEX_ACCESS_PASSWORD_HASH": password_hash,
             "ALEX_ACCESS_PASSWORD": "",
-            "ALEX_SESSION_SIGNING_KEY": "api-contract-test-signing-key",
+            "ALEX_SESSION_SIGNING_KEY": "s" * 64,
         }, clear=False):
             token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
             response, raw, content_type, data = self.request(
