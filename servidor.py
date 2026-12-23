@@ -1779,10 +1779,10 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/creative/scenes/generate":
                 try:
                     import image_engine
-                    character_id = str(data.get("character_id") or "").strip()
+                    character_id = str(data.get("character_id") or "").strip() or None
                     character = character_core.get_character(character_id) if character_id else None
-                    if not character:
-                        self.send_json(404, {"error": "Selecione um personagem visual salvo antes de gerar quadros."})
+                    if character_id and not character:
+                        self.send_json(404, {"error": "Personagem visual não encontrado."})
                         return
                     scenes = data.get("scenes")
                     if not isinstance(scenes, list) or not scenes or len(scenes) > 8:
@@ -1791,7 +1791,8 @@ class Handler(BaseHTTPRequestHandler):
                     domain = str(data.get("domain") or "general").strip().lower()
                     references = creative_assets.provider_references(
                         character_id, limit=5,
-                        query=" ".join(str(scene.get("description", "")) for scene in scenes if isinstance(scene, dict))[:1200])
+                        query=" ".join(str(scene.get("description", "")) for scene in scenes if isinstance(scene, dict))[:1200]
+                    ) if character_id else []
                     generated, failures = [], []
                     for index, scene in enumerate(scenes):
                         if not isinstance(scene, dict):
@@ -1806,12 +1807,14 @@ class Handler(BaseHTTPRequestHandler):
                             "Movement: " + str(scene.get("movement") or "")[:500],
                             "Camera: " + str(scene.get("camera") or "")[:300],
                             "Lighting: " + str(scene.get("lighting") or "")[:300],
-                            "Maintain the saved character identity and visual continuity. No titles or text.",
+                            ("Maintain the saved character identity and visual continuity." if character else
+                             "Maintain visual continuity within this project without inventing a fixed character identity."),
+                            "No titles or text.",
                         ]
                         prompt = "\n".join(part for part in parts if part.strip())
                         try:
                             result = image_engine.generate_image(
-                                prompt, character_profile=character.get("profile"),
+                                prompt, character_profile=character.get("profile") if character else None,
                                 references=references, provider="auto", domain=domain)
                             generation_id, asset_id = creative_assets.create_generation(
                                 character_id, result.get("image"), prompt,
