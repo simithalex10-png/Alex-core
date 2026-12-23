@@ -1187,7 +1187,25 @@ class Handler(BaseHTTPRequestHandler):
                 return
             try:
                 import agent_worker
-                self.send_json(200, {"running": agent_worker.RUNNING.is_set(), "paused": agent_worker.PAUSED.is_set(), "queue": "postgresql", "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))), "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3")))), "github_read_enabled": True, "github_write_enabled": bool(os.getenv("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()), "muse_mcp_enabled": bool(os.getenv("ALEX_MUSE_MCP_TOKEN", "").strip()), "muse_origin_allowlist_configured": bool(os.getenv("ALEX_MUSE_ALLOWED_ORIGINS", "").strip()), "gpu_worker_token_configured": bool(os.getenv("ALEX_GPU_WORKER_TOKEN", "").strip())})
+                workers = agent_store.list_worker_heartbeats(stale_after_seconds=45, limit=20)
+                active_workers = [worker for worker in workers if worker.get("alive")]
+                local_running = agent_worker.RUNNING.is_set()
+                running = bool(active_workers) or (local_running and not workers)
+                paused = bool(active_workers) and all(worker.get("status") == "paused" for worker in active_workers)
+                if not active_workers and local_running:
+                    paused = agent_worker.PAUSED.is_set()
+                self.send_json(200, {
+                    "running": running, "paused": paused, "queue": "postgresql",
+                    "worker_count": len(active_workers), "workers": workers,
+                    "heartbeat_stale_after_seconds": 45,
+                    "max_concurrency": max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1")))),
+                    "poll_seconds": max(1.0, min(30.0, float(os.getenv("AGENT_WORKER_POLL_SECONDS", "3")))),
+                    "github_read_enabled": True,
+                    "github_write_enabled": bool(os.getenv("ALEX_AUTOPILOT_GITHUB_TOKEN", "").strip()),
+                    "muse_mcp_enabled": bool(os.getenv("ALEX_MUSE_MCP_TOKEN", "").strip()),
+                    "muse_origin_allowlist_configured": bool(os.getenv("ALEX_MUSE_ALLOWED_ORIGINS", "").strip()),
+                    "gpu_worker_token_configured": bool(os.getenv("ALEX_GPU_WORKER_TOKEN", "").strip())
+                })
             except Exception:
                 self.send_json(503, {"running": False, "queue": "postgresql"})
             return

@@ -17,6 +17,11 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Conversa com a Frieren", html)
         self.assertIn("esperado JSON, recebido HTML", html)
 
+    def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("workerData.worker_count", html)
+        self.assertIn("heartbeat(s) ativo(s)", html)
+
     def test_frieren_neural_tts_is_primary_with_device_voice_fallback(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("/api/voice/synthesize", html)
