@@ -1,5 +1,6 @@
 """Progressive lockout tests for administrator password bootstrap."""
 import unittest
+from types import SimpleNamespace
 import servidor
 
 
@@ -30,6 +31,20 @@ class AdminLoginLockoutTests(unittest.TestCase):
             servidor.record_auth_attempt("192.0.2.12", False, now=300 + index)
         servidor.record_auth_attempt("192.0.2.12", True, now=305)
         self.assertEqual(servidor.auth_lockout_remaining("192.0.2.12", now=306), 0)
+
+    def test_client_ip_uses_rightmost_proxy_appended_address(self):
+        handler = SimpleNamespace(
+            headers={"X-Forwarded-For": "198.51.100.99, 203.0.113.7"},
+            client_address=("10.0.0.1", 8080),
+        )
+        self.assertEqual(servidor.client_ip_for_request(handler), "203.0.113.7")
+
+    def test_invalid_forwarded_address_falls_back_to_socket_peer(self):
+        handler = SimpleNamespace(
+            headers={"X-Forwarded-For": "not-an-ip"},
+            client_address=("10.0.0.1", 8080),
+        )
+        self.assertEqual(servidor.client_ip_for_request(handler), "10.0.0.1")
 
     def test_failure_window_expires(self):
         for index in range(5):
