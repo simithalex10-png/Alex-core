@@ -37,11 +37,11 @@ def _judge(image_engine, prompt, candidates):
         parts.append({"inlineData": {"mimeType": mime, "data": base64.b64encode(raw).decode("ascii")}})
     model = os.environ.get("GEMINI_VISION_JUDGE_MODEL", "gemini-3.5-flash-lite").strip()
     url = ("https://generativelanguage.googleapis.com/v1beta/models/" +
-           urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
+           urllib.parse.quote(model, safe="") + ":generateContent")
     response = image_engine._post_json(url, {
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"responseMimeType": "application/json", "temperature": 0.1}
-    }, timeout=90)
+    }, {"x-goog-api-key": key}, timeout=90)
     text = ""
     for candidate in response.get("candidates", []):
         for part in candidate.get("content", {}).get("parts", []):
