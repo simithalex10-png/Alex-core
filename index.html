@@ -319,7 +319,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="frieren-section-label"><span>✧</span> Conversa</div>
    <div class="speech frieren-speech" id="speech">Estou aqui. Podemos conversar quando quiser.</div>
    <div class="mood" id="mood">● Tranquila</div>
-   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button></div>
+   <div class="actions voice-actions frieren-voice-actions"><button class="btn primary" id="voiceModeButton" type="button">🎙 Conversar por voz ao vivo</button><button class="btn" id="voiceToggle" type="button">Desativar voz da Frieren</button><button class="btn" id="voiceTest" type="button">Ouvir voz da Frieren</button><button class="btn" id="voiceStop" type="button" aria-label="Interromper a fala da Frieren">■ Interromper fala</button></div>
    <div class="voice-preferences"><strong>Voz principal: Frieren · feminina</strong><small>Voz original em português brasileiro. O padrão usa a voz configurada para a Frieren; você também pode escolher uma alternativa. Se o TTS neural falhar, a voz pt-BR do dispositivo continua disponível.</small><label for="liveVoiceSelect">Voz de saída</label><select id="liveVoiceSelect" aria-label="Voz de saída da Frieren"><option value="default" selected>Frieren · padrão</option><option value="Achernar">Achernar · suave</option><option value="Aoede">Aoede</option><option value="Autonoe">Autonoe</option><option value="Callirrhoe">Callirrhoe</option><option value="Despina">Despina</option><option value="Erinome">Erinome</option><option value="Kore">Kore</option><option value="Leda">Leda</option><option value="Vindemiatrix">Vindemiatrix</option></select></div>
    <div class="frieren-control-block">
     <div class="frieren-section-label"><span>◉</span> Expressões e gestos</div>
@@ -1545,6 +1545,14 @@ $('voiceToggle').addEventListener('click',()=>{
  if(!voiceOn&&frierenAudio){frierenAudio.pause();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila'}
 });
 $('voiceTest').addEventListener('click',()=>speak('Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.'));
+function stopFrierenSpeech(){
+ try{window.speechSynthesis?.cancel()}catch{}
+ if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
+ if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
+ $('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';
+ $('voiceStatus').textContent='Fala da Frieren interrompida.';
+}
+$('voiceStop').addEventListener('click',stopFrierenSpeech);
 function setExpression(name,label){
  const portrait=$('portrait');portrait.classList.remove('expression-happy','expression-curious','expression-sleepy');
  if(name!=='calm')portrait.classList.add('expression-'+name);
