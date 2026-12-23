@@ -27,7 +27,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("id=\"liveVoiceSelect\" aria-label=\"Voz de saída da Frieren\"", html)
         self.assertIn("frieren_tts_voice", html)
         self.assertIn("body:JSON.stringify({text:spoken,voice:$('liveVoiceSelect').value==='default'?'':$('liveVoiceSelect').value})", html)
-        self.assertIn("melhor voz pt-BR disponível neste dispositivo", html)
+        self.assertIn("voz pt-BR do dispositivo continua disponível", html)
         self.assertIn("async function speakWithBrowser(text)", html)
         self.assertIn("new SpeechSynthesisUtterance(text)", html)
         self.assertIn("await speakWithBrowser(spoken)", html)
