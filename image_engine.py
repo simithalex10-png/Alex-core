@@ -72,7 +72,7 @@ def _gemini_image(prompt, references=None):
         raise RuntimeError("Chave Gemini não configurada.")
     model = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image").strip()
     url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-           + urllib.parse.quote(model, safe="") + ":generateContent?key=" + urllib.parse.quote(key))
+           + urllib.parse.quote(model, safe="") + ":generateContent")
     parts = []
     for ref in _refs(references):
         parts.append({"inlineData": {"mimeType": ref["mime_type"],
@@ -81,7 +81,7 @@ def _gemini_image(prompt, references=None):
     data = _post_json(url, {
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]}
-    })
+    }, {"x-goog-api-key": key})
     for candidate in data.get("candidates", []):
         for part in candidate.get("content", {}).get("parts", []):
             inline = part.get("inlineData") or part.get("inline_data")
