@@ -1668,7 +1668,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/live/session":
                 try:
                     import live_voice
-                    voice = str(data.get("voice") or "Aoede")[:160]
+                    voice = str(data.get("voice") or "Achernar")[:160]
                     persona = str(data.get("persona") or "")[:6000]
                     session = live_voice.create_live_session(voice, persona)
                     self.send_json(201, session)

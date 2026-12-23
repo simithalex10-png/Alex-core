@@ -58,14 +58,20 @@ Esta pesquisa não é uma análise espectrográfica de todos os episódios. Não
 
 ## Síntese neural padrão no ALEX CORE
 
-A leitura de respostas usa o endpoint privado do servidor `/api/voice/synthesize`, que chama o Gemini TTS com a voz predefinida Achernar e estilo em português brasileiro. O áudio WAV é devolvido ao navegador para reprodução; nenhuma voz instalada no dispositivo nem `SpeechSynthesisUtterance` é usada para falar as respostas.
+A leitura de respostas usa `/api/voice/synthesize` e o Gemini 3.8 Flash TTS no Vertex AI. O padrão é Achernar, uma voz predefinida feminina descrita pelo Google como suave. O texto recebe uma direção curta de estilo em português brasileiro para favorecer cadência conversacional, articulação clara, calor discreto e variação natural de entonação.
 
-- Modelo padrão: `gemini-3.8-flash-tts` (pode ser substituído por `GEMINI_TTS_MODEL`). A primeira síntese procura uma voz personalizada persistida chamada `ALEX CORE Frieren` e a cria via Voice Design se ainda não existir; o ID pode ser fixado por `FRIEREN_TTS_VOICE_ID`.
-- Voz personalizada: identidade original criada pelo Gemini Voice Design com base em descrição vocal própria; `Achernar` é fallback se Voice Design não estiver disponível.
-- Idioma: `pt-BR`.
-- Chave: reutiliza `GEMINI_API_KEY` / aliases já aceitos pelo módulo Gemini.
-- Limites: até 3.500 caracteres por síntese; endpoint sujeito ao limitador de solicitações existente.
-- A conversa ao vivo continua usando Gemini Live com Achernar; a leitura de respostas usa o endpoint TTS dedicado.
-- A direção vocal é original e inspirada em traços gerais da personagem. Não clona a gravação nem a identidade vocal de uma dubladora.
+O servidor só consegue gerar áudio neural quando tem credenciais Google Cloud válidas. Sem elas, a interface usa a voz pt-BR disponível no navegador como alternativa, aguardando o carregamento da lista de vozes antes de selecionar uma opção. A alternativa do navegador pode variar entre iPhone, Safari, Android e desktop.
 
-O Gemini TTS recebe o texto literal, uma anotação `speech_metadata` curta e o ID da voz personalizada. A implementação usa `POST /v1beta/interactions`, `response_format: audio` e recebe áudio WAV na etapa `model_output`. A voz é criada uma vez por projeto e reutilizada nas sínteses seguintes.
+### Voz personalizada original
+
+O repositório inclui `create_frieren_voice.py`, que solicita ao Gemini Voice Design uma identidade feminina original em português brasileiro, com registro médio, timbre macio e natural, sotaque neutro do Sudeste e interpretação conversacional. A criação é uma operação cobrada pelo Google e **não é executada automaticamente**.
+
+Para criar a voz, configure localmente ou no ambiente de execução `GOOGLE_CLOUD_PROJECT`, `GOOGLE_SERVICE_ACCOUNT_JSON` e `FRIEREN_TTS_LOCATION=global`, confira a tabela de preços do Google e execute explicitamente:
+
+```bash
+python create_frieren_voice.py --confirm-billed-operation
+```
+
+O comando grava uma amostra WAV e imprime o ID retornado. Configure esse ID como `FRIEREN_TTS_VOICE_ID` nas variáveis privadas do Render. A partir daí, a síntese usa a identidade personalizada; Achernar continua como fallback. Nunca coloque o JSON da service account ou tokens no GitHub.
+
+A conversa Gemini Live e a leitura TTS são pipelines distintos. O Live usa Achernar por padrão; a leitura de respostas usa a voz definida por `FRIEREN_TTS_VOICE_ID` ou Achernar. A voz é original e não clona o ChatGPT, uma dubladora ou qualquer pessoa real.
