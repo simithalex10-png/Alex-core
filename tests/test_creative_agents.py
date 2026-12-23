@@ -49,6 +49,20 @@ class CreativeAgentTests(unittest.TestCase):
                 creative_agents.build_pipeline("Make a scene.", profile, "char-1",
                     {"configured":False}, model_plan=model_plan)
 
+    def test_pipeline_can_create_scenes_without_character_profile(self):
+        result = creative_agents.build_pipeline(
+            "Uma nave chega a uma estação distante. Uma exploradora atravessa o corredor.",
+            character_profile=None,
+            character_id=None,
+            video_capabilities={"configured": False},
+        )
+        project = result["project"]
+        self.assertEqual(result["execution_status"], "plan_ready_not_executed")
+        self.assertGreaterEqual(len(project["scenes"]), 1)
+        self.assertIsNone(project.get("character_id"))
+        self.assertEqual(result["agents"][1]["identity_lock"], {})
+        self.assertEqual(result["agents"][4]["references"], [])
+
     def test_video_agent_does_not_claim_unconfigured_provider(self):
         result = creative_agents.video_generation([{"order":1}], {"configured":False})
         self.assertEqual(result["provider_status"], "not_configured")
