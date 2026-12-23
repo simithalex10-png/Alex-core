@@ -678,7 +678,7 @@ def validate_admin_session_token(token, password, now=None, ttl_seconds=28800):
             return False
         issued_text, nonce, signature = token.split(".", 2)
         issued = int(issued_text)
-        if not nonce or len(nonce) > 64 or not re.fullmatch(r"[0-9a-f]{64}", signature):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", nonce) or not re.fullmatch(r"[0-9a-f]{64}", signature):
             return False
     except (ValueError, TypeError):
         return False
