@@ -619,43 +619,41 @@ _ADMIN_PASSWORD_HASHER = PasswordHasher(
 
 
 def admin_password_credential():
-    """Returns the configured credential; Argon2id always takes precedence over legacy plaintext."""
+    """Return only the configured Argon2id credential; plaintext fallback is disabled."""
     password_hash = os.environ.get("ALEX_ACCESS_PASSWORD_HASH", "").strip()
-    if password_hash:
-        return "argon2id", password_hash
-    legacy_password = os.environ.get("ALEX_ACCESS_PASSWORD", "").strip()
-    if legacy_password:
-        return "legacy", legacy_password
-    return "", ""
+    if not password_hash.startswith("$argon2id$"):
+        return "", ""
+    return "argon2id", password_hash
 
 
 def verify_admin_password(supplied):
-    """Verifies a submitted password without storing or logging its plaintext value."""
-    if not isinstance(supplied, str) or not supplied:
+    """Verify an administrator password exclusively against an Argon2id hash."""
+    if not isinstance(supplied, str) or not supplied or len(supplied) > 1024:
         return False
     credential_type, credential = admin_password_credential()
-    if not credential:
+    if credential_type != "argon2id" or not credential:
         return False
-    if credential_type == "argon2id":
-        try:
-            return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
-        except (VerificationError, InvalidHashError, ValueError, TypeError):
-            return False
-    return hmac.compare_digest(supplied.encode("utf-8"), credential.encode("utf-8"))
+    parameters = re.match(r"^\$argon2id\$v=19\$m=(\d+),t=(\d+),p=(\d+)\$", credential)
+    if not parameters:
+        return False
+    memory_cost, time_cost, parallelism = (int(value) for value in parameters.groups())
+    if not (65536 <= memory_cost <= 262144 and 3 <= time_cost <= 10 and 2 <= parallelism <= 8):
+        return False
+    try:
+        return bool(_ADMIN_PASSWORD_HASHER.verify(credential, supplied))
+    except (VerificationError, InvalidHashError, ValueError, TypeError):
+        return False
 
 
 def admin_session_signing_secret():
-    """Derives a session key from a separate server secret and the current credential."""
-    credential = admin_password_credential()[1]
-    if not credential:
-        return ""
+    """Derive session signing material only from a dedicated 32+ character server secret."""
+    credential_type, credential = admin_password_credential()
     server_secret = os.environ.get("ALEX_SESSION_SIGNING_KEY", "").strip()
-    if server_secret:
-        return hmac.new(
-            server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
-        ).hexdigest()
-    # Transitional fallback for existing deployments; configure the separate key in production.
-    return credential
+    if credential_type != "argon2id" or not credential or len(server_secret) < 32:
+        return ""
+    return hmac.new(
+        server_secret.encode("utf-8"), credential.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
 
 
 def create_admin_session_token(password, issued_at=None):

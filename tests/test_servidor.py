@@ -27,9 +27,9 @@ class CoreApiTests(unittest.TestCase):
     def setUp(self):
         self.env = patch.dict(os.environ, {
             # Keep tests isolated from production's Argon2id hash and signing secret.
-            "ALEX_ACCESS_PASSWORD_HASH": "",
-            "ALEX_SESSION_SIGNING_KEY": "",
-            "ALEX_ACCESS_PASSWORD": "test-admin-password",
+            "ALEX_ACCESS_PASSWORD_HASH": servidor._ADMIN_PASSWORD_HASHER.hash("test-admin-password"),
+            "ALEX_SESSION_SIGNING_KEY": "ci-test-session-signing-key-0123456789",
+            "ALEX_ACCESS_PASSWORD": "",
             "GEMINI_API_KEY": "test-key",
             "GEMINI_MODEL": "gemini-test-model",
             "DATABASE_URL": "",
@@ -46,7 +46,7 @@ class CoreApiTests(unittest.TestCase):
         request_headers = {"Content-Type": "application/json", **(headers or {})}
         if "X-Alex-Password" in request_headers and path.split("?", 1)[0] != "/api/status":
             password = request_headers.pop("X-Alex-Password")
-            request_headers["X-Alex-Session"] = servidor.create_admin_session_token(password)
+            request_headers["X-Alex-Session"] = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
         req = urllib.request.Request(
             self.base + path,
             data=data,
@@ -138,7 +138,7 @@ class CoreApiTests(unittest.TestCase):
         with patch("servidor.ollama_request", side_effect=RuntimeError("offline")):
             status, body = self.request("/api/status", headers={"X-Alex-Password": "test-admin-password"})
         self.assertEqual(status, 200)
-        self.assertTrue(servidor.validate_admin_session_token(body["session_token"], "test-admin-password"))
+        self.assertTrue(servidor.validate_admin_session_token(body["session_token"], servidor.admin_session_signing_secret()))
         self.assertEqual(body["session_expires_in"], 28800)
 
     def test_private_editor_html_requires_server_validated_admin_session(self):
@@ -147,7 +147,7 @@ class CoreApiTests(unittest.TestCase):
             urllib.request.urlopen(request, timeout=5)
         self.assertEqual(denied.exception.code, 401)
         self.assertIn("Acesso protegido", denied.exception.read().decode("utf-8"))
-        token = servidor.create_admin_session_token("test-admin-password")
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
         request = urllib.request.Request(
             self.base + "/api/private-character-editor",
             headers={"X-Alex-Session": token, "Accept": "text/html"},
@@ -352,7 +352,7 @@ class CoreApiTests(unittest.TestCase):
 
     def test_visual_asset_delete_removes_private_asset(self):
         req = urllib.request.Request(self.base + "/api/creative/assets?id=asset-1", method="DELETE",
-            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")})
+            headers={"X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())})
         with patch("servidor.creative_assets.delete_asset", return_value=True) as delete:
             with urllib.request.urlopen(req, timeout=5) as response:
                 payload = json.loads(response.read().decode("utf-8"))
@@ -370,7 +370,7 @@ class CoreApiTests(unittest.TestCase):
     def test_video_download_returns_private_mp4_after_authentication(self):
         req = urllib.request.Request(
             self.base + "/api/creative/video/download?id=task-1",
-            headers={"X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+            headers={"X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())},
         )
         with patch("servidor.video_engine.download_task_video", return_value=b"fake-mp4") as download:
             with urllib.request.urlopen(req, timeout=5) as response:
@@ -727,7 +727,7 @@ class CoreApiTests(unittest.TestCase):
         }).encode("utf-8")
         req = urllib.request.Request(
             self.base + "/api/memory", data=data, method="PUT",
-            headers={"Content-Type": "application/json", "X-Alex-Session": servidor.create_admin_session_token("test-admin-password")},
+            headers={"Content-Type": "application/json", "X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())},
         )
         with patch("servidor.db_update_memory", return_value=True) as update:
             with urllib.request.urlopen(req, timeout=5) as response:

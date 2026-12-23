@@ -19,18 +19,17 @@ class AdminPasswordAuthTests(unittest.TestCase):
             self.assertFalse(servidor.verify_admin_password("legacy-password-must-not-win"))
             self.assertFalse(servidor.verify_admin_password("wrong-password"))
 
-    def test_legacy_password_is_supported_only_when_hash_is_absent(self):
+    def test_legacy_plaintext_password_is_rejected_even_when_configured(self):
         with patch.dict(os.environ, {
             "ALEX_ACCESS_PASSWORD_HASH": "",
             "ALEX_ACCESS_PASSWORD": "legacy-test-secret",
         }, clear=False):
-            self.assertTrue(servidor.verify_admin_password("legacy-test-secret"))
-            self.assertFalse(servidor.verify_admin_password("incorrect"))
+            self.assertFalse(servidor.verify_admin_password("legacy-test-secret"))
 
     def test_password_hash_change_invalidates_existing_admin_sessions(self):
         first_hash = PasswordHasher().hash("first-test-secret")
         second_hash = PasswordHasher().hash("second-test-secret")
-        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": first_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
+        with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": first_hash, "ALEX_SESSION_SIGNING_KEY": "k" * 64}, clear=False):
             token = servidor.create_admin_session_token(servidor.admin_session_signing_secret(), issued_at=1_800_000_000)
             self.assertTrue(servidor.validate_admin_session_token(token, servidor.admin_session_signing_secret(), now=1_800_000_001))
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": second_hash, "ALEX_SESSION_SIGNING_KEY": "test-only-session-signing-key"}, clear=False):
@@ -41,6 +40,30 @@ class AdminPasswordAuthTests(unittest.TestCase):
             self.assertFalse(servidor.verify_admin_password("anything"))
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
+
+    def test_weak_argon2id_parameters_are_rejected(self):
+        weak_hash = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash("weak-test-secret")
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": weak_hash,
+            "ALEX_SESSION_SIGNING_KEY": "k" * 64,
+        }, clear=False):
+            self.assertFalse(servidor.verify_admin_password("weak-test-secret"))
+
+    def test_short_dedicated_session_key_fails_closed(self):
+        password_hash = PasswordHasher().hash("test-only-admin-secret")
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "too-short",
+        }, clear=False):
+            self.assertEqual(servidor.admin_session_signing_secret(), "")
+
+    def test_missing_dedicated_session_key_fails_closed(self):
+        password_hash = PasswordHasher().hash("test-only-admin-secret")
+        with patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_SESSION_SIGNING_KEY": "",
+        }, clear=False):
+            self.assertEqual(servidor.admin_session_signing_secret(), "")
 
 
 if __name__ == "__main__":
