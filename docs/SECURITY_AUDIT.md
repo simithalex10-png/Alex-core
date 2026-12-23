@@ -6,7 +6,7 @@
 - A assinatura de sessão deriva de `ALEX_SESSION_SIGNING_KEY` (mínimo de 32 caracteres) e do hash Argon2id atual.
 - Cada sessão inclui nonce aleatório, assinatura HMAC-SHA256 e expiração de oito horas.
 - Alterar o hash ou a chave invalida sessões existentes; após a publicação da mudança de nonce, administradores podem precisar entrar novamente.
-- O login administrativo possui bloqueio progressivo após falhas repetidas.
+- O login administrativo e as rotas protegidas possuem bloqueio progressivo após falhas repetidas de autenticação.
 - A senha legada em texto puro não é aceita pelo backend atual.
 
 ## Trilha de auditoria
@@ -19,7 +19,7 @@ A tabela `alex_security_audit` registra apenas eventos administrativos mínimos:
 - método HTTP;
 - horário gerado pelo PostgreSQL.
 
-A trilha não armazena corpo da requisição, senha, token de sessão, prompt, conteúdo de conversa ou cabeçalho de autorização. Se o banco estiver indisponível, o fallback em stdout registra apenas evento, resultado, caminho, método e classe do erro, sem IP ou conteúdo sensível.
+A trilha não armazena corpo da requisição, senha, token de sessão, prompt, conteúdo de conversa ou cabeçalho de autorização. O campo de IP é dado operacional sensível e deve permanecer acessível somente a administradores; a retenção automática ainda precisa ser definida. Se o banco estiver indisponível, o fallback em stdout registra apenas evento, resultado, caminho, método e classe do erro, sem IP ou conteúdo sensível.
 
 A trilha é acessível somente por ferramentas administrativas com acesso ao PostgreSQL. Não há endpoint público de leitura.
 
