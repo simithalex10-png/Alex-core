@@ -26,7 +26,7 @@ Este documento separa código integrado, testes, integração real e publicaçã
 - Render alex-core-ve51: branch main, autoDeploy=yes, gatilho commit. O último deploy ainda marcado live era 531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1, anterior à main. Nenhum SHA recente foi confirmado em produção. A issue #113 acompanha a reconexão do webhook GitHub/Render.
 - PostgreSQL alex-core-memory: PostgreSQL 18, plano Free, status available, expiração informada para 18/01/2027 18:02:22 UTC. PR #132 colocou o procedimento e scripts no repositório, mas nenhum dump ou restore independente foi executado/validado.
 - TTS neural: GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON não estavam presentes no ambiente Render. O fallback pt-BR do navegador continua sendo a alternativa; voz neural real ainda não foi validada em produção. Criação de voz personalizada é paga e não foi executada.
-- AUTOPILOT: fila, agentes, histórico, aprovações, CI gate, branches/PRs e heartbeats existem. ALEX_AUTOPILOT_GITHUB_TOKEN não estava presente no Render; portanto, as escritas GitHub do app estão desabilitadas. A allowlist atual limita escritas a módulos de agentes, testes e documentação; não há shell arbitrário, sandbox de código gerenciado pelo agente, merge ou deploy.
+- AUTOPILOT: fila, agentes, histórico, aprovações, CI gate, branches/PRs e heartbeats existem. ALEX_AUTOPILOT_GITHUB_TOKEN não estava presente no Render; portanto, as escritas GitHub do app estão desabilitadas. A allowlist de escrita agora permite módulos Python da raiz, frontend estático, testes, documentação e arquivos-fonte em static/. O Autopilot possui busca contextual para arquivos de até 250 KB, criação segura de arquivos novos e patches textuais exatos com SHA. Configurações, workflows, dependências, scripts, migrações e segredos continuam bloqueados. Ainda não há shell arbitrário, sandbox de código gerenciado pelo agente, merge ou deploy.
 - 3D: runtime suporta importação VRM/GLB/GLTF. A árvore da main não contém arquivos .vrm, .glb ou .gltf; falta um asset humanoide licenciado com skeleton, expressões e animações para validar o avatar final.
 - Segurança: o novo formato de sessão inclui nonce e invalida sessões anteriores após o deploy; administradores podem precisar entrar novamente. A trilha alex_security_audit guarda evento, resultado, IP validado, caminho sem query e método, sem corpos, prompts, senhas ou tokens. O contador de lockout é local ao processo; escalar para múltiplas instâncias exige armazenamento compartilhado.
 
@@ -37,7 +37,7 @@ Este documento separa código integrado, testes, integração real e publicaçã
 3. Configurar ALEX_AUTOPILOT_GITHUB_TOKEN como fine-grained token restrito a este repositório, com Contents read/write, Pull requests read/write e Actions read-only.
 4. Executar scripts/backup_postgres.sh em ambiente confiável com acesso privado ao banco; guardar dump e checksum em armazenamento criptografado; restaurar em destino separado e validar schema/contagens antes de qualquer corte.
 5. Fornecer/selecionar asset 3D licenciado e validar importação real, expressões e animações.
-6. Ampliar o Autopilot com ferramentas de patch para arquivos grandes, allowlist controlada de código-fonte, criação segura de arquivos e execução de testes isolada.
+6. Implementar execução de testes isolada gerenciada pelo Autopilot, limites agregados de diff e orçamento por missão; atualmente a validação ocorre via GitHub Actions.
 7. Estabelecer retenção para a trilha de auditoria e mover lockout para armazenamento compartilhado antes de escalar.
 
 ## Regras de conclusão
