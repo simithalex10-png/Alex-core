@@ -561,7 +561,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <p class="foot" id="adminNotice" style="margin-top:18px">Os indicadores refletem dados retornados pelo servidor. Recursos que dependem de provedores externos exigem chaves válidas e cota disponível; execução de agentes exige aprovação administrativa e o worker ativo.</p>
  </div>
 </section>
-</main></div><div class="toast" id="toast" role="status"></div>
+</main></div><div class="toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 <script>
 const $=id=>document.getElementById(id);
 const store={get(k,fallback){try{const v=localStorage.getItem('alex_'+k);return v===null?fallback:JSON.parse(v)}catch{return fallback}},set(k,v){try{localStorage.setItem('alex_'+k,JSON.stringify(v))}catch{toast('O armazenamento do navegador está cheio.')}}};
