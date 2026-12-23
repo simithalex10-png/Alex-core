@@ -59,6 +59,17 @@ class AdminPasswordAuthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             servidor.private_memory_context("frieren-default", "test")
 
+    def test_session_token_has_random_nonce_and_is_bound_to_secret_and_expiry(self):
+        secret = "session-signing-secret"
+        token_one = servidor.create_admin_session_token(secret, issued_at=1000)
+        token_two = servidor.create_admin_session_token(secret, issued_at=1000)
+        self.assertNotEqual(token_one, token_two)
+        self.assertTrue(servidor.validate_admin_session_token(token_one, secret, now=1001))
+        self.assertFalse(servidor.validate_admin_session_token(token_one, "wrong-secret", now=1001))
+        self.assertFalse(servidor.validate_admin_session_token(token_one, secret, now=1000 + 28801))
+        self.assertFalse(servidor.validate_admin_session_token(token_one + ".extra", secret, now=1001))
+        self.assertFalse(servidor.validate_admin_session_token("1.bad.bad", secret, now=1001))
+
     def test_missing_or_invalid_hash_fails_closed(self):
         with patch.dict(os.environ, {"ALEX_ACCESS_PASSWORD_HASH": "not-an-argon2-hash", "ALEX_ACCESS_PASSWORD": ""}, clear=False):
             self.assertFalse(servidor.verify_admin_password("anything"))
