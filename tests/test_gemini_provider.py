@@ -97,8 +97,9 @@ class GeminiProviderTests(unittest.TestCase):
             {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
         ]}, {})
         generated = (200, {"candidates": [{"content": {"parts": [{"text": "Resposta pelo Flash Lite"}]}}]}, {})
-        with patch.object(gemini, "_request", side_effect=[timeout, catalog, generated]) as request:
-            answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
+        with patch.dict(os.environ, {"GEMINI_MODEL": "gemini-3.8-flash"}):
+            with patch.object(gemini, "_request", side_effect=[timeout, catalog, generated]) as request:
+                answer, model, meta = gemini.chat([{"role": "user", "content": "oi"}])
         self.assertEqual(answer, "Resposta pelo Flash Lite")
         self.assertEqual(model, "gemini-3.5-flash-lite")
         self.assertEqual(meta["result"], "success")
