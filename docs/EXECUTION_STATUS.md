@@ -22,7 +22,7 @@ Este documento separa código integrado, testes, integração real e publicaçã
 ## Último estado verificado
 
 - main no momento desta atualização: 16a7addf84851cf862ad612e8fab424b24bcc900, integrado após a PR #134.
-- CI da PR #134: aprovado em backend, JavaScript e smoke tests de navegador. CI de push da main para o SHA acima estava em execução na última consulta; confirmar o resultado antes de declarar a main validada.
+- CI da PR #134: aprovado em backend, JavaScript e smoke tests de navegador. CI de push da main para o SHA acima: aprovado.
 - Render alex-core-ve51: branch main, autoDeploy=yes, gatilho commit. O último deploy ainda marcado live era 531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1, anterior à main. Nenhum SHA recente foi confirmado em produção. A issue #113 acompanha a reconexão do webhook GitHub/Render.
 - PostgreSQL alex-core-memory: PostgreSQL 18, plano Free, status available, expiração informada para 18/01/2027 18:02:22 UTC. PR #132 colocou o procedimento e scripts no repositório, mas nenhum dump ou restore independente foi executado/validado.
 - TTS neural: GOOGLE_CLOUD_PROJECT e GOOGLE_SERVICE_ACCOUNT_JSON não estavam presentes no ambiente Render. O fallback pt-BR do navegador continua sendo a alternativa; voz neural real ainda não foi validada em produção. Criação de voz personalizada é paga e não foi executada.
