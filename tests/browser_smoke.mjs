@@ -245,11 +245,22 @@ try {
     return window.speak("Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.");
   });
   await fallbackResponse;
-  await page.waitForFunction(() =>
-    (window.__alexSpeechFallbackCalls || []).length > 0 &&
-    /voz neural indisponível|voz alternativa pt-BR|voz pt-BR/i.test(document.querySelector("#voiceStatus")?.textContent || ""),
-    null, { timeout: 10000 }
-  );
+  try {
+    await page.waitForFunction(() =>
+      (window.__alexSpeechFallbackCalls || []).length > 0 &&
+      /voz neural indisponível|voz alternativa pt-BR|voz pt-BR/i.test(document.querySelector("#voiceStatus")?.textContent || ""),
+      null, { timeout: 10000 }
+    );
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      calls: window.__alexSpeechFallbackCalls,
+      status: document.querySelector("#voiceStatus")?.textContent,
+      speechApi: typeof window.speechSynthesis,
+      utteranceApi: typeof window.SpeechSynthesisUtterance
+    }));
+    console.log("FRIEREN_TTS_FALLBACK_DEBUG", JSON.stringify({ state, pageErrors }));
+    throw error;
+  }
   const fallbackCalls = await page.evaluate(() => window.__alexSpeechFallbackCalls);
   assert.ok(fallbackCalls.some(text => text.includes("Sou a Frieren")),
     "neural TTS failure must speak the response using the device's pt-BR voice");
