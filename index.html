@@ -569,7 +569,7 @@ const frierenVoiceSelect=$('liveVoiceSelect');
 const savedFrierenVoice=store.get('frieren_tts_voice','default');
 if([...frierenVoiceSelect.options].some(option=>option.value===savedFrierenVoice))frierenVoiceSelect.value=savedFrierenVoice;
 frierenVoiceSelect.addEventListener('change',()=>{store.set('frieren_tts_voice',frierenVoiceSelect.value);$('voiceStatus').textContent='Voz selecionada: '+frierenVoiceSelect.options[frierenVoiceSelect.selectedIndex].text;});
-let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
+let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null,frierenAudioContext=null,frierenAudioSource=null;
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 if(store.get('frieren_voice_migration_v3',false)!==true){voiceOn=true;store.set('frieren_voice_enabled_v2',true);store.set('frieren_voice_migration_v3',true)}else{voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;}
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
@@ -1334,6 +1334,7 @@ function resetConversation(){history=[];conversationId='conv-'+Date.now().toStri
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
 async function talk(message,target='chat'){
  if(working||!message.trim())return;
+ if(voiceOn)unlockFrierenAudio();
  const text=message.trim();$('prompt').value='';$('companionPrompt').value='';
  if(target==='companion'&&liveSession){
   setBusy(true);
@@ -1374,6 +1375,33 @@ async function talk(message,target='chat'){
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
+function unlockFrierenAudio(){
+ const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+ if(!AudioContextClass)return false;
+ try{
+  if(!frierenAudioContext||frierenAudioContext.state==='closed')frierenAudioContext=new AudioContextClass();
+  if(frierenAudioContext.state==='suspended')frierenAudioContext.resume().catch(error=>console.warn('Não foi possível liberar o áudio:',error));
+  const silent=frierenAudioContext.createBuffer(1,1,frierenAudioContext.sampleRate);
+  const source=frierenAudioContext.createBufferSource();source.buffer=silent;source.connect(frierenAudioContext.destination);source.start(0);
+  return true;
+ }catch(error){console.warn('Desbloqueio de áudio indisponível:',error);return false}
+}
+async function playFrierenBlob(blob){
+ if(!frierenAudioContext||frierenAudioContext.state==='closed')return false;
+ try{
+  if(frierenAudioContext.state==='suspended')await frierenAudioContext.resume();
+  const bytes=await blob.arrayBuffer();
+  const decoded=await frierenAudioContext.decodeAudioData(bytes);
+  const source=frierenAudioContext.createBufferSource();source.buffer=decoded;source.connect(frierenAudioContext.destination);
+  frierenAudioSource=source;
+  source.onended=()=>{
+   if(frierenAudioSource!==source)return;
+   frierenAudioSource=null;$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';
+   if(voiceModeActive&&!liveSession)startVoiceListening();
+  };
+  source.start(0);return true;
+ }catch(error){console.warn('Reprodução Web Audio indisponível; usando player alternativo:',error);return false}
+}
 async function speakWithBrowser(text){
  if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window))return false;
  try{
@@ -1428,6 +1456,7 @@ async function speak(text){
   const response=await fetch('/api/voice/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:spoken,voice:$('liveVoiceSelect').value==='default'?'':$('liveVoiceSelect').value})});
   if(!response.ok){const data=await readApiJson(response,'Síntese neural de voz',true);throw Error(data.error||'Falha na síntese neural de voz.')}
   const blob=await response.blob();if(!blob.size||!blob.type.includes('audio'))throw Error('O serviço não retornou áudio válido.');
+  if(await playFrierenBlob(blob))return;
   frierenAudioUrl=URL.createObjectURL(blob);const audio=new Audio(frierenAudioUrl);frierenAudio=audio;audio.preload='auto';
   audio.onplay=()=>{$('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Português brasileiro'};
   audio.onended=()=>{$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';audio.remove();frierenAudio=null;if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}if(voiceModeActive&&!liveSession)startVoiceListening()};
@@ -1542,12 +1571,13 @@ function toggleVoiceMode(){return startLiveVoiceMode()}
 window.addEventListener('pagehide',()=>{try{liveSession?.detach()}catch{};if(frierenAudio)frierenAudio.pause();if(frierenAudioUrl)URL.revokeObjectURL(frierenAudioUrl);if(liveMediaStream)liveMediaStream.getTracks().forEach(track=>track.stop());if(liveAudioElement){liveAudioElement.pause();liveAudioElement.srcObject=null;liveAudioElement.remove()}});
 $('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';$('voiceStatus').textContent=voiceOn?'Voz principal ativa: Frieren · Gemini TTS · pt-BR.':'Voz da Frieren desativada neste aparelho.';
 $('voiceToggle').addEventListener('click',()=>{
- voiceOn=!voiceOn;store.set('frieren_voice_enabled_v2',voiceOn);if(liveAudioElement)liveAudioElement.muted=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';$('voiceStatus').textContent=voiceOn?'Voz da Frieren ativada.':'Voz da Frieren desativada neste aparelho.';
+ voiceOn=!voiceOn;if(voiceOn)unlockFrierenAudio();store.set('frieren_voice_enabled_v2',voiceOn);if(liveAudioElement)liveAudioElement.muted=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';$('voiceStatus').textContent=voiceOn?'Voz da Frieren ativada.':'Voz da Frieren desativada neste aparelho.';
  if(!voiceOn&&frierenAudio){frierenAudio.pause();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila'}
 });
-$('voiceTest').addEventListener('click',()=>speak('Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.'));
+$('voiceTest').addEventListener('click',()=>{unlockFrierenAudio();speak('Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.')});
 function stopFrierenSpeech(){
  try{window.speechSynthesis?.cancel()}catch{}
+ if(frierenAudioSource){try{frierenAudioSource.stop()}catch{}frierenAudioSource=null}
  if(frierenAudio){frierenAudio.pause();frierenAudio.removeAttribute('src');frierenAudio.load();frierenAudio.remove();frierenAudio=null}
  if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
  $('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';
