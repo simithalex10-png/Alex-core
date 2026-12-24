@@ -198,6 +198,32 @@ try {
   await page.locator("#voiceToggle").click();
   assert.equal(await page.locator("#voiceToggle").innerText(), "Desativar voz da Frieren",
     "voice toggle must restore speech output");
+  // Exercise the real browser speech-recognition fallback without a physical microphone.
+  const browserVoiceFallback = await page.evaluate(() => {
+    class MockSpeechRecognition {
+      constructor() { window.__alexMockRecognition = this; }
+      start() { this.started = true; this.onstart?.(); }
+      stop() { this.stopped = true; }
+    }
+    window.SpeechRecognition = MockSpeechRecognition;
+    let captured = "";
+    window.talk = (value, target) => { captured = value + "|" + target; };
+    const initialized = setupBrowserVoiceRecognition();
+    const started = startBrowserVoiceFallback("browser smoke test");
+    window.__alexMockRecognition.onresult?.({ results: [{ 0: { transcript: "Teste de voz em português" }, length: 1 }] });
+    const status = document.querySelector("#voiceStatus")?.textContent || "";
+    voiceModeActive = false;
+    window.__alexMockRecognition.stop();
+    return { initialized, started, captured, status, stopped: window.__alexMockRecognition.stopped };
+  });
+  assert.equal(browserVoiceFallback.initialized, true, "browser speech recognition must initialize when supported");
+  assert.equal(browserVoiceFallback.started, true, "browser voice fallback must activate when Gemini Live is unavailable");
+  assert.equal(browserVoiceFallback.captured, "Teste de voz em português|companion",
+    "recognized Portuguese speech must enter the real Companion conversation flow");
+  assert.match(browserVoiceFallback.status, /Gemini Live indisponível|Você:/,
+    "fallback status must be visible to the user");
+  assert.equal(browserVoiceFallback.stopped, true, "browser recognition must be stoppable");
+
   // Exercise the neural TTS UI contract with a tiny valid silent WAV.
   const wav = Buffer.alloc(44 + 480);
   wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write("WAVE", 8);
