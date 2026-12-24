@@ -1399,6 +1399,7 @@ async function playFrierenBlob(blob){
    frierenAudioSource=null;$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila';
    if(voiceModeActive&&!liveSession)startVoiceListening();
   };
+  $('portrait').classList.add('talking');frieren3dRuntime?.setTalking(true);$('mood').textContent='● Frieren falando';$('voiceStatus').textContent='Voz neural Gemini · Português brasileiro';
   source.start(0);return true;
  }catch(error){console.warn('Reprodução Web Audio indisponível; usando player alternativo:',error);return false}
 }
@@ -1572,7 +1573,7 @@ window.addEventListener('pagehide',()=>{try{liveSession?.detach()}catch{};if(fri
 $('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';$('voiceStatus').textContent=voiceOn?'Voz principal ativa: Frieren · Gemini TTS · pt-BR.':'Voz da Frieren desativada neste aparelho.';
 $('voiceToggle').addEventListener('click',()=>{
  voiceOn=!voiceOn;if(voiceOn)unlockFrierenAudio();store.set('frieren_voice_enabled_v2',voiceOn);if(liveAudioElement)liveAudioElement.muted=!voiceOn;$('voiceToggle').textContent=voiceOn?'Desativar voz da Frieren':'Ativar voz da Frieren';$('voiceStatus').textContent=voiceOn?'Voz da Frieren ativada.':'Voz da Frieren desativada neste aparelho.';
- if(!voiceOn&&frierenAudio){frierenAudio.pause();$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila'}
+ if(!voiceOn){if(frierenAudio){frierenAudio.pause()}if(frierenAudioSource){try{frierenAudioSource.stop()}catch{}frierenAudioSource=null}$('portrait').classList.remove('talking');frieren3dRuntime?.setTalking(false);$('mood').textContent='● Tranquila'}
 });
 $('voiceTest').addEventListener('click',()=>{unlockFrierenAudio();speak('Olá. Sou a Frieren. Esta é a minha voz no ALEX CORE.')});
 function stopFrierenSpeech(){
