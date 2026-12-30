@@ -10,7 +10,8 @@ Workspace profissional de inteligência artificial para conversas, análise, esc
 - Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
-- Histórico de conversas e APIs protegidas para persistência e memória contextual.\n- Interface principal sem personagem virtual; a experiência foi reorganizada como workspace profissional. Os módulos antigos de personagem permanecem apenas por compatibilidade e não fazem parte da navegação principal.
+- Histórico de conversas e APIs protegidas para persistência e memória contextual.
+- Interface principal sem personagem virtual; a experiência foi reorganizada como workspace profissional. Os módulos antigos de personagem permanecem apenas por compatibilidade e não fazem parte da navegação principal.
 
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
