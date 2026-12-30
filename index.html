@@ -1032,6 +1032,7 @@ $('visionCharacter').addEventListener('click',()=>{
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
 function showPage(id){
+ if(['companion','characters','adultStudio'].includes(id))id='chat';
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
@@ -1695,7 +1696,7 @@ $('realtimeToggle')?.addEventListener('click',()=>{
 $('realtimeRefresh')?.addEventListener('click',()=>refreshRealtimeData(true));
 renderRealtimeControls();
 setInterval(()=>{if(realtimeEnabled)refreshRealtimeData(false)},15000);
-renderHistory();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
+renderHistory();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 /* Adult Character Studio: interface separada, usando somente as APIs administrativas existentes. */
 let studioVideoTaskId='';
@@ -1799,9 +1800,5 @@ $('studioClear').addEventListener('click',()=>{
 });
 
 
-</script><script type="importmap">
-{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
-</script>
-<script type="module" src="/frieren3d-runtime.js">
 </script>
 </body></html>
