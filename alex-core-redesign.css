@@ -197,7 +197,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   .brand-mark{width:33px;height:33px;border-radius:11px;font-size:16px}
   .brand strong{font-size:12px;letter-spacing:2px}
   .brand small{font-size:7px;letter-spacing:1.8px}
-  .nav{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+  .nav{grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:5px}
   .nav button{justify-content:center;min-height:40px;padding:8px 4px;font-size:10px;border-radius:10px;gap:4px}
   .nav button span{width:auto;margin:0;font-size:13px}
   .side-note{display:none}
