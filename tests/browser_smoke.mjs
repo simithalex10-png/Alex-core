@@ -49,6 +49,7 @@ try {
   await page.locator("#chatForm button[type=submit]").click();
   await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.", "chat form must send the typed message to the server");
+  assert.equal(chatPayload?.character_id, "alex-core-default", "chat must use the professional ALEX CORE identity, not a retired character");
   await page.unroute("**/api/chat");
 
   await page.reload({ waitUntil: "domcontentloaded" });
