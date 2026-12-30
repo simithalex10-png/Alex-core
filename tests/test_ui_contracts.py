@@ -51,14 +51,15 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("#avatarMount .frieren-2d-portrait", css)
         self.assertIn("object-fit:contain", css)
 
-    def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
+    def test_professional_workspace_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=10", html)
-        self.assertIn("--bg:#050409", css)
-        self.assertIn("--violet:#bd5cff", css)
-        self.assertIn(".frieren-dashboard .frieren-stage", css)
-        self.assertIn("grid-template-columns:repeat(5,minmax(0,1fr))", css)
+        self.assertIn("/alex-core-redesign.css?v=11", html)
+        self.assertIn("--bg:#090d14", css)
+        self.assertIn("Workspace Intelligence", html)
+        self.assertIn("#companion,#characters,#adultStudio{display:none!important}", css)
+        self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", css)
+        self.assertIn("Analise indicadores", html)
 
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
