@@ -4,7 +4,13 @@ import assert from "node:assert/strict";
 const baseURL = process.env.ALEX_TEST_BASE_URL || "http://127.0.0.1:8765";
 const adminPassword = process.env.ALEX_TEST_ADMIN_PASSWORD || "ci-test-password";
 const browser = await chromium.launch({ headless: true });
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const mobileContext = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+  isMobile: true,
+  hasTouch: true,
+  serviceWorkers: "block"
+});
+const page = await mobileContext.newPage();
 const pageErrors = [];
 
 page.on("pageerror", error => pageErrors.push(error.message));
@@ -37,7 +43,7 @@ try {
   assert.ok((await page.locator("#prompt").inputValue()).length > 0, "work quick prompt must populate composer");
 
   let chatPayload = null;
-  await page.route("**/api/chat", async route => {
+  await page.route("**/api/chat**", async route => {
     chatPayload = route.request().postDataJSON();
     await route.fulfill({
       status: 200,
@@ -63,7 +69,7 @@ try {
   }
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.", "chat form must send the typed message to the server");
   assert.equal(chatPayload?.character_id, "alex-core-default", "chat must use the professional ALEX CORE identity, not a retired character");
-  await page.unroute("**/api/chat");
+  await page.unroute("**/api/chat**");
 
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("#chat.page.active").waitFor({ state: "visible" });
@@ -96,7 +102,7 @@ try {
   assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
   assert.deepEqual(pageErrors, [], "mobile browser must not emit uncaught JavaScript errors");
 
-  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });\n  const desktop = await desktopContext.newPage();
   const desktopErrors = [];
   desktop.on("pageerror", error => desktopErrors.push(error.message));
   const desktopResponse = await desktop.goto(baseURL, { waitUntil: "domcontentloaded" });
@@ -112,7 +118,7 @@ try {
     assert.ok(dimensions.content <= dimensions.viewport + 1, "desktop page " + tab + " must not overflow horizontally");
   }
   assert.deepEqual(desktopErrors, [], "desktop browser must not emit uncaught JavaScript errors");
-  await desktop.close();
+  await desktopContext.close();
 
   console.log("Browser smoke passed: professional workspace entry, retired character UI removal, responsive navigation, work prompts, chat send/history, Vision authorization, admin authentication and logout.");
 } finally {
