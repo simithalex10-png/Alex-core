@@ -295,6 +295,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
  <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
  <button data-page="admin" id="adminNav" type="button" hidden aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
+ <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false"><span aria-hidden="true">☰</span>Menu</button>
 </nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
@@ -1088,6 +1089,12 @@ function showPage(id){
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
 document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
 document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
+const mobileMenuToggle=document.getElementById('mobileMenuToggle');
+mobileMenuToggle?.addEventListener('click',()=>{
+ const expanded=document.querySelector('.nav')?.classList.toggle('mobile-expanded')||false;
+ mobileMenuToggle.setAttribute('aria-expanded',String(expanded));
+ mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
+});
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
 function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|\n){2,}\\[[^\\]\n]{1,240}\\]\\s*$/,'').trimEnd()}
