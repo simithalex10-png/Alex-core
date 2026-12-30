@@ -708,6 +708,7 @@ let historyByCharacter=store.get('historyByCharacter',{});
 let conversationIds=store.get('conversationIds',{});
 history=historyByCharacter[activeCharacterId]||historyByCharacter['frieren-default']||history;
 let conversationId=conversationIds[activeCharacterId]||conversationIds['frieren-default']||store.get('conversationId','conv-'+Date.now().toString(36));
+function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'alex-core-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'alex-core-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
 let visionImageData='';
 let visionGenerationId='';
 function visionScenePrompt(){
