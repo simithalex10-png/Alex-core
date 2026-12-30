@@ -6,8 +6,8 @@
 <link rel="canonical" href="https://alex-core-ve51.onrender.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ALEX CORE">
-<meta property="og:title" content="ALEX CORE | Sua companheira de IA">
-<meta property="og:description" content="Converse, explore e viva uma experiência de IA com Frieren, voz e recursos inteligentes.">
+<meta property="og:title" content="ALEX CORE | Personal Intelligence">
+<meta property="og:description" content="Plataforma pessoal de inteligência artificial.">
 <meta property="og:url" content="https://alex-core-ve51.onrender.com/">
 <meta property="og:image" content="https://alex-core-ve51.onrender.com/assets/frieren-2d.jpg">
 <meta property="og:image:secure_url" content="https://alex-core-ve51.onrender.com/assets/frieren-2d.jpg">
@@ -15,7 +15,7 @@
 <meta property="og:image:alt" content="Frieren, a companheira virtual do ALEX CORE">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ALEX CORE | Sua companheira de IA">
-<meta name="twitter:description" content="Uma experiência de IA com Frieren, voz e recursos inteligentes.">
+<meta name="twitter:description" content="Plataforma pessoal de inteligência artificial.">
 <meta name="twitter:image" content="https://alex-core-ve51.onrender.com/assets/frieren-2d.jpg">
 <script>
 /* GitHub Pages is static and cannot serve the ALEX CORE API. Forward only the legacy project URL to the canonical full-stack host. */
@@ -30,7 +30,7 @@
 })();
 </script>
 <link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/alex-avatar.svg" type="image/svg+xml">
-<title>ALEX CORE</title>
+<title>ALEX CORE · Personal Intelligence</title>
 <style>
 :root{color-scheme:dark;--bg:#0d0b15;--panel:#171321;--panel2:#211a30;--line:#39304b;--text:#f7f2ff;--muted:#aaa0bb;--violet:#a987f7;--mint:#8be0bd;--danger:#ff9cae}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -20%,#3c285b 0,transparent 40%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
@@ -283,11 +283,46 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <div class="shell">
 <aside>
  <div class="brand"><div class="brand-mark">A</div><div><strong>ALEX CORE</strong><small>PERSONAL INTELLIGENCE</small></div></div>
- <nav class="nav" aria-label="Navegação principal"><div class="nav-caption">ESPAÇO PESSOAL</div><button data-page="chat" type="button" title="Abrir início" aria-controls="chat"><span aria-hidden="true">⌂</span>Início</button><button class="active" data-page="companion" type="button" title="Conversar com Frieren" aria-current="page" aria-controls="companion"><span aria-hidden="true">✦</span>Frieren</button><button data-page="characters" type="button" title="Gerenciar personagens" aria-controls="characters"><span aria-hidden="true">♙</span>Personagens</button><div class="nav-caption">ESTÚDIOS</div><button data-page="vision" type="button" title="Abrir ALEX VISION" aria-controls="vision"><span aria-hidden="true">✧</span>Vision</button><button data-page="adultStudio" type="button" title="Abrir Character Studio privado" aria-controls="adultStudio"><span aria-hidden="true">◇</span>Character Studio</button><button data-page="admin" id="adminNav" type="button" title="Abrir administração" hidden aria-controls="admin"><span aria-hidden="true">⌘</span>Admin</button></nav>
+ <nav class="nav" aria-label="Navegação principal">
+ <div class="nav-caption">ALEX CORE</div>
+ <button class="active" data-page="dashboard" type="button" aria-current="page" aria-controls="dashboard"><span aria-hidden="true">⌂</span>Início</button>
+ <button data-page="chat" type="button" aria-controls="chat"><span aria-hidden="true">◉</span>Chat</button>
+ <button data-page="projects" type="button" aria-controls="projects"><span aria-hidden="true">▣</span>Projetos</button>
+ <button data-page="memory" type="button" aria-controls="memory"><span aria-hidden="true">◈</span>Memória</button>
+ <button data-page="files" type="button" aria-controls="files"><span aria-hidden="true">▤</span>Arquivos</button>
+ <button data-page="tools" type="button" aria-controls="tools"><span aria-hidden="true">⌘</span>Ferramentas</button>
+ <button data-page="agents" type="button" aria-controls="agents"><span aria-hidden="true">✣</span>Agentes (Autopilot)</button>
+ <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
+ <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
+ <button data-page="admin" id="adminNav" type="button" aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
+</nav>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Frieren</h1><div class="sub" id="pageSub">Sua companheira virtual, conectada ao núcleo.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
+<section class="page active" id="dashboard" aria-label="Painel inicial">
+ <div class="dashboard-greeting"><div><div class="eyebrow">SEU ESPAÇO DE INTELIGÊNCIA</div><h2>Olá, Alex.</h2><p>Visão geral do seu ALEX CORE.</p></div><span class="dashboard-live"><i></i> Núcleo · verificando</span></div>
+ <div class="dashboard-kpis">
+  <article class="dashboard-kpi"><span>▣ Conversas</span><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
+  <article class="dashboard-kpi"><span>▤ Mensagens</span><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
+  <article class="dashboard-kpi"><span>✣ Tokens usados</span><strong>Indisponível</strong><small>Contagem real ainda não disponível</small></article>
+  <article class="dashboard-kpi"><span>◈ Modelos ativos</span><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
+  <article class="dashboard-kpi"><span>⌘ Tarefas dos agentes</span><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
+ </div>
+ <div class="dashboard-columns">
+  <article class="dashboard-panel"><header><h3>Conversas recentes</h3><span>Histórico</span></header><div class="dashboard-empty">O histórico será exibido aqui quando a fonte de conversas for conectada.</div><button class="dashboard-action" type="button" data-open-page="chat">Abrir chat <b>→</b></button></article>
+  <article class="dashboard-panel"><header><h3>Atividade dos agentes</h3><span>Autopilot</span></header><div class="dashboard-empty">Nenhuma atividade será inventada. Aguardando leitura da fila real.</div><button class="dashboard-action" type="button" data-open-page="agents">Ver agentes <b>→</b></button></article>
+  <article class="dashboard-panel"><header><h3>Uso de modelos</h3><span>Provedores</span></header><div class="dashboard-empty">Dados de uso indisponíveis até existir telemetria confiável.</div><button class="dashboard-action" type="button" data-open-page="settings">Ver configurações <b>→</b></button></article>
+ </div>
+ <article class="dashboard-panel dashboard-services"><header><h3>Status dos serviços</h3><span>Estado verificado, sem indicadores fictícios</span></header><div class="service-status-grid"><div><b>Aplicação web</b><span>Verificação pendente</span></div><div><b>API</b><span>Verificação pendente</span></div><div><b>PostgreSQL</b><span>Verificação pendente</span></div><div><b>Provedores de IA</b><span>Verificação pendente</span></div><div><b>Agentes</b><span>Verificação pendente</span></div></div></article>
+</section>
+<section class="page" id="projects"><article class="dashboard-panel coming-soon"><span class="coming-icon">▣</span><h2>Projetos</h2><p>Estrutura visual preparada. A API e a persistência serão implementadas na próxima etapa.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
+<section class="page" id="memory"><article class="dashboard-panel coming-soon"><span class="coming-icon">◈</span><h2>Memória</h2><p>O módulo existente será integrado sem apagar memórias ou registros.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="files"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Arquivos</h2><p>O armazenamento persistente será conectado antes de habilitar uploads.</p><span class="coming-status">ARMAZENAMENTO PENDENTE</span></article></section>
+<section class="page" id="tools"><article class="dashboard-panel coming-soon"><span class="coming-icon">⌘</span><h2>Ferramentas</h2><p>Pesquisa, análise e ferramentas criativas existentes serão reunidas aqui.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="agents"><article class="dashboard-panel coming-soon"><span class="coming-icon">✣</span><h2>Agentes · Autopilot</h2><p>A fila, as permissões, as aprovações e os logs reais serão conectados nesta tela.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="agenda"><article class="dashboard-panel coming-soon"><span class="coming-icon">▦</span><h2>Agenda</h2><p>Calendário e lembretes serão habilitados quando houver persistência real.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
+<section class="page" id="settings"><article class="dashboard-panel coming-soon"><span class="coming-icon">⚙</span><h2>Configurações</h2><p>As preferências existentes serão centralizadas sem expor credenciais.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
 <section class="page" id="chat">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
