@@ -56,7 +56,7 @@ class UIContractTests(unittest.TestCase):
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
         self.assertIn("/alex-core-redesign.css?v=11", html)
         self.assertIn("--bg:#090d14", css)
-        self.assertIn("Workspace Intelligence", html)
+        self.assertIn("WORKSPACE INTELLIGENCE", html)
         self.assertIn("#companion,#characters,#adultStudio{display:none!important}", css)
         self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", css)
         self.assertIn("Analise indicadores", html)
