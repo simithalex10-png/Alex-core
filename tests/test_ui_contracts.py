@@ -67,6 +67,9 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn('src="/frieren3d-runtime.js"', html)
         self.assertNotIn("renderHistory();mountAvatar()", html)
         self.assertIn("Workspace pronto.", html)
+        self.assertIn("id:'alex-core-default'", html)
+        self.assertIn("activeCharacterId='alex-core-default'", html)
+        self.assertIn("Você é o ALEX CORE, um assistente profissional de inteligência artificial.", html)
 
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
