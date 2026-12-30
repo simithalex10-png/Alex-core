@@ -101,7 +101,9 @@ class UIInteractionContractTests(unittest.TestCase):
         self.assertIn("setAttribute('aria-current','page')", self.scripts)
         self.assertIn("setAttribute('aria-hidden',String(!active))", self.scripts)
         self.assertIn('id="companion"', self.html)
-        self.assertIn('#companion,.nav button[data-page="companion"]', self.html)
+        self.assertIn('data-page="dashboard"', self.html)
+        self.assertIn('id="dashboard"', self.html)
+        self.assertNotIn('aria-controls="companion"', self.html)
 
     def test_status_and_toast_regions_are_announced_accessibly(self):
         self.assertIn('class="status-pill" role="status" aria-live="polite"', self.html)
