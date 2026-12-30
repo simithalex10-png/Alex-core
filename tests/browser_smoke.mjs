@@ -102,7 +102,8 @@ try {
   assert.equal(await page.locator("#adminNav").isHidden(), true, "admin navigation must hide after logout");
   assert.deepEqual(pageErrors, [], "mobile browser must not emit uncaught JavaScript errors");
 
-  const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });\n  const desktop = await desktopContext.newPage();
+  const desktopContext = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: "block" });
+  const desktop = await desktopContext.newPage();
   const desktopErrors = [];
   desktop.on("pageerror", error => desktopErrors.push(error.message));
   const desktopResponse = await desktop.goto(baseURL, { waitUntil: "domcontentloaded" });
