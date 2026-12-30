@@ -536,7 +536,7 @@ def run_tool(name, args, timeout_seconds=60):
 
     if name == "search_memory":
         query = re.sub(r"\s+"," ",str(args.get("query",""))).strip()[:120]
-        character = str(args.get("character_id") or "frieren-default")[:100]
+        character = str(args.get("character_id") or "alex-core-default")[:100]
         if character in PRIVATE_MEMORY_NAMESPACES:
             raise PermissionError("Ferramentas multiagentes não podem acessar memórias de chats privados.")
         if not query:
