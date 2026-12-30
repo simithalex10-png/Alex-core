@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#100d1b"><meta name="description" content="ALEX CORE, assistente pessoal com IA online e modo local.">
+<meta name="theme-color" content="#07111c"><meta name="description" content="ALEX CORE, assistente pessoal com IA online e modo local.">
 <link rel="canonical" href="https://alex-core-ve51.onrender.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ALEX CORE">
@@ -30,7 +30,7 @@
 })();
 </script>
 <link rel="manifest" href="/app.webmanifest"><link rel="icon" href="/alex-avatar.svg" type="image/svg+xml">
-<title>ALEX CORE · Personal Intelligence</title>
+<title>ALEX CORE · Personal Intelligence Workspace</title>
 <style>
 :root{color-scheme:dark;--bg:#0d0b15;--panel:#171321;--panel2:#211a30;--line:#39304b;--text:#f7f2ff;--muted:#aaa0bb;--violet:#a987f7;--mint:#8be0bd;--danger:#ff9cae}
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 75% -20%,#3c285b 0,transparent 40%),var(--bg);color:var(--text);font:15px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
@@ -302,20 +302,23 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <main id="mainContent" tabindex="-1">
 <header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · COMPANHEIRA</div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub">Visão geral do seu ALEX CORE.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
 <section class="page active" id="dashboard" aria-label="Painel inicial">
- <div class="dashboard-greeting"><div><div class="eyebrow">SEU ESPAÇO DE INTELIGÊNCIA</div><h2>Olá, Alex.</h2><p>Visão geral do seu ALEX CORE.</p></div><span class="dashboard-live"><i></i> Núcleo · verificando</span></div>
+ <div class="dashboard-welcome">
+  <div><div class="eyebrow">WORKSPACE · PERSONAL INTELLIGENCE</div><h2>Bom ter você de volta, Alex.</h2><p>Seu centro de comando para conversas, projetos e automações.</p></div>
+  <div class="dashboard-welcome-actions"><span class="dashboard-live"><i></i> Núcleo · verificando</span><button class="dashboard-primary" type="button" data-open-page="chat"><span aria-hidden="true">＋</span> Nova conversa</button></div>
+ </div>
  <div class="dashboard-kpis">
-  <article class="dashboard-kpi"><span>▣ Conversas</span><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
-  <article class="dashboard-kpi"><span>▤ Mensagens</span><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
-  <article class="dashboard-kpi"><span>✣ Tokens usados</span><strong>Indisponível</strong><small>Contagem real ainda não disponível</small></article>
-  <article class="dashboard-kpi"><span>◈ Modelos ativos</span><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
-  <article class="dashboard-kpi"><span>⌘ Tarefas dos agentes</span><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">◉</span><span class="kpi-label">Conversas</span></div><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">▤</span><span class="kpi-label">Mensagens</span></div><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">⌁</span><span class="kpi-label">Tokens utilizados</span></div><strong>Indisponível</strong><small>Telemetria ainda não conectada</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">◇</span><span class="kpi-label">Modelos ativos</span></div><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">✳</span><span class="kpi-label">Tarefas dos agentes</span></div><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
  </div>
- <div class="dashboard-columns">
-  <article class="dashboard-panel"><header><h3>Conversas recentes</h3><span>Histórico</span></header><div class="dashboard-empty">O histórico será exibido aqui quando a fonte de conversas for conectada.</div><button class="dashboard-action" type="button" data-open-page="chat">Abrir chat <b>→</b></button></article>
-  <article class="dashboard-panel"><header><h3>Atividade dos agentes</h3><span>Autopilot</span></header><div class="dashboard-empty">Nenhuma atividade será inventada. Aguardando leitura da fila real.</div><button class="dashboard-action" type="button" data-open-page="agents">Ver agentes <b>→</b></button></article>
-  <article class="dashboard-panel"><header><h3>Uso de modelos</h3><span>Provedores</span></header><div class="dashboard-empty">Dados de uso indisponíveis até existir telemetria confiável.</div><button class="dashboard-action" type="button" data-open-page="settings">Ver configurações <b>→</b></button></article>
+ <div class="dashboard-main-grid">
+  <article class="dashboard-panel dashboard-conversations"><header><div><span class="dashboard-section-kicker">SEU HISTÓRICO</span><h3>Conversas recentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="chat">Abrir chat <span>↗</span></button></header><div class="dashboard-empty"><span class="empty-illustration">◉</span><strong>Nenhuma conversa carregada</strong><p>Quando o histórico estiver conectado, suas conversas aparecerão aqui.</p></div></article>
+  <article class="dashboard-panel dashboard-agents"><header><div><span class="dashboard-section-kicker">AUTOMAÇÃO</span><h3>Atividade dos agentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="agents">Ver agentes <span>↗</span></button></header><div class="dashboard-empty"><span class="empty-illustration">✳</span><strong>Aguardando atividade</strong><p>As tarefas e os estados serão exibidos após a conexão com a fila real.</p></div></article>
+  <article class="dashboard-panel dashboard-models"><header><div><span class="dashboard-section-kicker">INTELIGÊNCIA ARTIFICIAL</span><h3>Uso de modelos</h3></div><button class="dashboard-text-action" type="button" data-open-page="settings">Configurar <span>↗</span></button></header><div class="model-usage-empty"><div class="model-ring" aria-hidden="true"><span>—</span></div><div><strong>Telemetria não disponível</strong><p>O consumo por provedor será mostrado quando a API de métricas estiver conectada.</p></div></div></article>
+  <article class="dashboard-panel dashboard-services"><header><div><span class="dashboard-section-kicker">INFRAESTRUTURA</span><h3>Status dos serviços</h3></div><span class="dashboard-muted-label">Verificação pendente</span></header><div class="service-status-grid"><div><i class="service-dot pending"></i><b>Aplicação web</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>API</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>PostgreSQL</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Provedores IA</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Agentes</b><span>Não verificado</span></div></div></article>
  </div>
- <article class="dashboard-panel dashboard-services"><header><h3>Status dos serviços</h3><span>Estado verificado, sem indicadores fictícios</span></header><div class="service-status-grid"><div><b>Aplicação web</b><span>Verificação pendente</span></div><div><b>API</b><span>Verificação pendente</span></div><div><b>PostgreSQL</b><span>Verificação pendente</span></div><div><b>Provedores de IA</b><span>Verificação pendente</span></div><div><b>Agentes</b><span>Verificação pendente</span></div></div></article>
 </section>
 <section class="page" id="projects"><article class="dashboard-panel coming-soon"><span class="coming-icon">▣</span><h2>Projetos</h2><p>Estrutura visual preparada. A API e a persistência serão implementadas na próxima etapa.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
 <section class="page" id="memory"><article class="dashboard-panel coming-soon"><span class="coming-icon">◈</span><h2>Memória</h2><p>O módulo existente será integrado sem apagar memórias ou registros.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
