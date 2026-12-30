@@ -61,6 +61,13 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", css)
         self.assertIn("Analise indicadores", html)
 
+    def test_retired_character_experience_is_not_loaded_or_navigable(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("if(['companion','characters','adultStudio'].includes(id))id='chat';", html)
+        self.assertNotIn('src="/frieren3d-runtime.js"', html)
+        self.assertNotIn("renderHistory();mountAvatar()", html)
+        self.assertIn("Workspace pronto.", html)
+
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
