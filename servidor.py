@@ -593,7 +593,7 @@ def db_list_conversations(character_id):
 def db_save_conversation(item):
     ensure_db_schema()
     conversation_id = str(item.get("id") or uuid.uuid4())[:100]
-    character_id = str(item.get("character_id") or "frieren-default")[:100]
+    character_id = str(item.get("character_id") or "alex-core-default")[:100]
     messages = item.get("messages", [])
     if not isinstance(messages, list):
         raise ValueError("O histórico deve ser uma lista.")
@@ -1365,16 +1365,16 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 if path == "/api/memory":
-                    self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
+                    self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["alex-core-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
                 elif path == "/api/memory/history":
-                    self.send_json(200, {"history": db_list_memory_history(query.get("character_id", ["frieren-default"])[0][:100], query.get("memory_id", [None])[0])})
+                    self.send_json(200, {"history": db_list_memory_history(query.get("character_id", ["alex-core-default"])[0][:100], query.get("memory_id", [None])[0])})
                 elif path == "/api/characters":
                     self.send_json(200, {"characters": db_list_characters()})
                 elif query.get("id"):
                     item = db_get_conversation(query["id"][0][:100])
                     self.send_json(200 if item else 404, {"conversation": item} if item else {"error": "Conversa não encontrada."})
                 else:
-                    self.send_json(200, {"conversations": db_list_conversations(query.get("character_id", ["frieren-default"])[0][:100])})
+                    self.send_json(200, {"conversations": db_list_conversations(query.get("character_id", ["alex-core-default"])[0][:100])})
             except Exception as exc:
                 print("[ALEX CORE] Falha ao consultar armazenamento: " + type(exc).__name__ + ": " + str(exc)[:200])
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
@@ -1562,7 +1562,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Informe o identificador da memória."})
                 return
             updated = db_update_memory(memory_id,
-                str(data.get("character_id") or "frieren-default")[:100], data.get("content", ""),
+                str(data.get("character_id") or "alex-core-default")[:100], data.get("content", ""),
                 data.get("category", "general"), data.get("importance", 3),
                 data.get("memory_type", "permanent"), data.get("expires_in_days", 30))
             self.send_json(200 if updated else 404, {"ok": updated})
@@ -2230,7 +2230,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(
-                    str(data.get("character_id") or "frieren-default")[:100],
+                    str(data.get("character_id") or "alex-core-default")[:100],
                     data.get("content", ""), data.get("category", "general"),
                     data.get("importance", 3), data.get("memory_type", "permanent"),
                     data.get("expires_in_days", 30)
@@ -2300,7 +2300,7 @@ class Handler(BaseHTTPRequestHandler):
             system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
             system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Pode usar gírias, palavrões, humor seco, brincadeiras e flerte consensual quando naturais e recíprocos, sem transformar isso em comportamento automático. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
 
-            character_id = str(data.get("character_id") or "frieren-default")[:100]
+            character_id = str(data.get("character_id") or "alex-core-default")[:100]
             if context:
                 safe_context = dict(context) if isinstance(context, dict) else context
                 if isinstance(safe_context, dict):

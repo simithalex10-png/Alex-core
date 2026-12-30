@@ -1,6 +1,6 @@
 # ALEX CORE
 
-Assistente pessoal com interface web, personalidade configurável, histórico local, companheira virtual e integração com modelos de IA online ou locais.
+Workspace profissional de inteligência artificial para conversas, análise, escrita, pesquisa e produtividade, com integração a modelos online ou locais.
 
 ## O que existe neste projeto
 
@@ -10,8 +10,9 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 - Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
-- Histórico local separado por personagem e APIs protegidas para conversas persistentes.
-- Frieren como companheira virtual, com TTS neural Gemini/Vertex AI quando as credenciais Google Cloud estiverem configuradas e fallback para a voz pt-BR disponível no navegador. O runtime aceita importação local de modelos VRM/GLB, mas o pacote humanoide final ainda precisa ser fornecido e validado; a prévia Sketchfab é somente visualização, não um modelo local editável. Consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md) e [FRIEREN_VOICE_RESEARCH.md](docs/FRIEREN_VOICE_RESEARCH.md).
+- Histórico de conversas e APIs protegidas para persistência e memória contextual.
+- Interface principal sem personagem virtual; a experiência foi reorganizada como workspace profissional. Os módulos antigos de personagem permanecem apenas por compatibilidade e não fazem parte da navegação principal.
+
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
 ## Implantar para usar no iPhone

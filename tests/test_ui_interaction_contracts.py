@@ -53,10 +53,8 @@ class UIInteractionContractTests(unittest.TestCase):
     def test_every_navigation_target_has_a_real_section(self):
         self.assertTrue(self.parser.nav_targets)
         self.assertTrue(self.parser.nav_targets.issubset(self.parser.sections))
-        self.assertTrue(
-            {"chat", "companion", "characters", "vision", "adultStudio", "admin"}
-            .issubset(self.parser.nav_targets)
-        )
+        self.assertTrue({"chat", "vision", "admin"}.issubset(self.parser.nav_targets))
+        self.assertFalse({"companion", "characters", "adultStudio"} & self.parser.nav_targets)
 
     def test_dom_ids_are_unique(self):
         duplicates = sorted({
@@ -100,7 +98,9 @@ class UIInteractionContractTests(unittest.TestCase):
         self.assertIn('id="mainContent" tabindex="-1"', self.html)
         self.assertIn("setAttribute('aria-current','page')", self.scripts)
         self.assertIn("setAttribute('aria-hidden',String(!active))", self.scripts)
-        self.assertIn('aria-controls="companion"', self.html)
+        self.assertIn('aria-controls="chat"', self.html)
+        self.assertIn('class="page active" id="chat"', self.html)
+        self.assertNotIn('data-page="companion"', self.html)
 
     def test_status_and_toast_regions_are_announced_accessibly(self):
         self.assertIn('class="status-pill" role="status" aria-live="polite"', self.html)

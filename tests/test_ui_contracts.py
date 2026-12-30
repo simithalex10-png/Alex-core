@@ -7,14 +7,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class UIContractTests(unittest.TestCase):
-    def test_frieren_action_route_is_registered_and_chat_handles_html_errors(self):
+    def test_legacy_action_route_is_registered_and_professional_chat_handles_html_errors(self):
         server = (ROOT / "servidor.py").read_text(encoding="utf-8")
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn('"/api/frieren/action", "/api/provider-test"', server)
         self.assertIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action")', server)
         self.assertIn("async function readApiJson(response,context='servidor',allowHttpError=false)", html)
         self.assertIn("Ação da Frieren", html)
-        self.assertIn("Conversa com a Frieren", html)
+        self.assertIn("Conversa com ALEX CORE", html)
         self.assertIn("esperado JSON, recebido HTML", html)
 
     def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
@@ -51,14 +51,32 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("#avatarMount .frieren-2d-portrait", css)
         self.assertIn("object-fit:contain", css)
 
-    def test_violet_visual_theme_is_loaded_from_current_stylesheet(self):
+    def test_professional_workspace_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=10", html)
-        self.assertIn("--bg:#050409", css)
-        self.assertIn("--violet:#bd5cff", css)
-        self.assertIn(".frieren-dashboard .frieren-stage", css)
-        self.assertIn("grid-template-columns:repeat(5,minmax(0,1fr))", css)
+        self.assertIn("/alex-core-redesign.css?v=11", html)
+        self.assertIn("--bg:#090d14", css)
+        self.assertIn("WORKSPACE INTELLIGENCE", html)
+        self.assertIn("#companion,#characters,#adultStudio{display:none!important}", css)
+        self.assertIn("grid-template-columns:repeat(auto-fit,minmax(0,1fr))", css)
+        self.assertIn("Analisar indicadores", html)
+
+    def test_retired_character_experience_is_not_loaded_or_navigable(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("if(['companion','characters','adultStudio'].includes(id))id='chat';", html)
+        self.assertNotIn('src="/frieren3d-runtime.js"', html)
+        self.assertNotIn("renderHistory();mountAvatar()", html)
+        self.assertIn("Workspace pronto.", html)
+        self.assertIn("id:'alex-core-default'", html)
+        self.assertIn("activeCharacterId='alex-core-default'", html)
+        self.assertIn("Você é o ALEX CORE, um assistente profissional de inteligência artificial.", html)
+
+    def test_backend_chat_and_memory_defaults_use_professional_namespace(self):
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        agent_tools = (ROOT / "agent_tools.py").read_text(encoding="utf-8")
+        self.assertIn('data.get("character_id") or "alex-core-default"', server)
+        self.assertIn('query.get("character_id", ["alex-core-default"])', server)
+        self.assertIn('args.get("character_id") or "alex-core-default"', agent_tools)
 
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
