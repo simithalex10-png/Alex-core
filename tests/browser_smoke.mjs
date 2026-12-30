@@ -47,7 +47,20 @@ try {
   });
   await page.locator("#prompt").fill("Teste funcional do envio de mensagem.");
   await page.locator("#chatForm button[type=submit]").click();
-  await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
+  try {
+    await page.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
+  } catch (error) {
+    const state = await page.evaluate(() => ({
+      prompt: document.querySelector("#prompt")?.value,
+      messages: document.querySelector("#messages")?.innerText,
+      sendDisabled: document.querySelector("#send")?.disabled,
+      pageTitle: document.querySelector("#pageTitle")?.textContent,
+      activePage: document.querySelector(".page.active")?.id,
+      chatHint: document.querySelector("#chatHint")?.textContent
+    }));
+    console.log("WORKSPACE_CHAT_DEBUG", JSON.stringify({ state, chatPayload, pageErrors }));
+    throw error;
+  }
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.", "chat form must send the typed message to the server");
   assert.equal(chatPayload?.character_id, "alex-core-default", "chat must use the professional ALEX CORE identity, not a retired character");
   await page.unroute("**/api/chat");
