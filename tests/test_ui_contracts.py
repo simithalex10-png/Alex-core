@@ -71,6 +71,13 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("activeCharacterId='alex-core-default'", html)
         self.assertIn("Você é o ALEX CORE, um assistente profissional de inteligência artificial.", html)
 
+    def test_backend_chat_and_memory_defaults_use_professional_namespace(self):
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        agent_tools = (ROOT / "agent_tools.py").read_text(encoding="utf-8")
+        self.assertIn('data.get("character_id") or "alex-core-default"', server)
+        self.assertIn('query.get("character_id", ["alex-core-default"])', server)
+        self.assertIn('args.get("character_id") or "alex-core-default"', agent_tools)
+
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)
