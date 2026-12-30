@@ -58,7 +58,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("--bg:#090d14", css)
         self.assertIn("WORKSPACE INTELLIGENCE", html)
         self.assertIn("#companion,#characters,#adultStudio{display:none!important}", css)
-        self.assertIn("grid-template-columns:repeat(3,minmax(0,1fr))", css)
+        self.assertIn("grid-template-columns:repeat(auto-fit,minmax(0,1fr))", css)
         self.assertIn("Analisar indicadores", html)
 
     def test_retired_character_experience_is_not_loaded_or_navigable(self):
