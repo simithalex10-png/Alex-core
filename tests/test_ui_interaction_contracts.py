@@ -54,7 +54,7 @@ class UIInteractionContractTests(unittest.TestCase):
         self.assertTrue(self.parser.nav_targets)
         self.assertTrue(self.parser.nav_targets.issubset(self.parser.sections))
         self.assertTrue(
-            {"chat", "companion", "characters", "vision", "adultStudio", "admin"}
+            {"dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings", "admin"}
             .issubset(self.parser.nav_targets)
         )
 
@@ -82,7 +82,7 @@ class UIInteractionContractTests(unittest.TestCase):
                 continue
             if not button_id:
                 # These controls are intentionally wired by delegated data attributes.
-                if any(key in attrs for key in ("data-page", "data-prompt", "data-expression")):
+                if any(key in attrs for key in ("data-page", "data-open-page", "data-prompt", "data-expression")):
                     continue
                 missing.append("(button without id)")
                 continue
@@ -100,7 +100,8 @@ class UIInteractionContractTests(unittest.TestCase):
         self.assertIn('id="mainContent" tabindex="-1"', self.html)
         self.assertIn("setAttribute('aria-current','page')", self.scripts)
         self.assertIn("setAttribute('aria-hidden',String(!active))", self.scripts)
-        self.assertIn('aria-controls="companion"', self.html)
+        self.assertIn('id="companion"', self.html)
+        self.assertIn('#companion,.nav button[data-page="companion"]', self.html)
 
     def test_status_and_toast_regions_are_announced_accessibly(self):
         self.assertIn('class="status-pill" role="status" aria-live="polite"', self.html)
