@@ -205,6 +205,34 @@ try {
   wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24);
   wav.writeUInt32LE(48000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
   wav.write("data", 36); wav.writeUInt32LE(480, 40);
+  // Stub Web Audio so the iOS playback path is exercised deterministically in CI.
+  await page.evaluate(() => {
+    window.__alexWebAudio = { contexts: 0, starts: 0, decoded: 0, stopped: 0 };
+    class TestAudioContext {
+      constructor() {
+        this.state = "suspended";
+        this.sampleRate = 48000;
+        this.destination = {};
+        window.__alexWebAudio.contexts += 1;
+      }
+      resume() { this.state = "running"; return Promise.resolve(); }
+      createBuffer() { return {}; }
+      createBufferSource() {
+        const source = {
+          buffer: null,
+          connect() {},
+          start() { window.__alexWebAudio.starts += 1; },
+          stop() { window.__alexWebAudio.stopped += 1; }
+        };
+        return source;
+      }
+      decodeAudioData() {
+        window.__alexWebAudio.decoded += 1;
+        return Promise.resolve({ duration: 0.01 });
+      }
+    }
+    Object.defineProperty(window, "AudioContext", { configurable: true, value: TestAudioContext });
+  });
   let ttsRequested = false;
   await page.route("**/api/voice/synthesize", async route => {
     ttsRequested = true;
@@ -215,6 +243,18 @@ try {
   await ttsRequest;
   await page.waitForFunction(() => /Gerando áudio da Frieren|Voz neural Gemini|Voz neural indisponível|Voz alternativa pt-BR|Áudio gerado\. Toque em|O navegador bloqueou a reprodução automática/.test(document.querySelector("#voiceStatus")?.textContent || ""), null, { timeout: 10000 });
   assert.equal(ttsRequested, true, "voice test must call the neural TTS endpoint");
+
+  await page.waitForFunction(() => window.__alexWebAudio?.decoded === 1 &&
+    window.__alexWebAudio?.starts >= 2, null, { timeout: 10000 });
+  const webAudioPlayback = await page.evaluate(() => ({ ...window.__alexWebAudio }));
+  assert.equal(webAudioPlayback.contexts, 1, "voice test must create one reusable Web Audio context");
+  assert.ok(webAudioPlayback.decoded >= 1, "neural WAV must be decoded through Web Audio");
+  assert.ok(webAudioPlayback.starts >= 2, "audio context must unlock on the gesture and start the neural audio buffer");
+  await page.locator("#voiceToggle").click();
+  await page.waitForFunction(() => window.__alexWebAudio?.stopped >= 1);
+  assert.ok((await page.evaluate(() => window.__alexWebAudio.stopped)) >= 1,
+    "disabling Frieren voice must stop active Web Audio playback");
+  await page.locator("#voiceToggle").click();
 
   // Verify neural TTS failure falls back to the device speech API with a deterministic browser stub.
   await page.evaluate(() => {
