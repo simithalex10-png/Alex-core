@@ -1512,3 +1512,107 @@ button[aria-busy="true"]{cursor:progress}
 @media(prefers-reduced-motion:reduce){
   .skip-link,.nav button,.btn,.page{transition:none!important;animation:none!important}
 }
+
+/* ALEX CORE · Professional workspace refresh (Frieren UI retired) */
+:root{
+ --bg:#090d14;--panel:#111a25;--panel2:#172332;--line:rgba(151,177,202,.17);
+ --text:#edf3f8;--muted:#9aaabd;--violet:#9bb9d5;--mint:#8de1c4;
+}
+html,body{background:#090d14;color:var(--text)}
+body{
+ background:
+  radial-gradient(ellipse 58rem 36rem at 82% -8%,rgba(67,112,145,.2),transparent 70%),
+  radial-gradient(ellipse 42rem 32rem at 0% 85%,rgba(48,91,106,.12),transparent 70%),
+  linear-gradient(145deg,#090d14,#0b121b 58%,#080d14);
+ letter-spacing:.005em;
+}
+body:before{opacity:.08;background-size:52px 52px}
+.shell{max-width:1900px;grid-template-columns:260px minmax(0,1fr)}
+aside{background:rgba(9,14,22,.96);border-right-color:rgba(145,173,199,.16);padding:27px 17px}
+.brand{padding:4px 9px 34px}
+.brand-mark{
+ background:linear-gradient(145deg,#e5f0fa,#a6c0d5 52%,#617f9d);
+ color:#0b1722;box-shadow:0 0 0 1px #d8e9f855,0 10px 28px #5b87a633;
+}
+.brand small{color:#8195a9}
+.nav-caption{color:#70849a;font-size:9px;letter-spacing:2px;font-weight:800;padding:12px 12px 5px}
+.nav button{min-height:48px;border-radius:12px;color:#aab9c8}
+.nav button span{color:#a9c7dd}
+.nav button.active{
+ background:linear-gradient(105deg,rgba(73,117,148,.24),rgba(42,64,84,.12));
+ border-color:rgba(151,190,215,.26);box-shadow:inset 3px 0 #9dc9d6,0 8px 24px #0003;
+}
+.nav button:hover{background:rgba(113,159,185,.1)}
+.side-note{color:#74879b}
+main{max-width:1580px;padding:35px clamp(20px,3.6vw,58px) 52px}
+.top{align-items:flex-end;border-bottom-color:var(--line);padding-bottom:22px;margin-bottom:22px}
+.top:after{background:linear-gradient(90deg,#a8c7d9,transparent);box-shadow:0 0 14px #7ca9c4}
+.eyebrow{color:#a9c8da;letter-spacing:2.6px}
+.top h1{font-size:clamp(29px,3.5vw,40px);letter-spacing:-1.2px;font-weight:650}
+.sub{color:#9babbc}
+.panel{
+ background:linear-gradient(145deg,rgba(20,31,44,.97),rgba(12,20,30,.99));
+ border-color:rgba(147,180,204,.17);border-radius:20px;
+ box-shadow:0 22px 65px rgba(0,0,0,.25),inset 0 1px rgba(255,255,255,.025);
+}
+.panel h2,.panel h3{font-weight:650}
+.chat-panel{height:min(72dvh,820px);min-height:520px;padding:21px}
+.chat-toolbar{border-bottom:1px solid var(--line);padding-bottom:14px}
+.tag{color:#c6dce8;background:rgba(72,117,145,.16);border-color:rgba(144,190,214,.26)}
+.chat{background:rgba(7,13,20,.76);border-color:rgba(142,177,202,.14);border-radius:16px}
+.message{font-size:14px;line-height:1.75}
+.message.ai{background:linear-gradient(145deg,#182534,#141f2c);border-color:rgba(151,184,208,.13)}
+.message.user{background:linear-gradient(135deg,#456783,#3b5874);border-color:rgba(165,204,226,.25)}
+.quick{background:#142231;border-color:rgba(139,177,202,.22);color:#c5d4e0}
+.quick:hover{border-color:#a6cbdc;background:#20384a}
+.select,.field,input,textarea{background:#0b131d;border-color:rgba(144,177,200,.22);color:#edf3f8}
+.select:focus,.field:focus,input:focus,textarea:focus{border-color:#8fc3d6;box-shadow:0 0 0 3px rgba(119,183,202,.12)}
+.btn{background:linear-gradient(145deg,#1a2a39,#111d2a);border-color:rgba(143,185,207,.27);color:#eaf2f8}
+.btn:hover{background:#22394b;border-color:#a9d0dd;box-shadow:0 0 18px rgba(83,151,177,.14)}
+.btn.primary{background:linear-gradient(120deg,#d7e8f2,#9ec7d8 58%,#8ba9cf);color:#0a1720;box-shadow:0 8px 24px rgba(103,162,190,.18)}
+.status-pill,.admin-entry{background:#111e2b;border-color:rgba(143,183,205,.22);color:#c9d9e5}
+.dot{background:#86e3c4;box-shadow:0 0 12px #86e3c477}
+.settings{padding:19px;background:rgba(10,17,26,.65);border-radius:17px}
+.field-wrap label{color:#b3c2d0;font-weight:650}
+.settings .field-wrap textarea{min-height:92px}
+.foot,.hint{color:#8295a8}
+/* Character pages are retired from the product surface; underlying APIs/data are preserved. */
+#companion,#characters,#adultStudio{display:none!important}
+#chat.page.active{display:block}
+.nav-caption{display:block}
+@media(max-width:760px){
+ .shell{display:flex;flex-direction:column}
+ .shell>aside{
+  position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+  z-index:60;background:rgba(8,14,22,.97);border-top:1px solid rgba(143,183,205,.24);border-bottom:0;
+  box-shadow:0 -12px 40px #0008;backdrop-filter:blur(24px)
+ }
+ .brand,.side-note{display:none}
+ .nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .nav-caption{display:none}
+ .nav button{display:flex;flex-direction:column;justify-content:center;gap:2px;min-height:52px;padding:5px 3px;font-size:10px;border-radius:11px}
+ .nav button span{width:auto;font-size:17px}
+ main{padding:16px 11px calc(84px + env(safe-area-inset-bottom))}
+ .top{align-items:flex-start;padding-bottom:13px;margin-bottom:13px}
+ .top h1{font-size:26px}
+ .top .sub{font-size:11px}
+ .header-actions{gap:5px}
+ .admin-entry,.status-pill{font-size:9px;padding:7px 8px}
+ .chat-panel{height:calc(100dvh - 205px);min-height:410px;padding:12px;border-radius:17px}
+ .chat{padding:11px}
+ .message{font-size:12px;line-height:1.65;padding:11px 12px;max-width:95%}
+ .chat-toolbar{gap:6px}
+ .quick-prompts{gap:6px}
+ .quick{font-size:10px;padding:7px 9px}
+ .composer{gap:7px}
+ .composer input{font-size:13px;min-height:45px}
+ .composer .btn{min-width:65px;padding:9px 11px}
+ .settings{padding:13px}
+}
+@media(max-width:390px){
+ .top{display:block}
+ .header-actions{justify-content:flex-start;margin-top:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
+}
