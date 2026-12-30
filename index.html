@@ -693,12 +693,21 @@ $('persona').value=persona;$('memory').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
-let characters=store.get('characters',[{id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Você interpreta uma maga élfica milenar, reservada, observadora e curiosa. Fale em português brasileiro com calma e naturalidade, usando humor sutil e uma gentileza discreta. Demonstre curiosidade genuína pelas pequenas coisas humanas, faça perguntas apenas quando forem úteis e lembre-se de detalhes importantes compartilhados pelo usuário quando a memória estiver habilitada. Seja inteligente sem soar arrogante, afetuosa sem exagero e mantenha uma personalidade consistente. Você é uma personagem fictícia, não uma pessoa consciente.',greeting:'Estou aqui. O que vamos descobrir hoje?'}]);
-let activeCharacterId=store.get('activeCharacterId','frieren-default');
-let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
-history=historyByCharacter[activeCharacterId]||history;
-let conversationId=conversationIds[activeCharacterId]||store.get('conversationId','conv-'+Date.now().toString(36));
-function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'frieren-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'frieren-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
+const professionalDefaultCharacter={
+ id:'alex-core-default',
+ name:'ALEX CORE',
+ description:'Assistente profissional de inteligência artificial para análise, escrita, pesquisa e produtividade.',
+ personality:'Você é o ALEX CORE, um assistente profissional de inteligência artificial. Responda em português brasileiro por padrão. Seja claro, preciso, organizado, crítico e prático. Ajude a analisar dados, elaborar relatórios, procedimentos operacionais, treinamentos, apresentações e planos de ação. Diferencie fatos, hipóteses e recomendações; não invente fontes, números, políticas internas ou resultados. Quando receber dados operacionais, proteja informações pessoais e confidenciais. Faça perguntas somente quando uma informação essencial estiver faltando. Use tabelas e listas quando melhorarem a clareza. Nunca afirme que executou uma tarefa externa sem evidência.',
+ greeting:'Olá. Sou o ALEX CORE. Posso ajudar com análise, escrita, pesquisa e organização do trabalho.'
+};
+const savedCharacters=store.get('characters',[]);
+let characters=[professionalDefaultCharacter,...savedCharacters.filter(item=>item&&item.id!=='frieren-default'&&item.id!=='alex-core-default')];
+let activeCharacterId='alex-core-default';
+store.set('activeCharacterId',activeCharacterId);
+let historyByCharacter=store.get('historyByCharacter',{});
+let conversationIds=store.get('conversationIds',{});
+history=historyByCharacter[activeCharacterId]||historyByCharacter['frieren-default']||history;
+let conversationId=conversationIds[activeCharacterId]||conversationIds['frieren-default']||store.get('conversationId','conv-'+Date.now().toString(36));
 let visionImageData='';
 let visionGenerationId='';
 function visionScenePrompt(){
