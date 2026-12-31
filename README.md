@@ -11,7 +11,7 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
 - Histórico local separado por personagem e APIs protegidas para conversas persistentes.
-- Frieren como companheira virtual, com TTS neural Gemini/Vertex AI quando as credenciais Google Cloud estiverem configuradas e fallback para a voz pt-BR disponível no navegador. O runtime aceita importação local de modelos VRM/GLB, mas o pacote humanoide final ainda precisa ser fornecido e validado; a prévia Sketchfab é somente visualização, não um modelo local editável. Consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md) e [FRIEREN_VOICE_RESEARCH.md](docs/FRIEREN_VOICE_RESEARCH.md).
+- Frieren como companheira virtual, com TTS neural Gemini 3.8 Flash pela Gemini API (a mesma chave de texto) e fallback explícito para a voz pt-BR disponível no navegador. O runtime aceita importação local de modelos VRM/GLB, mas o pacote humanoide final ainda precisa ser fornecido e validado; a prévia Sketchfab é somente visualização, não um modelo local editável. Consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md) e [FRIEREN_VOICE_RESEARCH.md](docs/FRIEREN_VOICE_RESEARCH.md).
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
 ## Implantar para usar no iPhone
@@ -36,19 +36,19 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 ## Variáveis de ambiente
 
-O Gemini 3.8 Flash TTS usa o Vertex AI, não a chave do Google AI Studio. Para ativar a síntese neural no servidor, configure `GOOGLE_CLOUD_PROJECT` e `GOOGLE_SERVICE_ACCOUNT_JSON` com uma service account autorizada a invocar modelos Vertex AI. A mesma credencial pode ser compartilhada com o adaptador Veo. Sem essa credencial, a interface usa a melhor voz pt-BR disponível no navegador como alternativa. Para criar uma identidade feminina original com Gemini Voice Design, confira os preços e execute explicitamente `python create_frieren_voice.py --confirm-billed-operation`; depois configure o ID retornado em `FRIEREN_TTS_VOICE_ID`. A criação é cobrada e nunca ocorre automaticamente. Não envie chaves ou JSON privado pelo chat.
+A síntese neural padrão usa `gemini-3.8-flash-tts` pela Gemini API Interactions (`v1beta`) e aceita `GEMINI_API_KEY` ou a variável legada `Key.grmini`, já reconhecida pelo servidor. Não exige service account nem projeto Google Cloud para sintetizar áudio. O modelo pode exigir conta verificada, acesso habilitado e cobrança ativa no Google AI Studio; erros 403/429 são apresentados sem expor a chave. Se o provedor não liberar o modelo, a interface informa que está usando a voz pt-BR do navegador como alternativa. A criação opcional de uma identidade feminina original com Gemini Voice Design continua sendo uma operação separada e potencialmente cobrada: confira os preços e execute explicitamente `python create_frieren_voice.py --confirm-billed-operation`; essa operação de design ainda exige credenciais Google Cloud/Vertex AI e não ocorre automaticamente.
 
 | Variável | Uso |
 |---|---|
 | `ALEX_ACCESS_PASSWORD_HASH` | Hash Argon2id da senha administrativa; obrigatório |
 | `ALEX_SESSION_SIGNING_KEY` | Segredo aleatório independente, com pelo menos 32 caracteres; obrigatório |
 | `ALEX_ACCESS_PASSWORD` | Variável legada ignorada; remova somente após confirmar o novo deploy e validar o login Argon2id |
-| `GEMINI_API_KEY` | Chave do Google Gemini (texto e imagens) |
+| `GEMINI_API_KEY` | Chave do Google Gemini (texto, imagens e TTS) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
-| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
-| `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud usado pelo Vertex AI TTS |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account com permissão Vertex AI User; também usado pelo Veo |
-| `FRIEREN_TTS_LOCATION` | Região do Gemini TTS: `global` (padrão), `us` ou `eu` |
+| `GEMINI_TTS_MODEL` | Modelo Gemini TTS; padrão `gemini-3.8-flash-tts` |\n| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
+| `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud opcional para Voice Design/Vertex AI e Veo |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account; opcional para Voice Design/Vertex AI e Veo, não necessário para TTS padrão |
+| `FRIEREN_TTS_LOCATION` | Região do Voice Design opcional: `global` (padrão), `us` ou `eu` |
 | `OPENAI_IMAGE_MODEL` | Modelo OpenAI de geração de imagens; padrão `gpt-image-1` |
 | `OPENAI_API_KEY` | Chave OpenAI |
 | `ANTHROPIC_API_KEY` | Chave Anthropic |
@@ -136,7 +136,7 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 - No modo online, o conteúdo enviado é processado pelo provedor selecionado e segue as políticas dele.
 - No modo local, o processamento ocorre no Ollama acessível pela URL definida em `OLLAMA_URL`. No Render, `127.0.0.1` aponta para o próprio contêiner, não para o seu iPhone ou computador pessoal; por padrão, o fallback local não estará disponível na hospedagem.
 - O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
-- A Frieren possui fallback 2D e runtime 3D com importação VRM/GLB/GLTF; ainda não há um asset humanoide final no repositório. A voz neural usa Vertex AI quando as credenciais Google Cloud estão configuradas; sem elas, o navegador fornece a voz alternativa pt-BR.
+- A Frieren possui fallback 2D e runtime 3D com importação VRM/GLB/GLTF; ainda não há um asset humanoide final no repositório. A voz neural padrão usa Gemini API com a chave já configurada; Voice Design personalizado é opcional e pode exigir credenciais Google Cloud separadas.
 
 ## Arquivos
 
