@@ -2,7 +2,9 @@
 
 Workspace pessoal de inteligência artificial com dashboard modular, chat profissional, projetos, memória, arquivos, ferramentas, agentes, agenda e administração.
 
-## Workspace principal\n\nA interface principal segue o dashboard navy/laranja da referência, com menu lateral no desktop e navegação inferior compacta no celular. Os módulos incluem Início, Chat, Projetos, Memória, Arquivos, Ferramentas, Agentes/Autopilot, Agenda, Configurações e Administração. Indicadores operacionais só são preenchidos quando há dados reais disponíveis; estados indisponíveis não são substituídos por números fictícios.\n\n## O que existe neste projeto
+## Workspace principal
+
+A interface principal segue o dashboard navy/laranja da referência, com menu lateral no desktop e navegação inferior compacta no celular. Os módulos incluem Início, Chat, Projetos, Memória, Arquivos, Ferramentas, Agentes/Autopilot, Agenda, Configurações e Administração. Indicadores operacionais só são preenchidos quando há dados reais disponíveis; estados indisponíveis não são substituídos por números fictícios.\n\n## O que existe neste projeto
 
 - Interface responsiva para celular e computador.
 - Chat com seleção automática ou manual de provedor.
@@ -45,7 +47,8 @@ A síntese principal usa `gemini-3.8-flash-tts` por `generateContent` no Vertex 
 | `ALEX_ACCESS_PASSWORD` | Variável legada ignorada; remova somente após confirmar o novo deploy e validar o login Argon2id |
 | `GEMINI_API_KEY` | Chave Gemini para chat, imagens e fallback TTS 2.5 |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
-| `GEMINI_TTS_MODEL` | Modelo Vertex TTS principal; padrão `gemini-3.8-flash-tts` |\n| `GEMINI_TTS_FALLBACK_MODEL` | Modelo Gemini Developer API alternativo; padrão `gemini-2.5-flash-preview-tts` |
+| `GEMINI_TTS_MODEL` | Modelo Vertex TTS principal; padrão `gemini-3.8-flash-tts` |
+| `GEMINI_TTS_FALLBACK_MODEL` | Modelo Gemini Developer API alternativo; padrão `gemini-2.5-flash-preview-tts` |
 | `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Vertex TTS (`voice_...` ou `voicekey_...`); no fallback 2.5 usa Achernar |
 | `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud para Gemini 3.8 TTS/Vertex AI, Voice Design e Veo |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account para Gemini 3.8 TTS/Voice Design; ADC também é aceito |
