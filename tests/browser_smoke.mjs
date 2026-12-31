@@ -33,19 +33,19 @@ try {
     "compact iPhone header brand must stay visible");
   assert.equal(await mobile.locator(".top-heading").isVisible(), false,
     "compact iPhone header must keep the page heading collapsed");
-  for (const hiddenTab of ["memory", "files", "tools", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports", "sectors", "admin"]) {
+  for (const hiddenTab of ["memory", "files", "knowledge", "tools", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports", "sectors", "admin"]) {
     assert.equal(await mobile.locator('.nav button[data-page="' + hiddenTab + '"]').isVisible(), false,
       "collapsed mobile menu must hide " + hiddenTab);
   }
 
-  const expectedTabs = ["dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports", "sectors"];
+  const expectedTabs = ["dashboard", "chat", "projects", "memory", "files", "knowledge", "tools", "agents", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports", "sectors"];
   for (const tab of expectedTabs) {
     const nav = mobile.locator('.nav button[data-page="' + tab + '"]');
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
       if (!(await nav.isVisible())) await mobile.locator("#mobileMenuToggle").click();
       await nav.click();
-      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
+      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "knowledge" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
         await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
         assert.equal(await mobile.locator("#" + tab + ".page.active").count(), 0,
           tab + " workspace must require administrative authentication");
@@ -236,7 +236,7 @@ try {
   await checkResponsive(desktop, "desktop dashboard");
   for (const tab of expectedTabs.slice(1)) {
     await desktop.locator('.nav button[data-page="' + tab + '"]').click();
-    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
+    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "knowledge" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
       await desktop.locator("#adminLogin.page.active").waitFor({ state: "visible" });
       assert.equal(await desktop.locator("#" + tab + ".page.active").count(), 0,
         tab + " workspace must require administrative authentication");

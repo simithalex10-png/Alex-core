@@ -83,6 +83,29 @@ class KnowledgeExtractionTests(unittest.TestCase):
         ranked_csv = knowledge_core.rank_documents("estoque qualidade", rows)
         self.assertEqual(ranked_csv[0]["title"], "sheet.csv")
 
+    def test_conflict_detection_uses_extracted_claims_and_skips_empty_text(self):
+        conflicts = knowledge_core.detect_document_conflicts([
+            {"id": "a", "title": "Politica de prazo", "text": "O prazo de atendimento é 10 dias.", "version": 1},
+            {"id": "b", "title": "Politica revisada", "text": "O prazo de atendimento é 30 dias.", "version": 1},
+            {"id": "c", "title": "Imagem sem texto", "text": "", "version": 1},
+        ])
+        kinds = {item["kind"] for item in conflicts}
+        self.assertIn("numeric_claim", kinds)
+        self.assertTrue(any("prazo" in item["summary"] for item in conflicts))
+        self.assertFalse(any(item["document_a"] == "c" or item["document_b"] == "c" for item in conflicts))
+        same_title = knowledge_core.detect_document_conflicts([
+            {"id": "d", "title": "POP Expedição", "text": "Separar o pedido na doca 1.", "version": 1},
+            {"id": "e", "title": "POP Expedição", "text": "Separar o pedido na doca 4.", "version": 2},
+        ])
+        self.assertTrue(any(item["kind"] == "same_title" for item in same_title))
+        identical = knowledge_core.detect_document_conflicts([
+            {"id": "f", "title": "Copia A", "text": "Texto igual ZXCONF", "version": 1},
+            {"id": "g", "title": "Copia B", "text": "Texto igual ZXCONF", "version": 1},
+        ])
+        self.assertEqual(identical, [])
+        self.assertEqual(knowledge_core.detect_document_conflicts([]), [])
+        self.assertEqual(knowledge_core.extract_claims(""), [])
+
     def test_normalize_still_deduplicates_extracted_text(self):
         text = knowledge_core.extract_document("notes.txt", "text/plain", fixture_bytes("notes.txt"))["text"]
         first = knowledge_core.normalize_document(text)

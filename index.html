@@ -298,6 +298,12 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .directory-members{display:flex;flex-wrap:wrap;gap:6px}
 .directory-chip{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:11px;display:flex;gap:6px;align-items:center}
 .directory-chip button,.directory-row .btn,.sector-form .btn,.directory-toolbar .btn{min-height:44px}
+.knowledge-filters{grid-template-columns:minmax(160px,1.2fr) repeat(4,minmax(120px,.7fr)) minmax(120px,.7fr) auto}
+.knowledge-conflicts{display:flex;flex-direction:column;gap:8px}
+.knowledge-conflict{padding:12px 14px;border:1px solid rgba(249,115,22,.28);border-radius:10px;background:rgba(249,115,22,.06);color:#cbd5e1;font-size:12px}
+.knowledge-conflict strong{display:block;color:#fdba74;margin-bottom:4px}
+.knowledge-versions{margin-top:6px;color:#94a3b8;font-size:11px}
+@media(max-width:760px){.knowledge-filters{grid-template-columns:1fr 1fr}.knowledge-filters input{grid-column:1/-1}}
 .training-workspace{display:flex;flex-direction:column;gap:16px}
 .training-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;background:#0d1926;border:1px solid rgba(148,163,184,.17);border-radius:14px}
 .training-toolbar h2{margin:6px 0;color:#f8fafc;font-size:24px}.training-toolbar p{margin:0;color:#94a3b8}
@@ -326,7 +332,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:760px){.training-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.training-toolbar-actions{width:100%}.training-toolbar-actions button{flex:1}.training-filters{grid-template-columns:1fr 1fr}.training-filters input:first-child{grid-column:1/-1}.training-form-grid{grid-template-columns:1fr 1fr}.training-item{flex-wrap:wrap}.training-item-main{flex:1 1 calc(100% - 70px)}.training-item-actions{width:100%}.training-item-actions button{flex:1}.training-form-actions>*{flex:1}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=19">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=20">
 <style id="alex-mobile-functional-fixes">
 /* Layout and tap-target fixes only. Color tokens stay in alex-core-redesign.css. */
 .tools-workspace{display:grid;gap:12px}
@@ -363,6 +369,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:760px){
  .shell>aside .nav:not(.mobile-expanded) button[data-page="memory"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="files"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="knowledge"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="tools"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="agenda"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="settings"],
@@ -429,6 +436,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="projects" type="button" aria-controls="projects"><span aria-hidden="true">▣</span>Projetos</button>
  <button data-page="memory" type="button" aria-controls="memory"><span aria-hidden="true">◈</span>Memória</button>
  <button data-page="files" type="button" aria-controls="files"><span aria-hidden="true">▤</span>Arquivos</button>
+ <button data-page="knowledge" type="button" aria-controls="knowledge"><span aria-hidden="true">▣</span>Base de conhecimento</button>
  <button data-page="tools" type="button" aria-controls="tools"><span aria-hidden="true">⌘</span>Ferramentas</button>
  <button data-page="agents" type="button" aria-controls="agents"><span aria-hidden="true">✣</span>Agentes (Autopilot)</button>
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
@@ -714,6 +722,28 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
   <div class="files-status" id="filesStatus" role="status">Carregando arquivos...</div>
   <div class="files-list" id="filesList" aria-live="polite"><div class="files-empty">Carregando sua biblioteca...</div></div>
+ </div>
+</section>
+<section class="page" id="knowledge" aria-label="Base de conhecimento">
+ <div class="files-workspace knowledge-workspace">
+  <div class="files-toolbar">
+   <div><span class="dashboard-section-kicker">DOCUMENTOS · EXTRAÇÃO REAL</span><h2>Base de conhecimento</h2><p>Envie PDF, DOCX, XLSX, CSV, PPTX ou imagens. A lista só mostra documentos gravados; sem envio, permanece vazia.</p></div>
+   <button class="dashboard-primary" id="knowledgeUploadButton" type="button">↑ Enviar documento</button>
+   <input id="knowledgeInput" type="file" hidden accept=".pdf,.docx,.xlsx,.csv,.pptx,.png,.jpg,.jpeg,.webp">
+  </div>
+  <div class="files-storage-note"><strong>Versões e setores</strong><span>Uma nova versão substitui o texto atual e guarda o histórico. Sem setor, o documento fica visível a quem estiver autenticado. Com setor, só membros reais desse setor e a Administração.</span></div>
+  <div class="files-filters knowledge-filters">
+   <input id="knowledgeSearch" type="search" placeholder="Pesquisar título ou texto extraído..." aria-label="Pesquisar na base de conhecimento">
+   <select id="knowledgeFormatFilter" aria-label="Filtrar por formato"><option value="">Todos os formatos</option><option value="pdf">PDF</option><option value="docx">DOCX</option><option value="xlsx">XLSX</option><option value="csv">CSV</option><option value="pptx">PPTX</option><option value="image">Imagens</option></select>
+   <select id="knowledgeSectorFilter" aria-label="Filtrar por setor"><option value="">Todos os setores visíveis</option><option value="none">Sem setor</option></select>
+   <select id="knowledgeExtractionFilter" aria-label="Filtrar por extração"><option value="">Qualquer extração</option><option value="extracted">Texto extraído</option><option value="empty">Sem texto extraível</option><option value="ocr_unavailable">OCR indisponível</option><option value="failed">Falha na extração</option></select>
+   <select id="knowledgeConflictFilter" aria-label="Filtrar conflitos"><option value="">Todos os documentos</option><option value="1">Somente com conflito</option></select>
+   <select id="knowledgeSectorInput" aria-label="Setor do próximo envio"><option value="">Sem setor</option></select>
+   <button class="memory-secondary" id="knowledgeRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="files-status" id="knowledgeStatus" role="status">Entre na sua conta para consultar a base de conhecimento.</div>
+  <div class="knowledge-conflicts" id="knowledgeConflicts" aria-live="polite"></div>
+  <div class="files-list" id="knowledgeList" aria-live="polite"><div class="files-empty"><strong>Nenhum documento na base de conhecimento</strong><p>Envie um PDF, DOCX, XLSX, CSV, PPTX ou imagem para começar. Esta lista não usa documentos de demonstração.</p></div></div>
  </div>
 </section>
 <section class="page" id="tools" aria-label="Ferramentas do workspace">
@@ -1817,6 +1847,112 @@ $('filesList').addEventListener('click',async event=>{
   finally{del.disabled=false}
  }
 });
+let knowledgeItems=[],knowledgeConflicts=[],knowledgeLibraryCount=0,knowledgeSearchTimer=null,knowledgeVersionTarget='';
+function knowledgeSetStatus(message,isError=false){const el=$('knowledgeStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
+function knowledgeFillSectors(sectors){
+ const filter=$('knowledgeSectorFilter'),input=$('knowledgeSectorInput');
+ const items=Array.isArray(sectors)?sectors:[];
+ if(filter){const current=filter.value;filter.replaceChildren();const all=document.createElement('option');all.value='';all.textContent='Todos os setores visíveis';const none=document.createElement('option');none.value='none';none.textContent='Sem setor';filter.append(all,none);items.forEach(sector=>{const option=document.createElement('option');option.value=sector.id;option.textContent=sector.name;filter.appendChild(option)});filter.value=[...filter.options].some(option=>option.value===current)?current:''}
+ if(input){const current=input.value;input.replaceChildren();const none=document.createElement('option');none.value='';none.textContent=items.length?'Sem setor':'Sem setor (nenhum setor cadastrado)';input.appendChild(none);items.forEach(sector=>{const option=document.createElement('option');option.value=sector.id;option.textContent=sector.name;input.appendChild(option)});input.value=[...input.options].some(option=>option.value===current)?current:''}
+}
+function knowledgeRenderConflicts(){
+ const box=$('knowledgeConflicts');if(!box)return;box.replaceChildren();
+ if(!knowledgeLibraryCount)return;
+ if(!knowledgeConflicts.length){const empty=document.createElement('div');empty.className='knowledge-conflict';empty.textContent='Nenhum conflito detectado entre os documentos visíveis.';box.appendChild(empty);return}
+ knowledgeConflicts.forEach(item=>{
+  const row=document.createElement('article');row.className='knowledge-conflict';
+  const title=document.createElement('strong');title.textContent=item.summary||'Conflito entre documentos';
+  const detail=document.createElement('p');detail.textContent=(item.evidence_a||'')+' ↔ '+(item.evidence_b||'');
+  row.append(title,detail);box.appendChild(row);
+ });
+}
+function knowledgeRender(){
+ const box=$('knowledgeList');if(!box)return;box.replaceChildren();
+ knowledgeRenderConflicts();
+ if(!knowledgeLibraryCount){const empty=document.createElement('div');empty.className='files-empty';const title=document.createElement('strong');title.textContent='Nenhum documento na base de conhecimento';const detail=document.createElement('p');detail.textContent='Envie um PDF, DOCX, XLSX, CSV, PPTX ou imagem para começar. Esta lista não usa documentos de demonstração.';empty.append(title,detail);box.appendChild(empty);return}
+ if(!knowledgeItems.length){const empty=document.createElement('div');empty.className='files-empty';const title=document.createElement('strong');title.textContent='Nenhum documento corresponde aos filtros';const detail=document.createElement('p');detail.textContent='Ajuste a busca ou os filtros. Nenhum resultado fictício é exibido.';empty.append(title,detail);box.appendChild(empty);return}
+ knowledgeItems.forEach(item=>{
+  const row=document.createElement('article');row.className='files-item';
+  const icon=document.createElement('div');icon.className='files-file-icon';icon.textContent=String(item.format||'doc').toUpperCase();
+  const main=document.createElement('div');main.className='files-item-main';
+  const name=document.createElement('strong');name.textContent=item.title||item.file_name||'Documento sem título';
+  const meta=document.createElement('p');
+  const sectorLabel=item.sector_id?(($('knowledgeSectorFilter')?.querySelector('option[value="'+item.sector_id+'"]')||{}).textContent||'Setor restrito'):'Sem setor';
+  meta.textContent=(item.file_name||'')+' · versão '+(item.current_version||1)+' · '+(item.extraction_status||'pending')+' · '+sectorLabel+(item.has_conflict?' · conflito detectado':'');
+  const preview=document.createElement('p');preview.className='knowledge-versions';preview.textContent=item.extracted_preview|| (item.extraction_detail||'Sem texto extraído.');
+  main.append(name,meta,preview);
+  const actions=document.createElement('div');actions.className='files-item-actions';
+  const download=document.createElement('button');download.type='button';download.className='memory-secondary';download.textContent='Baixar';download.dataset.knowledgeDownload=item.id;
+  const version=document.createElement('button');version.type='button';version.className='memory-secondary';version.textContent='Nova versão';version.dataset.knowledgeVersion=item.id;
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.knowledgeDelete=item.id;
+  actions.append(download,version,del);row.append(icon,main,actions);box.appendChild(row);
+ });
+}
+async function knowledgeLoad(){
+ if(!privateSessionReady()){knowledgeItems=[];knowledgeConflicts=[];knowledgeLibraryCount=0;knowledgeRender();knowledgeSetStatus('Entre na sua conta para consultar a base de conhecimento.',true);return}
+ knowledgeSetStatus('Consultando a base de conhecimento...');
+ const query=new URLSearchParams({
+  q:$('knowledgeSearch')?.value.trim()||'',
+  format:$('knowledgeFormatFilter')?.value||'',
+  sector_id:$('knowledgeSectorFilter')?.value||'',
+  extraction:$('knowledgeExtractionFilter')?.value||'',
+  conflicts:$('knowledgeConflictFilter')?.value||''
+ });
+ try{
+  const data=await adminRequest('/api/knowledge?'+query.toString());
+  knowledgeItems=Array.isArray(data.documents)?data.documents:[];
+  knowledgeConflicts=Array.isArray(data.conflicts)?data.conflicts:[];
+  knowledgeLibraryCount=Number(data.library_count)||0;
+  knowledgeFillSectors(data.sectors||[]);
+  knowledgeRender();
+  knowledgeSetStatus(knowledgeLibraryCount?(knowledgeItems.length+' documento(s) visível(is) de '+knowledgeLibraryCount+' gravado(s).'):'Nenhum documento na base de conhecimento.');
+ }catch(error){knowledgeItems=[];knowledgeConflicts=[];knowledgeLibraryCount=0;knowledgeRender();knowledgeSetStatus(error.message||'Não foi possível carregar a base de conhecimento.',true)}
+}
+$('knowledgeUploadButton')?.addEventListener('click',()=>{knowledgeVersionTarget='';$('knowledgeInput').click()});
+$('knowledgeInput')?.addEventListener('change',async()=>{
+ const file=$('knowledgeInput').files?.[0];if(!file)return;
+ if(file.size>8*1024*1024){knowledgeSetStatus('O arquivo excede o limite de 8 MB.',true);$('knowledgeInput').value='';return}
+ if(file.size===0){knowledgeSetStatus('O arquivo está vazio.',true);$('knowledgeInput').value='';return}
+ const button=$('knowledgeUploadButton');button.disabled=true;button.textContent='Enviando...';
+ knowledgeSetStatus((knowledgeVersionTarget?'Enviando nova versão de ':'Enviando ')+file.name+'...');
+ try{
+  const content_base64=await filesReadAsBase64(file);
+  const payload={file_name:file.name,mime_type:filesMime(file),content_base64,sector_id:$('knowledgeSectorInput')?.value||''};
+  if(knowledgeVersionTarget)payload.document_id=knowledgeVersionTarget;
+  const result=await adminRequest('/api/knowledge',{method:'POST',body:JSON.stringify(payload)});
+  knowledgeSetStatus('Documento gravado. Versão '+result.version+'. Extração: '+(result.extraction_status||'desconhecida')+'.');
+  $('knowledgeInput').value='';knowledgeVersionTarget='';await knowledgeLoad();
+ }catch(error){knowledgeSetStatus(error.message||'Não foi possível enviar o documento.',true)}
+ finally{button.disabled=false;button.textContent='↑ Enviar documento'}
+});
+$('knowledgeRefresh')?.addEventListener('click',knowledgeLoad);
+['knowledgeSearch','knowledgeFormatFilter','knowledgeSectorFilter','knowledgeExtractionFilter','knowledgeConflictFilter'].forEach(id=>{
+ $(id)?.addEventListener(id==='knowledgeSearch'?'input':'change',()=>{clearTimeout(knowledgeSearchTimer);knowledgeSearchTimer=setTimeout(knowledgeLoad,250)});
+});
+$('knowledgeList')?.addEventListener('click',async event=>{
+ const download=event.target.closest('[data-knowledge-download]'),version=event.target.closest('[data-knowledge-version]'),del=event.target.closest('[data-knowledge-delete]');
+ if(download){
+  const item=knowledgeItems.find(row=>String(row.id)===download.dataset.knowledgeDownload);if(!item)return;
+  download.disabled=true;
+  try{
+   const response=await fetch('/api/knowledge/download?id='+encodeURIComponent(item.id),{headers:privateAuthHeaders(),cache:'no-store'});
+   if(!response.ok){const error=await readApiJson(response,'Download da base',true);throw Error(error.error||'Download indisponível.')}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download=item.file_name||'alex-core-documento';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(error){knowledgeSetStatus(error.message||'Não foi possível baixar o documento.',true)}
+  finally{download.disabled=false}
+  return;
+ }
+ if(version){knowledgeVersionTarget=version.dataset.knowledgeVersion;$('knowledgeInput').click();return}
+ if(del){
+  const item=knowledgeItems.find(row=>String(row.id)===del.dataset.knowledgeDelete);if(!item)return;
+  if(!confirm('Excluir permanentemente "'+(item.title||item.file_name)+'" e todas as versões?'))return;
+  del.disabled=true;
+  try{await adminRequest('/api/knowledge?id='+encodeURIComponent(item.id),{method:'DELETE'});knowledgeSetStatus('Documento excluído.');await knowledgeLoad()}
+  catch(error){knowledgeSetStatus(error.message||'Não foi possível excluir o documento.',true)}
+  finally{del.disabled=false}
+ }
+});
 let agendaItems=[],agendaReminderItems=[];
 let agendaSearchTimer=null,agendaReminderTimer=null,agendaReminderRefreshTimer=null;
 const agendaNotified=new Set();
@@ -2133,9 +2269,9 @@ $('incidentsList').addEventListener('click',async event=>{
 });
 function showPage(id){
  if(['companion','characters'].includes(id))id='chat';
- if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='training'&&id!=='incidents'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='knowledge'&&id!=='agenda'&&id!=='training'&&id!=='incidents'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if(id==='agents'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
- if((id==='memory'||id==='projects'||id==='files'||id==='agenda'||id==='training'||id==='incidents')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
+ if((id==='memory'||id==='projects'||id==='files'||id==='knowledge'||id==='agenda'||id==='training'||id==='incidents')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='diagnostics')diagnosticsLoad().catch(()=>{});
@@ -2144,6 +2280,7 @@ function showPage(id){
  if(id==='memory'&&privateSessionReady()&&$('memoryList')){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='projects'&&privateSessionReady())projectsLoad();
  if(id==='files'&&privateSessionReady())filesLoad();
+ if(id==='knowledge'&&privateSessionReady())knowledgeLoad();
  if(id==='agenda'&&privateSessionReady())agendaLoad();
  if(id==='training'&&privateSessionReady())trainingLoad();
  if(id==='incidents'&&privateSessionReady())incidentsLoad();
@@ -2165,8 +2302,8 @@ function showPage(id){
   if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
  });
  $('eyebrow').textContent=admin?'ALEX CORE · ADMINISTRAÇÃO':login?'ALEX CORE · ACESSO PRIVADO':companion?'FRIEREN · COMPANHEIRA':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':id==='characters'?'ALEX CORE · PERSONAGENS':'ALEX CORE · INTELIGÊNCIA';
- $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',sectors:'Setores',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Catálogo, progresso e conclusão da sua conta.',incidents:'Registre e acompanhe ocorrências reais do núcleo.',indicators:'Métricas reais do workspace, sem números de demonstração.',reports:'Relatórios gerados a partir dos dados persistidos.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
+ $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',knowledge:'Base de conhecimento',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',sectors:'Setores',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',knowledge:'Documentos reais, versões, setores e conflitos detectados no texto extraído.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Catálogo, progresso e conclusão da sua conta.',incidents:'Registre e acompanhe ocorrências reais do núcleo.',indicators:'Métricas reais do workspace, sem números de demonstração.',reports:'Relatórios gerados a partir dos dados persistidos.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
@@ -2618,6 +2755,7 @@ const globalSearchModules=[
  {id:'projects',label:'Projetos',terms:['projeto','projetos']},
  {id:'memory',label:'Memória',terms:['memória','memoria','memórias','memorias']},
  {id:'files',label:'Arquivos',terms:['arquivo','arquivos','documentos']},
+ {id:'knowledge',label:'Base de conhecimento',terms:['conhecimento','base de conhecimento','biblioteca']},
  {id:'tools',label:'Ferramentas',terms:['ferramenta','ferramentas']},
  {id:'agents',label:'Agentes',terms:['agente','agentes','autopilot']},
  {id:'agenda',label:'Agenda',terms:['agenda','calendário','calendario']},

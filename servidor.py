@@ -42,6 +42,7 @@ import creator_core
 import research_core
 import evolution_core
 import knowledge_core
+import knowledge_library
 import character_core
 import frieren_persona
 import rpg_runtime
@@ -102,6 +103,8 @@ API_ROUTE_METHODS = {
     "/api/live/session": {"POST"},
     "/api/files/download": {"GET"},
     "/api/files": {"GET", "POST", "DELETE"},
+    "/api/knowledge/download": {"GET"},
+    "/api/knowledge": {"GET", "POST", "DELETE"},
     "/api/creative/assets": {"GET", "POST", "DELETE"},
     "/api/creative/assets/primary": {"POST"},
     "/api/creative/assets/review": {"POST"},
@@ -2643,6 +2646,14 @@ class Handler(BaseHTTPRequestHandler):
         DATA_OWNER.set("owner")
         return True
 
+    def knowledge_session(self):
+        user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
+        if user_token:
+            account = user_accounts.authenticate(user_token)
+            if account:
+                return {"kind": "account", "user_id": str(account.get("id") or "")}
+        return {"kind": "admin"}
+
     def handle_one_request(self):
         token = DATA_OWNER.set("owner")
         try:
@@ -2828,6 +2839,65 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print("[ALEX FILES] Listagem falhou: " + type(exc).__name__)
                 self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
+            return
+        if path == "/api/knowledge/download":
+            if not self.require_data_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            document_id = query.get("id", [""])[0][:100]
+            version_raw = query.get("version", [""])[0].strip()
+            if not document_id:
+                self.send_json(400, {"error": "Informe o identificador do documento."})
+                return
+            try:
+                version_number = int(version_raw) if version_raw else None
+                item = knowledge_library.get_version_file(self.knowledge_session(), document_id, version_number)
+                if not item:
+                    self.send_json(404, {"error": "Documento não encontrado."})
+                    return
+                raw = item["content"]
+                self.send_response(200)
+                self.send_header("Content-Type", item["mime_type"])
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(item["file_name"], safe=""))
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except knowledge_library.KnowledgeLibraryError as exc:
+                self.send_json(exc.status, {"error": str(exc)})
+            except Exception as exc:
+                print("[ALEX KB] Download falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível baixar o documento."})
+            return
+        if path == "/api/knowledge":
+            if not self.require_data_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                document_id = query.get("id", [""])[0][:100]
+                if document_id:
+                    item = knowledge_library.get_document(self.knowledge_session(), document_id)
+                    if not item:
+                        self.send_json(404, {"error": "Documento não encontrado."})
+                        return
+                    self.send_json(200, {"document": item})
+                    return
+                payload = knowledge_library.list_library(
+                    self.knowledge_session(),
+                    query.get("q", [""])[0],
+                    query.get("format", [""])[0],
+                    query.get("sector_id", [""])[0],
+                    query.get("extraction", [""])[0],
+                    query.get("conflicts", [""])[0] in ("1", "true", "yes"),
+                )
+                self.send_json(200, payload)
+            except knowledge_library.KnowledgeLibraryError as exc:
+                self.send_json(exc.status, {"error": str(exc)})
+            except Exception as exc:
+                print("[ALEX KB] Listagem falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "A base de conhecimento está indisponível."})
             return
         if path == "/api/creative/assets":
             if not self.require_access():
@@ -3451,7 +3521,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
             return
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/incidents", "/api/admin/sectors", "/api/admin/sector-members"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/knowledge", "/api/agenda", "/api/training", "/api/incidents", "/api/admin/sectors", "/api/admin/sector-members"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if path in ("/api/creative/assets", "/api/admin/sectors", "/api/admin/sector-members"):
@@ -3497,6 +3567,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_project(item_id)
             elif path == "/api/files":
                 deleted = db_delete_file(item_id)
+            elif path == "/api/knowledge":
+                deleted = knowledge_library.delete_document(self.knowledge_session(), item_id)
             elif path == "/api/agenda":
                 deleted = db_delete_agenda_item(item_id)
             elif path == "/api/training":
@@ -3749,17 +3821,17 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/incidents", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/knowledge", "/api/agenda", "/api/training", "/api/incidents", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
-        data_route = request_path in ("/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/incidents", "/api/characters", "/api/conversations")
+        data_route = request_path in ("/api/memory", "/api/projects", "/api/files", "/api/knowledge", "/api/agenda", "/api/training", "/api/incidents", "/api/characters", "/api/conversations")
         if data_route and not self.require_data_access():
             return
         if request_path not in ("/api/chat", "/api/voice/synthesize", "/api/frieren/action") and not data_route and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda", "/api/training", "/api/incidents")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/knowledge", "/api/agenda", "/api/training", "/api/incidents")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
@@ -3780,7 +3852,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/creative/assets", "/api/files") else MAX_BODY))
+        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/creative/assets", "/api/files", "/api/knowledge") else MAX_BODY))
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
@@ -4484,6 +4556,37 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
                     return
                 self.send_json(201, {"ok": True, "id": file_id})
+                return
+            if request_path == "/api/knowledge":
+                encoded = str(data.get("content_base64") or "")
+                if not encoded or len(encoded) > ((MAX_FILE_BYTES + 2) // 3) * 4 + 8:
+                    self.send_json(400, {"error": "O conteúdo do arquivo está vazio ou excede 8 MB."})
+                    return
+                try:
+                    raw_file = base64lib.b64decode(encoded, validate=True)
+                    if len(raw_file) > MAX_FILE_BYTES:
+                        raise ValueError("Cada arquivo pode ter no máximo 8 MB.")
+                except (ValueError, base64lib.binascii.Error):
+                    self.send_json(400, {"error": "O conteúdo do arquivo não está em base64 válido."})
+                    return
+                try:
+                    saved = knowledge_library.save_document(
+                        self.knowledge_session(),
+                        data.get("file_name", ""),
+                        data.get("mime_type", ""),
+                        raw_file,
+                        data.get("title", ""),
+                        data.get("sector_id", ""),
+                        data.get("document_id", ""),
+                    )
+                except knowledge_library.KnowledgeLibraryError as exc:
+                    self.send_json(exc.status, {"error": str(exc)[:200]})
+                    return
+                except Exception as exc:
+                    print("[ALEX KB] Upload falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "A base de conhecimento está indisponível."})
+                    return
+                self.send_json(201, {"ok": True, **saved})
                 return
             if request_path == "/api/memory":
                 try:

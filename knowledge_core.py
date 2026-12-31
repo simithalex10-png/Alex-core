@@ -398,6 +398,153 @@ def _tesseract_has_lang(code):
     return bool(re.search(r"^" + re.escape(code) + r"$", listing, re.M))
 
 
+_CLAIM_RE = re.compile(
+    r"\b(prazo|validade|meta|limite|estoque|quantidade|valor|sla|percentual|capacidade)\b"
+    r".{0,40}?"
+    r"(\d+(?:[.,]\d+)?)\s*"
+    r"(dias?|horas?|%|reais|kg|unidades?)?",
+    re.IGNORECASE,
+)
+_NEGATION_RE = re.compile(
+    r"\bn[aã]o\s+(?:é|e|deve|pode|permite|permitido|permitida)\s+(.{8,80})",
+    re.IGNORECASE,
+)
+_PERMISSION_RE = re.compile(
+    r"(?<!n[aã]o\s)\b(?:é|e|deve|pode|permite|permitido|permitida)\s+(.{8,80})",
+    re.IGNORECASE,
+)
+
+
+def extract_claims(text):
+    """Lê afirmações reais do texto extraído. Não inventa campos ausentes."""
+    source = re.sub(r"\s+", " ", str(text or "")).strip()
+    claims = []
+    if not source:
+        return claims
+    for match in _CLAIM_RE.finditer(source):
+        label = match.group(1).casefold()
+        number = match.group(2).replace(",", ".")
+        unit = (match.group(3) or "").casefold()
+        snippet = source[max(0, match.start() - 24):min(len(source), match.end() + 24)].strip()
+        claims.append({
+            "kind": "numeric",
+            "label": label,
+            "value": number + ((" " + unit) if unit else ""),
+            "snippet": snippet[:180],
+        })
+    for match in _NEGATION_RE.finditer(source):
+        phrase = re.sub(r"\s+", " ", match.group(1)).strip(" .;,:").casefold()
+        if phrase:
+            claims.append({
+                "kind": "negation",
+                "label": phrase[:80],
+                "value": "nao",
+                "snippet": match.group(0)[:180],
+            })
+    for match in _PERMISSION_RE.finditer(source):
+        phrase = re.sub(r"\s+", " ", match.group(1)).strip(" .;,:").casefold()
+        if phrase:
+            claims.append({
+                "kind": "permission",
+                "label": phrase[:80],
+                "value": "sim",
+                "snippet": match.group(0)[:180],
+            })
+    return claims
+
+
+def detect_document_conflicts(documents):
+    """Compara textos extraídos. Sem texto real, não declara conflito."""
+    prepared = []
+    for item in documents or []:
+        if not isinstance(item, dict):
+            continue
+        text = str(item.get("text") or item.get("extracted_text") or "").strip()
+        title = str(item.get("title") or "").strip()
+        doc_id = str(item.get("id") or "").strip()
+        if not doc_id:
+            continue
+        digest = ""
+        if text:
+            try:
+                digest = normalize_document(text)["digest"]
+            except ValueError:
+                digest = ""
+        prepared.append({
+            "id": doc_id,
+            "title": title,
+            "text": text,
+            "digest": digest,
+            "version": int(item.get("version") or item.get("current_version") or 1),
+            "claims": extract_claims(text) if text else [],
+        })
+    conflicts = []
+    seen = set()
+    for index, left in enumerate(prepared):
+        for right in prepared[index + 1:]:
+            pair = tuple(sorted((left["id"], right["id"])))
+            if left["digest"] and left["digest"] == right["digest"]:
+                continue
+            title_left = left["title"].casefold()
+            title_right = right["title"].casefold()
+            if title_left and title_left == title_right and left["digest"] and right["digest"] and left["digest"] != right["digest"]:
+                key = pair + ("same_title",)
+                if key not in seen:
+                    seen.add(key)
+                    conflicts.append({
+                        "document_a": left["id"],
+                        "document_b": right["id"],
+                        "version_a": left["version"],
+                        "version_b": right["version"],
+                        "kind": "same_title",
+                        "summary": "Dois documentos com o mesmo título têm textos extraídos diferentes.",
+                        "evidence_a": left["text"][:180],
+                        "evidence_b": right["text"][:180],
+                    })
+            left_numeric = {claim["label"]: claim for claim in left["claims"] if claim["kind"] == "numeric"}
+            right_numeric = {claim["label"]: claim for claim in right["claims"] if claim["kind"] == "numeric"}
+            for label, claim_a in left_numeric.items():
+                claim_b = right_numeric.get(label)
+                if not claim_b or claim_a["value"] == claim_b["value"]:
+                    continue
+                key = pair + ("numeric_claim", label)
+                if key in seen:
+                    continue
+                seen.add(key)
+                conflicts.append({
+                    "document_a": left["id"],
+                    "document_b": right["id"],
+                    "version_a": left["version"],
+                    "version_b": right["version"],
+                    "kind": "numeric_claim",
+                    "summary": "O campo \"" + label + "\" aparece com valores diferentes nos textos extraídos.",
+                    "evidence_a": claim_a["snippet"],
+                    "evidence_b": claim_b["snippet"],
+                })
+            left_neg = {claim["label"] for claim in left["claims"] if claim["kind"] == "negation"}
+            right_neg = {claim["label"] for claim in right["claims"] if claim["kind"] == "negation"}
+            left_perm = {claim["label"] for claim in left["claims"] if claim["kind"] == "permission"}
+            right_perm = {claim["label"] for claim in right["claims"] if claim["kind"] == "permission"}
+            for phrase in (left_neg & right_perm) | (right_neg & left_perm):
+                key = pair + ("permission", phrase)
+                if key in seen:
+                    continue
+                seen.add(key)
+                evidence_left = next((claim["snippet"] for claim in left["claims"] if claim["label"] == phrase), left["text"][:180])
+                evidence_right = next((claim["snippet"] for claim in right["claims"] if claim["label"] == phrase), right["text"][:180])
+                conflicts.append({
+                    "document_a": left["id"],
+                    "document_b": right["id"],
+                    "version_a": left["version"],
+                    "version_b": right["version"],
+                    "kind": "permission",
+                    "summary": "Um documento afirma e o outro nega a mesma permissão no texto extraído.",
+                    "evidence_a": evidence_left,
+                    "evidence_b": evidence_right,
+                })
+    return conflicts
+
+
 def _extract_zip(raw):
     total = [0]
     chunks = []
