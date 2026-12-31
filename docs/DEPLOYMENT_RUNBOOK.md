@@ -32,7 +32,7 @@ O smoke de produção só deve ser repetido depois que o Render publicar a `main
 
 Auditoria de 31/12/2026, 09:35 UTC:
 
-- `main` naquela verificação: `15ee95ae610677ac9da9da2ea2dbf6b746f039c7` (merge da PR #157). A `main` atual, após a PR #173, é `ef55d4286c4d4dd770d78df37a43190130fb0bfe`.
+- `main` naquela verificação: `15ee95ae610677ac9da9da2ea2dbf6b746f039c7` (merge da PR #157). A `main` atual, após a PR #174, é `50f7f453763878c47e5ca1044d4005c05b8b3920`.
 - CI de push de `15ee95a`: sucesso (`Validate ALEX CORE`, run 52940255066).
 - Produção: `GET /health` retornou HTTP 200 com `{"status":"ok","service":"ALEX CORE"}`, sem campo `commit`.
 - `index.html` e `alex-core-redesign.css` publicados coincidem com o commit `ae68dc74400fd41338227e541ae9959f7031a747`, não com a `main` atual.

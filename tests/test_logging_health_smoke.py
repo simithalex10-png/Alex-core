@@ -109,6 +109,8 @@ class LoggingHealthSmokeTests(unittest.TestCase):
         self.assertIn("permissions:", workflow)
         self.assertIn("ALEX_TEST_DATABASE_URL:", workflow)
         self.assertIn("image: postgres:16", workflow)
+        self.assertIn("node tests/browser_account_isolation.mjs", workflow)
+        self.assertIn("node tests/browser_smoke.mjs", workflow)
 
 
 if __name__ == "__main__":
