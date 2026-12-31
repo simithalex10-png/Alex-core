@@ -245,19 +245,37 @@ class UIContractTests(unittest.TestCase):
             "adminRequest('/api/provider-telemetry?limit=50')",
             "adminRequest('/api/status')",
             "adminRequest('/api/agents/worker')",
+            "adminRequest('/api/incidents')",
+            "adminRequest('/api/training')",
+            "adminRequest('/api/files')",
             "dashboardRenderConversations(conversations)",
+            "dashboardRenderIncidents(openIncidents,requests[8].status!=='fulfilled')",
+            "dashboardRenderTrainings(trainings,requests[9].status!=='fulfilled')",
+            "dashboardRenderDocuments(documents,requests[10].status!=='fulfilled')",
             "dashboardRenderTasks(tasks)",
             "dashboardRenderModels(telemetry)",
             "dashboardSetService('database'",
+            "if(!privateSessionReady())",
+            "const adminReady=adminSessionReady()",
+            "function adminSessionReady()",
             "async function diagnosticsLoad()",
             "fetch('/api/diagnostics'",
         ):
             self.assertIn(marker, html)
         for marker in ("dashboardKpiConversations", "dashboardKpiProjects", "dashboardKpiMemories",
-                       "dashboardKpiAgents", "dashboardKpiUsage", "dashboardServiceSummary"):
+                       "dashboardKpiOpenIncidents", "dashboardKpiTrainings", "dashboardKpiDocuments",
+                       "dashboardKpiAgents", "dashboardKpiUsage", "dashboardServiceSummary",
+                       "dashboardIncidentList", "dashboardTrainingList", "dashboardDocumentList"):
             self.assertIn('id="' + marker + '"', html)
+        self.assertIn("Visão geral", html)
+        self.assertIn("Nenhuma ocorrência aberta", html)
+        self.assertIn("Nenhum treinamento registrado", html)
+        self.assertIn("Nenhum documento registrado", html)
+        self.assertIn("Esta lista não usa dados de demonstração.", html)
         self.assertNotIn("1,247", html)
         self.assertNotIn("98.2%", html)
+        self.assertNotIn("1.846", html)
+        self.assertNotIn("2.4M", html)
 
     def test_character_sync_keeps_legacy_data_but_does_not_restore_frieren_as_default(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")

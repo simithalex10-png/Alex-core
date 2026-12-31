@@ -47,6 +47,22 @@ try {
   const pageA = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   await registerAndLogin(pageA, userA, password);
   await saveMemory(pageA, secret);
+  const createdIncident = await pageA.evaluate(async (title) => {
+    const token = sessionStorage.getItem("alex_user_session");
+    const response = await fetch("/api/incidents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Alex-User-Session": token },
+      body: JSON.stringify({ title, description: "somente a conta A", severity: "high", status: "open" })
+    });
+    return { status: response.status, body: await response.json() };
+  }, secret);
+  assert.equal(createdIncident.status, 201, "account A must persist an open incident");
+  await pageA.locator('.nav button[data-page="dashboard"]').click();
+  await pageA.locator("#dashboard.page.active").waitFor({ state: "visible" });
+  await pageA.locator("#dashboardRefresh").click();
+  await pageA.waitForFunction(() => document.querySelector("#dashboardKpiOpenIncidents")?.textContent === "1");
+  assert.equal(await pageA.locator("#dashboardIncidentList").getByText(secret).count(), 1,
+    "account A dashboard must show its own open incident");
   const conversation = await pageA.evaluate(async (text) => {
     const token = sessionStorage.getItem("alex_user_session");
     const response = await fetch("/api/conversations", {
@@ -64,6 +80,14 @@ try {
 
   const pageB = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   await registerAndLogin(pageB, userB, password);
+  await pageB.locator('.nav button[data-page="dashboard"]').click();
+  await pageB.locator("#dashboard.page.active").waitFor({ state: "visible" });
+  await pageB.locator("#dashboardRefresh").click();
+  await pageB.waitForFunction(() => document.querySelector("#dashboardKpiOpenIncidents")?.textContent === "0");
+  assert.equal(await pageB.locator("#dashboardIncidentList").getByText(secret).count(), 0,
+    "account B dashboard must not show account A incidents");
+  assert.equal(await pageB.locator("#dashboardIncidentList").getByText("Nenhuma ocorrência aberta").count(), 1,
+    "account B dashboard must show an empty state when it has no open incidents");
   const memory = pageB.locator('.nav button[data-page="memory"]');
   if (!(await memory.isVisible())) await pageB.locator("#mobileMenuToggle").click();
   await memory.click();
