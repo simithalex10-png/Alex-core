@@ -1496,7 +1496,7 @@ async function talk(message,target='chat'){
   else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila')}
    if(voiceOn)speak(answer)
  }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
- finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().catch(expireAdminSession)}
+ finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().then(()=>{if(pendingProtectedPage){const destination=pendingProtectedPage;pendingProtectedPage='';showPage(destination)}}).catch(expireAdminSession)}
 }
 $('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
 async function speakWithBrowser(text){
