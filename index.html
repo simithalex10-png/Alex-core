@@ -717,10 +717,15 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </section>
 <section class="page" id="admin">
  <div class="panel">
-  <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>⌘ Frieren Administrador</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
+  <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>ALEX CORE · Administração</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
-  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div><div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div><div class="admin-section-title" style="margin-top:18px"><div><h3>Roteamento inteligente</h3><p>Escolha automática por saúde e latência, com failover e cooldown temporário.</p></div><button class="btn" id="refreshGatewayStatus" type="button">Atualizar roteamento</button></div><div id="gatewayRoutingList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
-  <div class="admin-integrations">
+  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div>
+  <div class="admin-integrations database-backup-panel">
+   <div class="admin-section-title"><div><h3>Backup do PostgreSQL</h3><p>Gera uma cópia completa, valida o arquivo com pg_restore e calcula o SHA-256 antes do download.</p></div><button class="btn primary" id="downloadDatabaseBackup" type="button">↓ Baixar backup verificado</button></div>
+   <p id="databaseBackupStatus" class="database-backup-status" role="status" aria-live="polite">Nenhum backup foi baixado nesta sessão. Guarde a cópia fora do Render.</p>
+  </div>
+  <div class="admin-integrations"><div class="admin-section-title"><div><h3>Integrações do núcleo</h3><p>Estado informado pelo servidor. Chaves e valores secretos nunca são exibidos.</p></div><span class="tag">STATUS AO VIVO</span></div><div id="providerList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div><div class="admin-section-title" style="margin-top:18px"><div><h3>Roteamento inteligente</h3><p>Escolha automática por saúde e latência, com failover e cooldown temporário.</p></div><button class="btn" id="refreshGatewayStatus" type="button">Atualizar roteamento</button></div><div id="gatewayRoutingList" class="provider-list"><div class="provider-row">Aguardando autenticação…</div></div></div>
+  <div class="admin-integrations legacy-frieren-admin">
   <div class="admin-integrations"><div class="admin-section-title"><div><h3>Private Studio · Editor 3D</h3><p>Editor independente, protegido por sessão administrativa. Modelos e configurações ficam no aparelho.</p></div><a class="btn primary" href="/private-character-editor.html" target="_blank" rel="noopener">Abrir Editor 3D privado ↗</a></div></div>
    <div class="admin-section-title"><div><h3>Frieren · Modo Criador Privado</h3><p>Conversa exclusiva da Administração autenticada. O chat público e a personagem pública não recebem este contexto.</p></div><span class="tag">PRIVADO</span></div>
    <div class="chat-toolbar"><select class="select" id="creatorProvider" aria-label="Modelo do Modo Criador"><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option></select></div>
@@ -729,7 +734,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <p class="foot" id="creatorStatus">Selecione um provedor conectado. Tarefas persistentes e ferramentas são gerenciadas no painel de agentes.</p>
   </div>
   <div class="admin-integrations" id="adultPrivateArea">
-   <div class="admin-section-title"><div><h3>Chat adulto privado</h3><p>Ambiente independente, acessível somente nesta Administração autenticada. Não compartilha identidade ou memória com Frieren.</p></div><span class="tag">NAMESPACE ISOLADO</span></div>
+   <div class="admin-section-title"><div><h3>Chat adulto privado</h3><p>Ambiente independente, acessível somente nesta Administração autenticada. Não compartilha identidade ou memória com o workspace principal.</p></div><span class="tag">NAMESPACE ISOLADO</span></div>
    <div class="chat-toolbar"><select class="select" id="adultProvider" aria-label="Provedor do chat adulto"><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option></select><span class="foot">A resposta depende das capacidades e políticas do provedor.</span></div>
    <div id="adultMessages" class="chat" style="min-height:220px;max-height:420px" aria-live="polite"><div class="message ai">Chat adulto privado. Histórico separado do chat principal e dos personagens.</div></div>
    <form id="adultChatForm" class="composer" style="margin-top:12px"><input id="adultPrompt" maxlength="5000" autocomplete="off" placeholder="Converse neste ambiente privado..." aria-label="Mensagem para o chat adulto privado"><button class="btn primary" id="adultSend" type="submit">Enviar</button></form>
@@ -2146,6 +2151,28 @@ $('accessForm').addEventListener('submit',async e=>{
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
+
+$('downloadDatabaseBackup').addEventListener('click',async()=>{
+ const button=$('downloadDatabaseBackup'),status=$('databaseBackupStatus');
+ if(!adminAuth||!accessPassword){status.textContent='Entre novamente na Administração para gerar o backup.';return}
+ button.disabled=true;button.textContent='Gerando backup…';status.textContent='Conectando ao PostgreSQL e validando o arquivo…';
+ try{
+  const response=await fetch('/api/admin/database/backup',{method:'GET',headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+  if(!response.ok){let message='O servidor não conseguiu gerar o backup.';try{const payload=await readApiJson(response);message=payload.error||message}catch(error){message=error.message||message}throw Error(message)}
+  if(response.headers.get('X-Backup-Verified')!=='true')throw Error('O servidor não confirmou a validação do backup.');
+  const blob=await response.blob();if(!blob.size)throw Error('O arquivo de backup recebido está vazio.');
+  const disposition=response.headers.get('Content-Disposition')||'';
+  const match=disposition.match(/filename="?([^";]+)"?/i);
+  const filename=match?.[1]||'alex-core-backup.zip';
+  const objectUrl=URL.createObjectURL(blob),anchor=document.createElement('a');
+  anchor.href=objectUrl;anchor.download=filename;document.body.appendChild(anchor);anchor.click();anchor.remove();
+  setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+  const checksum=response.headers.get('X-Backup-SHA256')||'não informado';
+  status.textContent='Backup verificado e baixado. SHA-256: '+checksum+'. Guarde o ZIP fora do Render.';
+  toast('Backup PostgreSQL verificado e baixado.');
+ }catch(error){status.textContent=error.message||'Falha ao gerar o backup.';toast('Falha ao gerar backup.')}
+ finally{button.disabled=false;button.textContent='↓ Baixar backup verificado'}
+});
 $('logoutButton').addEventListener('click',()=>{
  accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}
  adminAuth=false;lastStatus=null;dashboardLoadedAt=0;dashboardLoading=false;

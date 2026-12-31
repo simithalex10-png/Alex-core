@@ -212,5 +212,20 @@ class UIContractTests(unittest.TestCase):
 
 
 
+    def test_admin_database_backup_ui_is_authenticated_and_verified(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
+        self.assertIn('id="downloadDatabaseBackup"', html)
+        self.assertIn('id="databaseBackupStatus"', html)
+        self.assertIn("fetch('/api/admin/database/backup'", html)
+        self.assertIn("'X-Alex-Session':accessPassword", html)
+        self.assertIn("X-Backup-Verified", html)
+        self.assertIn("X-Backup-SHA256", html)
+        self.assertIn("legacy-frieren-admin", html)
+        self.assertIn(".legacy-frieren-admin{display:none!important}", css)
+        self.assertNotIn("Frieren Administrador", html)
+
+
+
 if __name__ == "__main__":
     unittest.main()

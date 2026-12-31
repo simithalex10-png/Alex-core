@@ -2185,3 +2185,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  .global-search-wrap.search-expanded .global-search kbd{display:none}
 }
 .notification-count[hidden]{display:none}
+
+/* Private database recovery controls and preserved legacy character tooling. */
+.legacy-frieren-admin{display:none!important}
+.database-backup-panel{margin-top:14px;padding:16px;border:1px solid #26394c;border-radius:10px;background:#0d1926}
+.database-backup-panel .admin-section-title{align-items:center}
+.database-backup-panel .admin-section-title h3{color:#f3f6fa}
+.database-backup-panel .admin-section-title p{max-width:560px;color:#94a3b8;line-height:1.55}
+.database-backup-status{margin:12px 0 0;color:#94a3b8;font-size:10px;line-height:1.6;overflow-wrap:anywhere}
+#downloadDatabaseBackup:disabled{opacity:.65;cursor:wait}
+@media(max-width:760px){
+ .database-backup-panel{padding:13px}
+ .database-backup-panel .admin-section-title{align-items:flex-start;flex-direction:column}
+ #downloadDatabaseBackup{width:100%;min-height:46px}
+}

@@ -46,6 +46,7 @@ import cinematic_core
 import creative_agents
 import video_engine
 import asset_storage
+import database_backup
 import gpu_jobs
 import gpu_pool
 
@@ -175,6 +176,7 @@ def remote_chat(provider, messages):
 
 
 DB_LOCK = threading.Lock()
+BACKUP_LOCK = threading.Lock()
 DB_SCHEMA_READY = False
 
 
@@ -271,6 +273,16 @@ def db_connect():
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
     return psycopg.connect(url, connect_timeout=8, row_factory=dict_row)
+
+def get_database_server_version():
+    """Return PostgreSQL server_version_num without exposing connection details."""
+    with db_connect() as connection:
+        with connection.cursor() as cursor:
+            cursor.execute("SHOW server_version_num")
+            row = cursor.fetchone()
+    value = row.get("server_version_num") if isinstance(row, dict) else row[0]
+    return int(value)
+
 
 def ensure_db_schema():
     global DB_SCHEMA_READY
@@ -1054,8 +1066,8 @@ def record_auth_attempt(client_ip, success, now=None):
 
 def record_security_audit(event, outcome, client_ip="", path="", method=""):
     """Persist only allowlisted security metadata; never store request bodies, passwords or tokens."""
-    allowed_events = {"admin_login", "admin_api_access"}
-    allowed_outcomes = {"success", "failure", "throttled", "allowed", "denied"}
+    allowed_events = {"admin_login", "admin_api_access", "database_backup_download"}
+    allowed_outcomes = {"success", "failure", "throttled", "allowed", "denied", "interrupted"}
     safe_event = str(event or "")
     safe_outcome = str(outcome or "")
     if safe_event not in allowed_events:
@@ -1210,6 +1222,83 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
+    def handle_database_backup(self):
+        if self.command != "GET":
+            self.send_json(405, {"error": "Use GET para baixar o backup."})
+            return
+        if not self.require_access():
+            return
+        database_url = os.environ.get("DATABASE_URL", "").strip()
+        if not database_url:
+            self.send_json(503, {"error": "DATABASE_URL não está configurada no servidor."})
+            return
+        if not BACKUP_LOCK.acquire(blocking=False):
+            self.send_json(409, {"error": "Já existe um backup em andamento. Aguarde a conclusão."})
+            return
+
+        temp_dir = None
+        headers_sent = False
+        request_path = "/api/admin/database/backup"
+
+        def audit(outcome):
+            try:
+                record_security_audit(
+                    "database_backup_download", outcome,
+                    client_ip_for_request(self), request_path, self.command
+                )
+            except Exception:
+                pass
+
+        try:
+            server_version_num = get_database_server_version()
+            temp_dir, archive_path, manifest = database_backup.prepare_backup_archive(
+                database_url, server_version_num
+            )
+            size = os.path.getsize(archive_path)
+            filename = "alex-core-backup-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + "Z.zip"
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(size))
+            self.send_header("Content-Disposition", 'attachment; filename="' + filename + '"')
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Backup-Verified", "true")
+            self.send_header("X-Backup-SHA256", manifest["dump_sha256"])
+            self.send_header("X-Backup-Database-Version", manifest["server_version"])
+            self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
+            self.end_headers()
+            headers_sent = True
+            with open(archive_path, "rb") as source:
+                while True:
+                    chunk = source.read(64 * 1024)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+            self.wfile.flush()
+            audit("success")
+            print("[ALEX BACKUP] Backup PostgreSQL verificado e entregue; SHA-256 " + manifest["dump_sha256"], flush=True)
+        except (BrokenPipeError, ConnectionResetError):
+            audit("interrupted")
+            print("[ALEX BACKUP] Download interrompido pelo cliente.", flush=True)
+        except database_backup.DatabaseBackupError as exc:
+            audit("failure")
+            if not headers_sent:
+                self.send_json(exc.status, {"error": str(exc)})
+            else:
+                print("[ALEX BACKUP] Falha durante o envio do arquivo.", flush=True)
+        except Exception as exc:
+            audit("failure")
+            print("[ALEX BACKUP] Falha no backup: " + type(exc).__name__, flush=True)
+            if not headers_sent:
+                self.send_json(503, {"error": "Não foi possível gerar e validar o backup do PostgreSQL."})
+        finally:
+            if temp_dir is not None:
+                try:
+                    temp_dir.cleanup()
+                except Exception:
+                    pass
+            BACKUP_LOCK.release()
+
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/mcp":
@@ -1221,6 +1310,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/health":
             self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
+            return
+        if path == "/api/admin/database/backup":
+            self.handle_database_backup()
             return
         if path == "/api/live/voices":
             if not self.allow_chat_request():
@@ -2865,6 +2957,9 @@ def main():
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
+    backup_tools = database_backup.client_tool_status()
+    print("[ALEX BACKUP] pg_dump=" + str(backup_tools.get("pg_dump") or "indisponível") +
+          "; pg_restore=" + str(backup_tools.get("pg_restore") or "indisponível"), flush=True)
     print("ALEX CORE iniciado em " + host + ":" + str(port))
     try:
         server.serve_forever()

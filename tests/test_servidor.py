@@ -1,6 +1,10 @@
 import json
 import base64
+import hashlib
+import io
 import os
+import tempfile
+import zipfile
 import threading
 import unittest
 import urllib.error
@@ -1153,6 +1157,72 @@ class CoreApiTests(unittest.TestCase):
                 self.assertEqual(response.code, 503)
                 body = json.loads(response.read().decode("utf-8"))
                 self.assertIn("Gemini", body["error"])
+
+
+    def test_database_backup_requires_admin_session(self):
+        with patch("servidor.database_backup.prepare_backup_archive") as prepare:
+            status, payload = self.request("/api/admin/database/backup")
+        self.assertEqual(status, 401)
+        self.assertIn("Acesso protegido", payload["error"])
+        prepare.assert_not_called()
+
+    def test_database_backup_requires_database_url(self):
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        status, payload = self.request(
+            "/api/admin/database/backup",
+            headers={"X-Alex-Session": token},
+        )
+        self.assertEqual(status, 503)
+        self.assertIn("DATABASE_URL", payload["error"])
+
+    def test_database_backup_streams_verified_archive_and_checksum(self):
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        temporary = tempfile.TemporaryDirectory(prefix="alex-backup-route-test-")
+        archive_path = os.path.join(temporary.name, "test.zip")
+        with zipfile.ZipFile(archive_path, "w") as archive:
+            archive.writestr("database.dump", b"verified-test-dump")
+            archive.writestr("manifest.json", '{"verified":true}')
+        manifest = {"dump_sha256": hashlib.sha256(b"verified-test-dump").hexdigest(), "server_version": "18.0"}
+        try:
+            with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test/alex_core_memory"}, clear=False), \
+                 patch("servidor.get_database_server_version", return_value=180000), \
+                 patch("servidor.database_backup.prepare_backup_archive", return_value=(temporary, archive_path, manifest)) as prepare, \
+                 patch("servidor.record_security_audit"):
+                req = urllib.request.Request(
+                    self.base + "/api/admin/database/backup",
+                    headers={"X-Alex-Session": token},
+                )
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    body = response.read()
+                    self.assertEqual(response.status, 200)
+                    self.assertEqual(response.headers.get("Content-Type"), "application/zip")
+                    self.assertEqual(response.headers.get("X-Backup-Verified"), "true")
+                    self.assertEqual(response.headers.get("X-Backup-SHA256"), manifest["dump_sha256"])
+                    self.assertEqual(response.headers.get("X-Backup-Database-Version"), "18.0")
+                    self.assertIn("alex-core-backup-", response.headers.get("Content-Disposition", ""))
+                with zipfile.ZipFile(io.BytesIO(body)) as archive:
+                    self.assertEqual(archive.read("database.dump"), b"verified-test-dump")
+                prepare.assert_called_once_with("postgresql://test/alex_core_memory", 180000)
+            self.assertFalse(os.path.exists(temporary.name), "temporary backup files must be removed after download")
+        finally:
+            temporary.cleanup()
+
+    def test_database_backup_rejects_head_without_running_pg_dump(self):
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}, clear=False), \
+             patch("servidor.database_backup.prepare_backup_archive") as prepare:
+            req = urllib.request.Request(
+                self.base + "/api/admin/database/backup",
+                method="HEAD",
+                headers={"X-Alex-Session": token},
+            )
+            try:
+                urllib.request.urlopen(req, timeout=5)
+                self.fail("HEAD não deve gerar um backup.")
+            except urllib.error.HTTPError as response:
+                self.assertEqual(response.code, 405)
+        prepare.assert_not_called()
+
 
 
 if __name__ == "__main__":
