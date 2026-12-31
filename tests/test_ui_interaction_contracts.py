@@ -54,7 +54,7 @@ class UIInteractionContractTests(unittest.TestCase):
         self.assertTrue(self.parser.nav_targets)
         self.assertTrue(self.parser.nav_targets.issubset(self.parser.sections))
         self.assertTrue(
-            {"dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings", "admin"}
+            {"dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings", "sectors", "admin"}
             .issubset(self.parser.nav_targets)
         )
 
