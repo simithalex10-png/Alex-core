@@ -154,5 +154,44 @@ class UIContractTests(unittest.TestCase):
 
 
 
+    def test_memory_module_uses_the_professional_namespace(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("character_id:activeCharacterId||'alex-core-default',q:", html)
+        self.assertIn("const payload={character_id:activeCharacterId||'alex-core-default',content:", html)
+        self.assertNotIn("character_id:'frieren-default',q:", html)
+        self.assertNotIn("const payload={character_id:'frieren-default',content:", html)
+
+    def test_dashboard_uses_real_authenticated_data_sources(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            "async function dashboardLoad(force=false)",
+            "adminRequest('/api/conversations?character_id='+character)",
+            "adminRequest('/api/projects')",
+            "adminRequest('/api/memory?character_id='+character)",
+            "adminRequest('/api/agents/tasks')",
+            "adminRequest('/api/provider-telemetry?limit=50')",
+            "adminRequest('/api/status')",
+            "adminRequest('/api/agents/worker')",
+            "dashboardRenderConversations(conversations)",
+            "dashboardRenderTasks(tasks)",
+            "dashboardRenderModels(telemetry)",
+            "dashboardSetService('database'",
+        ):
+            self.assertIn(marker, html)
+        for marker in ("dashboardKpiConversations", "dashboardKpiProjects", "dashboardKpiMemories",
+                       "dashboardKpiAgents", "dashboardKpiUsage", "dashboardServiceSummary"):
+            self.assertIn('id="' + marker + '"', html)
+        self.assertNotIn("1,247", html)
+        self.assertNotIn("98.2%", html)
+
+    def test_character_sync_keeps_legacy_data_but_does_not_restore_frieren_as_default(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertIn("remoteCharacters.filter(x=>x.id!=='frieren-default')", html)
+        self.assertIn("legacyCharacters.filter(item=>!characters.some(character=>character.id===item.id))", html)
+        self.assertIn("activeCharacterId='alex-core-default'", html)
+        self.assertIn("activeCharacterId='alex-core-default';", html)
+
+
+
 if __name__ == "__main__":
     unittest.main()
