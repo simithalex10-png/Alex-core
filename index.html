@@ -1390,8 +1390,8 @@ $('filesList').addEventListener('click',async event=>{
   finally{del.disabled=false}
  }
 });
-let agendaItems=[];
-let agendaSearchTimer=null,agendaReminderTimer=null;
+let agendaItems=[],agendaReminderItems=[];
+let agendaSearchTimer=null,agendaReminderTimer=null,agendaReminderRefreshTimer=null;
 const agendaNotified=new Set();
 function agendaSetStatus(message,isError=false){const el=$('agendaStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
 function agendaLocalInput(value){
@@ -1436,6 +1436,7 @@ async function agendaLoad(){
  try{
   const data=await adminRequest('/api/agenda?'+query.toString());
   agendaItems=Array.isArray(data.items)?data.items:[];
+  await agendaLoadReminderItems();
   agendaRender();agendaSetStatus(agendaItems.length+' compromisso(s) encontrado(s).');
   agendaCheckReminders();agendaStartReminderLoop();
  }catch(error){agendaItems=[];agendaRender();agendaSetStatus(error.message||'Não foi possível carregar a agenda.',true)}
@@ -1492,19 +1493,28 @@ $('agendaList').addEventListener('click',async event=>{
   finally{button.disabled=false}
  }
 });
+async function agendaLoadReminderItems(){
+ if(!adminAuth||!accessPassword)return;
+ const from=new Date().toISOString(),to=new Date(Date.now()+31*24*60*60*1000).toISOString();
+ const data=await adminRequest('/api/agenda?status=scheduled&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
+ agendaReminderItems=Array.isArray(data.items)?data.items:[];
+}
 function agendaCheckReminders(){
  const now=Date.now();
- agendaItems.forEach(item=>{
+ agendaReminderItems.forEach(item=>{
   if(item.status!=='scheduled'||!Number(item.reminder_minutes))return;
   const start=new Date(item.starts_at).getTime(),notifyAt=start-Number(item.reminder_minutes)*60000;
   if(now>=notifyAt&&now<start&&!agendaNotified.has(item.id)){
-   agendaNotified.add(item.id);const message='Lembrete: '+item.title+' começa '+agendaReminderLabel(item.reminder_minutes)+'.';
+   agendaNotified.add(item.id);const message='Lembrete: '+item.title+' está próximo. Começa às '+agendaFormatDate(item.starts_at)+'.';
    toast(message);
    if('Notification'in window&&Notification.permission==='granted')new Notification('ALEX CORE · Agenda',{body:message,tag:'agenda-'+item.id});
   }
  });
 }
-function agendaStartReminderLoop(){if(agendaReminderTimer)return;agendaReminderTimer=setInterval(agendaCheckReminders,30000)}
+function agendaStartReminderLoop(){
+ if(!agendaReminderTimer)agendaReminderTimer=setInterval(agendaCheckReminders,30000);
+ if(!agendaReminderRefreshTimer)agendaReminderRefreshTimer=setInterval(()=>agendaLoadReminderItems().catch(()=>{}),300000);
+}
 $('agendaEnableAlerts').addEventListener('click',async()=>{
  if(!('Notification'in window)){toast('Este navegador não oferece notificações do sistema.');return}
  try{const permission=await Notification.requestPermission();toast(permission==='granted'?'Alertas do navegador ativados.':'Permissão de notificações não concedida.');agendaCheckReminders()}
