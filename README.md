@@ -36,20 +36,20 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 ## Variáveis de ambiente
 
-A síntese neural padrão usa `gemini-3.8-flash-tts` pela Gemini API Interactions (`v1beta`) e aceita `GEMINI_API_KEY` ou a variável legada `Key.grmini`, já reconhecida pelo servidor. Não exige service account nem projeto Google Cloud para sintetizar áudio. O modelo pode exigir conta verificada, acesso habilitado e cobrança ativa no Google AI Studio; erros 403/429 são apresentados sem expor a chave. Se o provedor não liberar o modelo, a interface informa que está usando a voz pt-BR do navegador como alternativa. A criação opcional de uma identidade feminina original com Gemini Voice Design continua sendo uma operação separada e potencialmente cobrada: confira os preços e execute explicitamente `python create_frieren_voice.py --confirm-billed-operation`; essa operação de design ainda exige credenciais Google Cloud/Vertex AI e não ocorre automaticamente.
+A síntese principal usa `gemini-3.8-flash-tts` por `generateContent` no Vertex AI e exige OAuth, `GOOGLE_CLOUD_PROJECT`, Vertex AI API habilitada, billing e uma credencial Google Cloud com permissão `aiplatform.endpoints.predict`. O adaptador aceita `GOOGLE_SERVICE_ACCOUNT_JSON` ou Application Default Credentials. Se Vertex AI não estiver configurado ou estiver indisponível, o servidor tenta o fallback `gemini-2.5-flash-preview-tts` pela Gemini Developer API com `GEMINI_API_KEY` ou a variável legada `Key.grmini`; o acesso ao modelo e a cota dependem da conta. Se os dois provedores falharem, a interface usa a voz pt-BR disponível no navegador. O Gemini 3.8 TTS **não usa Interactions API**. A criação opcional de uma voz original com Gemini Voice Design é uma operação separada e potencialmente cobrada: confira os preços e execute explicitamente `python create_frieren_voice.py --confirm-billed-operation`; ela também exige credenciais Google Cloud/Vertex AI e nunca ocorre automaticamente.
 
 | Variável | Uso |
 |---|---|
 | `ALEX_ACCESS_PASSWORD_HASH` | Hash Argon2id da senha administrativa; obrigatório |
 | `ALEX_SESSION_SIGNING_KEY` | Segredo aleatório independente, com pelo menos 32 caracteres; obrigatório |
 | `ALEX_ACCESS_PASSWORD` | Variável legada ignorada; remova somente após confirmar o novo deploy e validar o login Argon2id |
-| `GEMINI_API_KEY` | Chave do Google Gemini (texto, imagens e TTS) |
+| `GEMINI_API_KEY` | Chave Gemini para chat, imagens e fallback TTS 2.5 |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
-| `GEMINI_TTS_MODEL` | Modelo Gemini TTS; padrão `gemini-3.8-flash-tts` |
-| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
-| `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud opcional para Voice Design/Vertex AI e Veo |
-| `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account; opcional para Voice Design/Vertex AI e Veo, não necessário para TTS padrão |
-| `FRIEREN_TTS_LOCATION` | Região do Voice Design opcional: `global` (padrão), `us` ou `eu` |
+| `GEMINI_TTS_MODEL` | Modelo Vertex TTS principal; padrão `gemini-3.8-flash-tts` |\n| `GEMINI_TTS_FALLBACK_MODEL` | Modelo Gemini Developer API alternativo; padrão `gemini-2.5-flash-preview-tts` |
+| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Vertex TTS (`voice_...` ou `voicekey_...`); no fallback 2.5 usa Achernar |
+| `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud para Gemini 3.8 TTS/Vertex AI, Voice Design e Veo |
+| `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account para Gemini 3.8 TTS/Voice Design; ADC também é aceito |
+| `FRIEREN_TTS_LOCATION` | Região do Vertex TTS/Voice Design: `global` (padrão), `us` ou `eu` |
 | `OPENAI_IMAGE_MODEL` | Modelo OpenAI de geração de imagens; padrão `gpt-image-1` |
 | `OPENAI_API_KEY` | Chave OpenAI |
 | `ANTHROPIC_API_KEY` | Chave Anthropic |
