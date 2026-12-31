@@ -1773,7 +1773,7 @@ async function dashboardLoad(force=false){
   dashboardSetService('providers',null,'Aguardando login');dashboardSetService('agents',null,'Aguardando login');
   return;
  }
- dashboardLoading=true;dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
+ dashboardLoading=true;const sessionAtStart=accessPassword;dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
  try{
   const character=encodeURIComponent(activeCharacterId||'alex-core-default');
   const requests=await Promise.allSettled([
@@ -1786,6 +1786,7 @@ async function dashboardLoad(force=false){
    adminRequest('/api/agents/worker'),
    fetch('/health',{cache:'no-store'})
   ]);
+  if(!adminAuth||accessPassword!==sessionAtStart)return;
   const get=index=>requests[index].status==='fulfilled'?requests[index].value:null;
   const conversations=Array.isArray(get(0)?.conversations)?get(0).conversations:[];
   const projects=Array.isArray(get(1)?.projects)?get(1).projects:[];
@@ -1874,6 +1875,7 @@ async function globalSearchRun(query){
  if(!adminAuth||!accessPassword){globalSearchMessage('Entre na Administração para pesquisar conversas, projetos, memórias, arquivos e tarefas.',true);return}
  globalSearchMessage('Pesquisando nos dados privados…');
  const character=encodeURIComponent(activeCharacterId||'alex-core-default'),encoded=encodeURIComponent(query);
+ const sessionAtStart=accessPassword;
  const requests=await Promise.allSettled([
   adminRequest('/api/conversations?character_id='+character),
   adminRequest('/api/projects?q='+encoded),
@@ -1882,6 +1884,7 @@ async function globalSearchRun(query){
   adminRequest('/api/agenda?q='+encoded),
   adminRequest('/api/agents/tasks')
  ]);
+ if(!adminAuth||accessPassword!==sessionAtStart){globalSearchMessage('Sessão encerrada. Entre novamente para pesquisar.');return}
  const data=index=>requests[index].status==='fulfilled'?requests[index].value:{};
  const includes=(value)=>globalSearchNormalize(value).includes(normalized);
  const results=[];
@@ -2143,7 +2146,18 @@ $('accessForm').addEventListener('submit',async e=>{
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
-$('logoutButton').addEventListener('click',()=>{accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}adminAuth=false;lastStatus=null;$('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;showPage('adminLogin');toast('Sessão encerrada.')});
+$('logoutButton').addEventListener('click',()=>{
+ accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}
+ adminAuth=false;lastStatus=null;dashboardLoadedAt=0;dashboardLoading=false;
+ $('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;
+ $('globalSearch').value='';$('globalSearchResults').hidden=true;$('notificationsPanel').hidden=true;$('notificationsButton').setAttribute('aria-expanded','false');
+ dashboardServiceStates={};renderNotifications();
+ dashboardSetStatus('Entre na Administração para carregar os indicadores privados.');
+ ['dashboardKpiConversations','dashboardKpiProjects','dashboardKpiMemories','dashboardKpiAgents','dashboardKpiUsage'].forEach(id=>dashboardSetMetric(id,'Privado','Autenticação necessária'));
+ dashboardRenderConversations([]);dashboardRenderTasks([]);dashboardRenderModels([]);
+ ['api','database','providers','agents'].forEach(name=>dashboardSetService(name,null,'Aguardando login'));
+ showPage('adminLogin');toast('Sessão encerrada.')
+});
 $('refreshStatus').addEventListener('click',async()=>{try{await requestStatus();toast('Status atualizado.')}catch(e){toast(e.message)}});
 $('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider})});const data=await readApiJson(response,'Teste de conexão do provedor',true);if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
 function activeCharacter(){return characters.find(c=>c.id===activeCharacterId)||characters[0]||null}
