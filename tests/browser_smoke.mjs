@@ -55,6 +55,10 @@ try {
 
   await mobile.locator('.nav button[data-page="chat"]').click();
   await mobile.locator("#chat.page.active").waitFor({ state: "visible" });
+  assert.equal(await mobile.locator("#mainVoiceModeButton").isVisible(), true,
+    "main chat must expose ALEX CORE live voice");
+  assert.equal(await mobile.locator("#mainReadAloudButton").isDisabled(), true,
+    "read-aloud must remain disabled until an assistant response exists");
   const prompt = mobile.locator("#prompt");
   if (await mobile.locator("[data-prompt]").count()) {
     await mobile.locator("[data-prompt]").first().click();
@@ -75,6 +79,10 @@ try {
   await mobile.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
     "chat form must send the typed message to the server");
+  assert.equal(chatPayload?.character_id, "alex-core-default",
+    "main chat must not fall back to the retired Frieren character");
+  assert.equal(await mobile.locator("#mainReadAloudButton").isDisabled(), false,
+    "read-aloud must become available after the assistant responds");
   await mobile.unroute("**/api/chat");
 
   await mobile.locator("#adminEntry").click();
