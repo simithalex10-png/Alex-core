@@ -30,7 +30,13 @@ try {
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
       await nav.click();
-      await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+      if (tab === "agents" || tab === "memory") {
+        await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+        assert.equal(await mobile.locator("#" + tab + ".page.active").count(), 0,
+          tab + " workspace must require administrative authentication");
+      } else {
+        await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+      }
     }
     await checkResponsive(mobile, "mobile page " + tab);
   }
@@ -79,7 +85,13 @@ try {
   await checkResponsive(desktop, "desktop dashboard");
   for (const tab of expectedTabs.slice(1)) {
     await desktop.locator('.nav button[data-page="' + tab + '"]').click();
-    await desktop.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+    if (tab === "agents" || tab === "memory") {
+      await desktop.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+      assert.equal(await desktop.locator("#" + tab + ".page.active").count(), 0,
+        tab + " workspace must require administrative authentication");
+    } else {
+      await desktop.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+    }
     await checkResponsive(desktop, "desktop page " + tab);
   }
   assert.deepEqual(errors, [], "desktop browser must not emit uncaught JavaScript errors");
