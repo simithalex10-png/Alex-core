@@ -2248,7 +2248,9 @@ async function talk(message,target='chat'){
   if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
    try{const sr=await fetch('/api/search?q='+encodeURIComponent(text),{headers:{'Accept':'application/json'},cache:'no-store'});const sd=await readApiJson(sr,'Pesquisa online');research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
-  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(($('memoryNotes')?.value||'').trim()?[($('memoryNotes').value||'').trim()]:[]),...research,...actionKnowledge]})});
+  const mainPersonaText=String($('persona')?.value||persona||'').trim();
+  const mainMemoryNotes=String($('memoryNotes')?.value||'').trim();
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[/frieren/i.test(mainPersonaText)?'':mainPersonaText,activeCharacter()?'Workspace ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nInstruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(!/frieren/i.test(mainMemoryNotes)&&mainMemoryNotes?[mainMemoryNotes]:[]),...research,...actionKnowledge]})});
   const data=await readApiJson(response,'Conversa com o ALEX CORE');
   const answer=String(data.reply||'O provedor não retornou texto.');
   history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
@@ -2332,8 +2334,8 @@ function startVoiceListening(){
 let liveSession=null,liveClient=null,liveTransport=null,liveMediaStream=null,liveAudioElement=null,liveInteractionId=null,liveReceiveTask=null;
 let liveTranscriptBuffers={};
 function livePersona(){
- const instructions=String($('persona')?.value||persona||'').trim();
- const notes=String($('memoryNotes')?.value||'').trim();
+ const rawInstructions=String($('persona')?.value||persona||'').trim();\n const instructions=/frieren/i.test(rawInstructions)?'':rawInstructions;
+ const rawNotes=String($('memoryNotes')?.value||'').trim();\n const notes=/frieren/i.test(rawNotes)?'':rawNotes;
  const recent=history.slice(-12).map(item=>(item.role==='user'?'Usuário':'ALEX CORE')+': '+String(item.content||'').slice(0,900)).join('\n');
  return [
   'Você é ALEX CORE, um assistente de IA pessoal e profissional. Converse em português brasileiro natural, com clareza, atenção e ritmo espontâneo. Ajude com trabalho, estudos, projetos, pesquisa e tarefas práticas. Não adote identidade de personagem fictícia, não mencione Frieren ou anime e não invente ações, lembranças ou capacidades.',
