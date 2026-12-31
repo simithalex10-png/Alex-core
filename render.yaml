@@ -13,6 +13,10 @@ services:
         sync: false
       - key: ALEX_SESSION_SIGNING_KEY
         sync: false
+      - key: ALEX_USER_SESSION_SIGNING_KEY
+        sync: false
+      - key: ALEX_USER_REGISTRATION_CODE
+        sync: false
       - key: ALEX_AUTOPILOT_GITHUB_TOKEN
         sync: false
       - key: GOOGLE_CLOUD_PROJECT

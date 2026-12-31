@@ -11,6 +11,7 @@ import re
 import secrets
 import signal
 import time
+import contextvars
 import threading
 import urllib.error
 import urllib.parse
@@ -29,6 +30,7 @@ from agent_core import build_plan
 from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
+import user_accounts
 import gemini_provider
 import model_hub
 import provider_gateway
@@ -469,6 +471,16 @@ def list_provider_telemetry(limit=20):
         return cur.fetchall()
 
 
+DATA_OWNER = contextvars.ContextVar("alex_data_owner", default="owner")
+
+
+def current_data_owner():
+    owner = str(DATA_OWNER.get() or "").strip()
+    if not owner or len(owner) > 80:
+        raise RuntimeError("Proprietário de dados inválido.")
+    return owner
+
+
 def db_connect():
     url = os.environ.get("DATABASE_URL", "").strip()
     if not url:
@@ -611,7 +623,7 @@ def save_knowledge_document(title, content, source="manual"):
             VALUES(%s,%s,%s,%s,%s,%s)
             ON CONFLICT(owner_id,digest) DO UPDATE SET title=EXCLUDED.title,
             content=EXCLUDED.content, source=EXCLUDED.source, updated_at=NOW()
-            RETURNING id""", (document_id, "owner", title, normalized["content"], normalized["digest"], source))
+            RETURNING id""", (document_id, current_data_owner(), title, normalized["content"], normalized["digest"], source))
         return cur.fetchone()["id"]
 
 
@@ -619,7 +631,7 @@ def search_knowledge_documents(query, limit=8):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id, title, content, source, created_at, updated_at
-            FROM alex_knowledge_documents WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 500""", ("owner",))
+            FROM alex_knowledge_documents WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 500""", (current_data_owner(),))
         rows = cur.fetchall()
     combined = list(rows)
     seen = {knowledge_core.normalize_document(row["content"])["digest"] for row in rows if str(row.get("content") or "").strip()}
@@ -628,7 +640,7 @@ def search_knowledge_documents(query, limit=8):
         with db_connect() as conn, conn.cursor() as cur:
             cur.execute("""SELECT id, file_name, extracted_text, extraction_status, created_at
                 FROM alex_files WHERE owner_id=%s AND COALESCE(extracted_text,'') <> ''
-                ORDER BY created_at DESC LIMIT 500""", ("owner",))
+                ORDER BY created_at DESC LIMIT 500""", (current_data_owner(),))
             for item in cur.fetchall():
                 try:
                     digest = knowledge_core.normalize_document(item["extracted_text"])["digest"]
@@ -685,7 +697,7 @@ def save_private_conversation(environment, conversation_id, messages, provider="
             ON CONFLICT(owner_id,environment,id) DO UPDATE SET
             title=EXCLUDED.title, messages=EXCLUDED.messages, provider=EXCLUDED.provider,
             model=EXCLUDED.model, updated_at=NOW()""",
-            (conversation_id, "owner", environment, title, json.dumps(clean, ensure_ascii=False),
+            (conversation_id, current_data_owner(), environment, title, json.dumps(clean, ensure_ascii=False),
              str(provider or "unknown")[:40], str(model or "")[:120]))
     return conversation_id
 
@@ -697,7 +709,7 @@ def get_private_conversation(environment):
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id, environment, title, messages, provider, model, updated_at
             FROM alex_private_conversations WHERE owner_id=%s AND environment=%s
-            ORDER BY updated_at DESC LIMIT 1""", ("owner", environment))
+            ORDER BY updated_at DESC LIMIT 1""", (current_data_owner(), environment))
         return cur.fetchone()
 
 
@@ -713,7 +725,7 @@ def db_list_memories(character_id, search="", category=""):
             AND (%s = '' OR content ILIKE %s)
             AND (%s = '' OR category = %s)
             ORDER BY is_permanent DESC, importance DESC, updated_at DESC LIMIT 100""",
-            ("owner", character_id, search, "%" + search + "%", category, category))
+            (current_data_owner(), character_id, search, "%" + search + "%", category, category))
         return cur.fetchall()
 
 def db_save_memory(character_id, content, category="general", importance=3, memory_type="permanent", expires_in_days=30, confidence=0.75, source="manual", source_conversation_id=None):
@@ -732,7 +744,7 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
     source = str(source or "manual")[:40]
     memory_id = str(uuid.uuid4())
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id FROM alex_memories WHERE owner_id=%s AND character_id=%s AND LOWER(content)=LOWER(%s) LIMIT 1", ("owner", character_id, content))
+        cur.execute("SELECT id FROM alex_memories WHERE owner_id=%s AND character_id=%s AND LOWER(content)=LOWER(%s) LIMIT 1", (current_data_owner(), character_id, content))
         existing = cur.fetchone()
         if existing:
             memory_id = existing["id"]
@@ -740,13 +752,13 @@ def db_save_memory(character_id, content, category="general", importance=3, memo
                 confidence=%s, source=%s, source_conversation_id=%s,
                 expires_at=CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END,
                 updated_at=NOW() WHERE id=%s AND owner_id=%s""",
-                (category, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days, memory_id, "owner"))
+                (category, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days, memory_id, current_data_owner()))
         else:
             cur.execute("""INSERT INTO alex_memories
                 (id, owner_id, character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, expires_at)
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,
                 CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END)""",
-                (memory_id, "owner", character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days))
+                (memory_id, current_data_owner(), character_id, category, content, importance, is_permanent, confidence, source, source_conversation_id, is_permanent, days))
     return memory_id
 
 def db_evolve_memory(character_id, candidate, source_conversation_id=None):
@@ -761,7 +773,7 @@ def db_evolve_memory(character_id, candidate, source_conversation_id=None):
             cur.execute("""SELECT id, content FROM alex_memories
                 WHERE owner_id=%s AND character_id=%s AND category=%s
                 AND is_permanent=TRUE AND (expires_at IS NULL OR expires_at>NOW())
-                ORDER BY updated_at DESC LIMIT 2""", ("owner", character_id, category))
+                ORDER BY updated_at DESC LIMIT 2""", (current_data_owner(), character_id, category))
             rows = cur.fetchall()
             if len(rows) == 1 and str(rows[0]["content"]).casefold() != content.casefold():
                 memory_id = rows[0]["id"]
@@ -770,12 +782,12 @@ def db_evolve_memory(character_id, candidate, source_conversation_id=None):
                     confidence=%s, source='conversation', source_conversation_id=%s,
                     updated_at=NOW() WHERE id=%s AND owner_id=%s AND character_id=%s""",
                     (content, candidate.get("importance", 4), candidate.get("confidence", 0.88),
-                     source_conversation_id, memory_id, "owner", character_id))
+                     source_conversation_id, memory_id, current_data_owner(), character_id))
                 if cur.rowcount:
                     cur.execute("""INSERT INTO alex_memory_history
                         (memory_id, owner_id, character_id, action, old_content, new_content, source)
                         VALUES(%s,%s,%s,'evolved',%s,%s,'conversation')""",
-                        (memory_id, "owner", character_id, old_content, content))
+                        (memory_id, current_data_owner(), character_id, old_content, content))
                     return memory_id
     return db_save_memory(
         character_id, content, category, candidate.get("importance", 3),
@@ -796,7 +808,7 @@ def db_update_memory(memory_id, character_id, content, category="general", impor
     except (TypeError, ValueError):
         days = 30
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT content FROM alex_memories WHERE id=%s AND owner_id=%s AND character_id=%s", (memory_id, "owner", character_id))
+        cur.execute("SELECT content FROM alex_memories WHERE id=%s AND owner_id=%s AND character_id=%s", (memory_id, current_data_owner(), character_id))
         previous = cur.fetchone()
         if not previous:
             return False
@@ -804,12 +816,12 @@ def db_update_memory(memory_id, character_id, content, category="general", impor
         cur.execute("""UPDATE alex_memories SET content=%s, category=%s, importance=%s,
             is_permanent=%s, expires_at=CASE WHEN %s THEN NULL ELSE NOW() + (%s * INTERVAL '1 day') END,
             updated_at=NOW() WHERE id=%s AND owner_id=%s AND character_id=%s""",
-            (content, category, importance, is_permanent, is_permanent, days, memory_id, "owner", character_id))
+            (content, category, importance, is_permanent, is_permanent, days, memory_id, current_data_owner(), character_id))
         if cur.rowcount:
             cur.execute("""INSERT INTO alex_memory_history
                 (memory_id, owner_id, character_id, action, old_content, new_content, source)
                 VALUES(%s,%s,%s,'updated',%s,%s,'admin')""",
-                (memory_id, "owner", character_id, old_content, content))
+                (memory_id, current_data_owner(), character_id, old_content, content))
         return cur.rowcount > 0
 
 def db_list_memory_history(character_id, memory_id=None):
@@ -818,23 +830,23 @@ def db_list_memory_history(character_id, memory_id=None):
         if memory_id:
             cur.execute("""SELECT id, memory_id, action, old_content, new_content, source, created_at
                 FROM alex_memory_history WHERE owner_id=%s AND character_id=%s AND memory_id=%s
-                ORDER BY created_at DESC LIMIT 30""", ("owner", character_id, memory_id))
+                ORDER BY created_at DESC LIMIT 30""", (current_data_owner(), character_id, memory_id))
         else:
             cur.execute("""SELECT id, memory_id, action, old_content, new_content, source, created_at
                 FROM alex_memory_history WHERE owner_id=%s AND character_id=%s
-                ORDER BY created_at DESC LIMIT 50""", ("owner", character_id))
+                ORDER BY created_at DESC LIMIT 50""", (current_data_owner(), character_id))
         return cur.fetchall()
 
 def db_delete_memories_matching(character_id, phrase):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_memories WHERE owner_id=%s AND character_id=%s AND content ILIKE %s", ("owner", character_id, "%" + phrase[:120] + "%"))
+        cur.execute("DELETE FROM alex_memories WHERE owner_id=%s AND character_id=%s AND content ILIKE %s", (current_data_owner(), character_id, "%" + phrase[:120] + "%"))
         return cur.rowcount
 
 def db_delete_memory(memory_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_memories WHERE id=%s AND owner_id=%s", (memory_id, "owner"))
+        cur.execute("DELETE FROM alex_memories WHERE id=%s AND owner_id=%s", (memory_id, current_data_owner()))
         return cur.rowcount > 0
 
 
@@ -879,7 +891,7 @@ def db_list_projects(search="", status=""):
             AND (%s='' OR status=%s)
             ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
             updated_at DESC LIMIT 200""",
-            ("owner", search, "%" + search + "%", "%" + search + "%", status, status))
+            (current_data_owner(), search, "%" + search + "%", "%" + search + "%", status, status))
         return cur.fetchall()
 
 
@@ -891,7 +903,7 @@ def db_save_project(data):
         cur.execute("""INSERT INTO alex_projects
             (id, owner_id, name, description, status, priority, due_date)
             VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (project_id, "owner", name, description, status, priority, due_date))
+            (project_id, current_data_owner(), name, description, status, priority, due_date))
         return cur.fetchone()["id"]
 
 
@@ -902,14 +914,14 @@ def db_update_project(project_id, data):
         cur.execute("""UPDATE alex_projects SET name=%s, description=%s, status=%s,
             priority=%s, due_date=%s, updated_at=NOW()
             WHERE id=%s AND owner_id=%s RETURNING id""",
-            (name, description, status, priority, due_date, project_id, "owner"))
+            (name, description, status, priority, due_date, project_id, current_data_owner()))
         return cur.fetchone() is not None
 
 
 def db_delete_project(project_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_projects WHERE id=%s AND owner_id=%s", (project_id, "owner"))
+        cur.execute("DELETE FROM alex_projects WHERE id=%s AND owner_id=%s", (project_id, current_data_owner()))
         return cur.rowcount > 0
 
 
@@ -957,7 +969,7 @@ def db_save_file(file_name, mime_type, folder, content):
     if backend != "s3":
         with db_connect() as conn, conn.cursor() as cur:
             cur.execute("""SELECT COALESCE(SUM(byte_size),0) AS total FROM alex_files
-                WHERE owner_id=%s AND storage_backend='postgres'""", ("owner",))
+                WHERE owner_id=%s AND storage_backend='postgres'""", (current_data_owner(),))
             total = int(cur.fetchone()["total"])
         if total + len(raw) > 128 * 1024 * 1024:
             raise ValueError("Armazenamento PostgreSQL atingiu o limite seguro de 128 MB. Configure S3 compatível.")
@@ -969,7 +981,7 @@ def db_save_file(file_name, mime_type, folder, content):
             cur.execute("""INSERT INTO alex_files
                 (id,owner_id,file_name,mime_type,folder,byte_size,sha256,storage_backend,object_key,content)
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-                (file_id, "owner", file_name, mime_type, folder, len(raw), digest,
+                (file_id, current_data_owner(), file_name, mime_type, folder, len(raw), digest,
                  stored["backend"], stored["object_key"], stored["content"]))
             saved_id = cur.fetchone()["id"]
     except Exception:
@@ -992,7 +1004,7 @@ def persist_file_extraction(file_id, file_name, mime_type, raw):
                 SET extracted_text=%s, extraction_status=%s, extraction_detail=%s
                 WHERE id=%s AND owner_id=%s""",
                 (extracted or None, result.get("status") or "failed", str(result.get("detail") or "")[:300],
-                 file_id, "owner"))
+                 file_id, current_data_owner()))
         if extracted:
             save_knowledge_document(file_name, extracted, "file:" + str(file_id))
     except Exception as exc:
@@ -1007,7 +1019,7 @@ def backfill_pending_file_extractions(limit=3):
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,file_name,mime_type,storage_backend,object_key,content
             FROM alex_files WHERE owner_id=%s AND COALESCE(extraction_status,'pending')='pending'
-            ORDER BY created_at DESC LIMIT %s""", ("owner", limit))
+            ORDER BY created_at DESC LIMIT %s""", (current_data_owner(), limit))
         pending = cur.fetchall()
     for item in pending:
         try:
@@ -1032,7 +1044,7 @@ def db_list_files(search="", folder=""):
             AND (%s='' OR file_name ILIKE %s OR folder ILIKE %s OR COALESCE(extracted_text,'') ILIKE %s)
             AND (%s='' OR folder=%s)
             ORDER BY created_at DESC LIMIT 200""",
-            ("owner", search, "%" + search + "%", "%" + search + "%", "%" + search + "%", folder, folder))
+            (current_data_owner(), search, "%" + search + "%", "%" + search + "%", "%" + search + "%", folder, folder))
         return cur.fetchall()
 
 
@@ -1041,7 +1053,7 @@ def db_get_file(file_id):
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,
             storage_backend,object_key,content,created_at
-            FROM alex_files WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+            FROM alex_files WHERE id=%s AND owner_id=%s""", (file_id, current_data_owner()))
         return cur.fetchone()
 
 
@@ -1049,13 +1061,13 @@ def db_delete_file(file_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT storage_backend,object_key FROM alex_files
-            WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+            WHERE id=%s AND owner_id=%s""", (file_id, current_data_owner()))
         item = cur.fetchone()
     if not item:
         return False
     asset_storage.delete(item["storage_backend"], item["object_key"])
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_files WHERE id=%s AND owner_id=%s", (file_id, "owner"))
+        cur.execute("DELETE FROM alex_files WHERE id=%s AND owner_id=%s", (file_id, current_data_owner()))
         return cur.rowcount > 0
 
 
@@ -1124,7 +1136,7 @@ def db_list_agenda(search="", status="", start_date="", end_date=""):
             AND (%s='' OR status=%s)
             ORDER BY CASE WHEN starts_at >= NOW() THEN 0 ELSE 1 END,
             CASE WHEN starts_at >= NOW() THEN starts_at END ASC, starts_at DESC LIMIT 300""",
-            ("owner", search, "%" + search + "%", "%" + search + "%",
+            (current_data_owner(), search, "%" + search + "%", "%" + search + "%",
              start_bound, start_bound, end_bound, end_bound, status, status))
         return cur.fetchall()
 
@@ -1137,7 +1149,7 @@ def db_save_agenda_item(data):
         cur.execute("""INSERT INTO alex_agenda_items
             (id,owner_id,title,description,starts_at,ends_at,status,priority,reminder_minutes)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-            (item_id, "owner", title, description, starts_at, ends_at, status, priority, reminder_minutes))
+            (item_id, current_data_owner(), title, description, starts_at, ends_at, status, priority, reminder_minutes))
         return cur.fetchone()["id"]
 
 
@@ -1148,20 +1160,20 @@ def db_update_agenda_item(item_id, data):
         cur.execute("""UPDATE alex_agenda_items SET title=%s,description=%s,starts_at=%s,
             ends_at=%s,status=%s,priority=%s,reminder_minutes=%s,updated_at=NOW()
             WHERE id=%s AND owner_id=%s RETURNING id""",
-            (title, description, starts_at, ends_at, status, priority, reminder_minutes, item_id, "owner"))
+            (title, description, starts_at, ends_at, status, priority, reminder_minutes, item_id, current_data_owner()))
         return cur.fetchone() is not None
 
 
 def db_delete_agenda_item(item_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_agenda_items WHERE id=%s AND owner_id=%s", (item_id, "owner"))
+        cur.execute("DELETE FROM alex_agenda_items WHERE id=%s AND owner_id=%s", (item_id, current_data_owner()))
         return cur.rowcount > 0
 
 def db_list_characters():
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, name, description, personality, greeting, voice_settings, updated_at FROM alex_characters WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 100", ("owner",))
+        cur.execute("SELECT id, name, description, personality, greeting, voice_settings, updated_at FROM alex_characters WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 100", (current_data_owner(),))
         return cur.fetchall()
 
 def db_save_character(item):
@@ -1171,7 +1183,7 @@ def db_save_character(item):
     personality = str(item.get("personality", "")).strip()[:4000]
     if not name or not personality:
         raise ValueError("Nome e personalidade são obrigatórios.")
-    values = (character_id, "owner", name, str(item.get("description", ""))[:500], personality, str(item.get("greeting", ""))[:500], json.dumps(item.get("voice_settings", {}), ensure_ascii=False))
+    values = (character_id, current_data_owner(), name, str(item.get("description", ""))[:500], personality, str(item.get("greeting", ""))[:500], json.dumps(item.get("voice_settings", {}), ensure_ascii=False))
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""INSERT INTO alex_characters(id, owner_id, name, description, personality, greeting, voice_settings)
             VALUES(%s,%s,%s,%s,%s,%s,%s::jsonb)
@@ -1182,13 +1194,13 @@ def db_save_character(item):
 def db_delete_character(character_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_characters WHERE owner_id=%s AND id=%s", ("owner", character_id))
+        cur.execute("DELETE FROM alex_characters WHERE owner_id=%s AND id=%s", (current_data_owner(), character_id))
         return cur.rowcount > 0
 
 def db_list_conversations(character_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, character_id, title, updated_at FROM alex_conversations WHERE owner_id=%s AND character_id=%s ORDER BY updated_at DESC LIMIT 50", ("owner", character_id))
+        cur.execute("SELECT id, character_id, title, updated_at FROM alex_conversations WHERE owner_id=%s AND character_id=%s ORDER BY updated_at DESC LIMIT 50", (current_data_owner(), character_id))
         return cur.fetchall()
 
 def db_save_conversation(item):
@@ -1207,19 +1219,19 @@ def db_save_conversation(item):
         cur.execute("""INSERT INTO alex_conversations(id, owner_id, character_id, title, messages)
             VALUES(%s,%s,%s,%s,%s::jsonb)
             ON CONFLICT(owner_id,id) DO UPDATE SET character_id=EXCLUDED.character_id, title=EXCLUDED.title,
-            messages=EXCLUDED.messages, updated_at=NOW()""", (conversation_id, "owner", character_id, title, json.dumps(clean, ensure_ascii=False)))
+            messages=EXCLUDED.messages, updated_at=NOW()""", (conversation_id, current_data_owner(), character_id, title, json.dumps(clean, ensure_ascii=False)))
     return conversation_id
 
 def db_get_conversation(conversation_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("SELECT id, character_id, title, messages, updated_at FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
+        cur.execute("SELECT id, character_id, title, messages, updated_at FROM alex_conversations WHERE owner_id=%s AND id=%s", (current_data_owner(), conversation_id))
         return cur.fetchone()
 
 def db_delete_conversation(conversation_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("DELETE FROM alex_conversations WHERE owner_id=%s AND id=%s", ("owner", conversation_id))
+        cur.execute("DELETE FROM alex_conversations WHERE owner_id=%s AND id=%s", (current_data_owner(), conversation_id))
         return cur.rowcount > 0
 
 _ADMIN_PASSWORD_HASHER = PasswordHasher(
@@ -1578,6 +1590,28 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
+    def require_data_access(self):
+        """Aceita sessão de conta ou sessão administrativa e fixa o dono dos dados."""
+        user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
+        if user_token:
+            account = user_accounts.authenticate(user_token)
+            if not account:
+                self.send_json(401, {"error": "Sessão da conta inválida ou expirada."})
+                return False
+            DATA_OWNER.set(account["id"])
+            return True
+        if not self.require_access():
+            return False
+        DATA_OWNER.set("owner")
+        return True
+
+    def handle_one_request(self):
+        token = DATA_OWNER.set("owner")
+        try:
+            super().handle_one_request()
+        finally:
+            DATA_OWNER.reset(token)
+
     def handle_database_backup(self):
         if self.command != "GET":
             self.send_json(405, {"error": "Use GET para baixar o backup."})
@@ -1657,6 +1691,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/account/me":
+            account = user_accounts.authenticate(self.headers.get("X-Alex-User-Session", ""))
+            if not account:
+                self.send_json(401, {"error": "Sessão da conta inválida ou expirada."})
+                return
+            self.send_json(200, {"user": account})
+            return
         if path == "/mcp":
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -1689,7 +1730,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"voices": live_voice.FEMALE_CORE_VOICES, "provider": "Gemini Live", "fallback": True})
             return
         if path == "/api/files/download":
-            if not self.require_access():
+            if not self.require_data_access():
                 return
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             file_id = query.get("id", [""])[0][:100]
@@ -1716,7 +1757,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "Não foi possível baixar o arquivo privado."})
             return
         if path == "/api/files":
-            if not self.require_access():
+            if not self.require_data_access():
                 return
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
             try:
@@ -2159,7 +2200,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
             return
         if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects", "/api/agenda"):
-            if not self.require_access():
+            if not self.require_data_access():
                 return
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
@@ -2313,7 +2354,10 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if not self.require_access():
+        if path == "/api/creative/assets":
+            if not self.require_access():
+                return
+        elif not self.require_data_access():
             return
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         item_id = query.get("id", [""])[0][:100]
@@ -2348,7 +2392,7 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ("/api/memory", "/api/projects", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if not self.require_access():
+        if not self.require_data_access():
             return
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if content_type and content_type != "application/json":
@@ -2402,6 +2446,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
+        if request_path in ("/api/account/register", "/api/account/login", "/api/account/logout"):
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if request_path != "/api/account/logout" and content_type != "application/json":
+                self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
+                return
+            try:
+                if request_path == "/api/account/logout":
+                    revoked = user_accounts.revoke(self.headers.get("X-Alex-User-Session", ""))
+                    self.send_json(200, {"ok": True, "revoked": revoked})
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    self.send_json(413 if length > 4096 else 400, {"error": "Dados de conta vazios ou muito grandes."})
+                    return
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                    return
+                if request_path == "/api/account/register":
+                    account = user_accounts.register(data.get("username"), data.get("password"), data.get("registration_code"))
+                    self.send_json(201, {"ok": True, "user": account})
+                    return
+                result = user_accounts.login(data.get("username"), data.get("password"))
+                self.send_json(200, result)
+                return
+            except user_accounts.AccountError as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                self.send_json(400, {"error": "Dados de conta inválidos."})
+                return
+            except Exception as exc:
+                print("[ALEX ACCOUNT] Falha na operação de conta: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Serviço de contas temporariamente indisponível."})
+                return
         if request_path == "/api/private-character-editor":
             if not origin_matches_request_host(self):
                 self.send_json(403, {"error": "Origem da solicitação não autorizada."})
@@ -2461,7 +2540,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
-        if request_path not in ("/api/chat", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
+        data_route = request_path in ("/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/characters", "/api/conversations")
+        if data_route and not self.require_data_access():
+            return
+        if request_path not in ("/api/chat", "/api/voice/synthesize", "/api/frieren/action") and not data_route and not worker_route and not mcp_route and not self.require_access():
             return
         if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
@@ -3197,7 +3279,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             ranked_memories = []
             retrieved_docs = []
-            if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
+            user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
+            chat_account = user_accounts.authenticate(user_token) if user_token else None
+            if chat_account:
+                DATA_OWNER.set(chat_account["id"])
+            if (chat_account or self.authorized()) and os.environ.get("DATABASE_URL", "").strip():
                 try:
                     temporary_match = re.match(r"^(temporariamente|por enquanto) (?:lembre|guarde|anote)(?:-se)? que\s+", message, re.I)
                     remember_match = re.match(r"^(lembre|guarde|anote)(-se)? que\s+", message, re.I)
@@ -3243,7 +3329,7 @@ class Handler(BaseHTTPRequestHandler):
             messages = [{"role": "system", "content": system}]
             history = data.get("history", [])
             conversation_id = str(data.get("conversation_id") or "").strip()[:100]
-            if (not isinstance(history, list) or not history) and conversation_id and self.authorized() and os.environ.get("DATABASE_URL", "").strip():
+            if (not isinstance(history, list) or not history) and conversation_id and (chat_account or self.authorized()) and os.environ.get("DATABASE_URL", "").strip():
                 try:
                     stored = db_get_conversation(conversation_id)
                     if stored and stored.get("messages"):
