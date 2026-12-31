@@ -817,5 +817,75 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("Limite", body["error"])
 
 
+    def test_projects_api_requires_admin_authentication(self):
+        status, body = self.request("/api/projects")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+        status, body = self.request("/api/projects", {"name": "Projeto privado"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_authenticated_project_create_and_filtered_list(self):
+        payload = {
+            "name": "ALEX CORE",
+            "description": "Workspace pessoal",
+            "status": "active",
+            "priority": "high",
+            "due_date": "2027-01-31",
+        }
+        with patch("servidor.db_save_project", return_value="project-123") as save_project:
+            status, body = self.request("/api/projects", payload, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["id"], "project-123")
+        save_project.assert_called_once_with(payload)
+
+        rows = [{"id": "project-123", "name": "ALEX CORE", "status": "active", "priority": "high"}]
+        with patch("servidor.db_list_projects", return_value=rows) as list_projects:
+            status, body = self.request(
+                "/api/projects?q=alex&status=active",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["projects"], rows)
+        list_projects.assert_called_once_with("alex", "active")
+
+    def test_authenticated_project_update_and_delete(self):
+        session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        payload = {
+            "id": "project-123", "name": "ALEX CORE atualizado",
+            "description": "Descrição", "status": "paused",
+            "priority": "normal", "due_date": "",
+        }
+        req = urllib.request.Request(
+            self.base + "/api/projects", data=json.dumps(payload).encode("utf-8"),
+            method="PUT", headers={"Content-Type": "application/json", "X-Alex-Session": session},
+        )
+        with patch("servidor.db_update_project", return_value=True) as update_project:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        update_project.assert_called_once_with("project-123", payload)
+
+        req = urllib.request.Request(
+            self.base + "/api/projects?id=project-123", method="DELETE",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_delete_project", return_value=True) as delete_project:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        delete_project.assert_called_once_with("project-123")
+
+    def test_invalid_project_name_is_rejected_before_database_access(self):
+        with patch("servidor.db_save_project") as save_project:
+            status, body = self.request(
+                "/api/projects", {"name": "   "},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("nome", body["error"].lower())
+        save_project.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
