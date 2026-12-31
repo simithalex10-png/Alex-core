@@ -4016,8 +4016,10 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         for delta, used_model in remote_chat_stream(provider_name, messages):
                             collected.append(delta)
-                            self.send_sse_event({"delta": delta, "provider": provider_name, "model": used_model})
-                        answer = "".join(collected).strip()
+                            visible = chat_quality.strip_conversational_artifacts(delta, message)
+                            if visible:
+                                self.send_sse_event({"delta": visible, "provider": provider_name, "model": used_model})
+                        answer = chat_quality.sanitize_reply("".join(collected).strip(), message)
                         if not answer:
                             raise RuntimeError("O provedor respondeu sem conteúdo de texto.")
                         diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
@@ -4047,7 +4049,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise RuntimeError("Nenhum modelo Ollama está instalado.")
                     model = os.environ.get("OLLAMA_MODEL", models[0])
                     output = ollama_request("/api/chat", {"model": model, "stream": False, "messages": messages}, timeout=180)
-                    answer = output.get("message", {}).get("content", "")
+                    answer = chat_quality.sanitize_reply(output.get("message", {}).get("content", ""), message)
                     if not answer:
                         raise RuntimeError("O modelo local não retornou uma resposta.")
                     self.send_sse_event({"delta": answer, "provider": "local", "model": model})
@@ -4063,6 +4065,7 @@ class Handler(BaseHTTPRequestHandler):
             for provider_name in candidates:
                 try:
                     answer, model = remote_chat(provider_name, messages)
+                    answer = chat_quality.sanitize_reply(answer, message)
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
@@ -4090,7 +4093,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise RuntimeError("Nenhum modelo Ollama está instalado.")
                 model = os.environ.get("OLLAMA_MODEL", models[0])
                 output = ollama_request("/api/chat", {"model": model, "stream": False, "messages": messages}, timeout=180)
-                answer = output.get("message", {}).get("content", "")
+                answer = chat_quality.sanitize_reply(output.get("message", {}).get("content", ""), message)
                 if not answer:
                     raise RuntimeError("O modelo local não retornou uma resposta.")
                 evidence = chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False)
