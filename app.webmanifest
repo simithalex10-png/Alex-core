@@ -4,8 +4,8 @@
   "description": "Assistente pessoal com inteligência artificial.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#050b14",
-  "theme_color": "#050b14",
+  "background_color": "#0B0D12",
+  "theme_color": "#EE4D2D",
   "icons": [
     {"src": "/alex-avatar.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
   ]
