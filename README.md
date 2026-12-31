@@ -140,10 +140,15 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 - O serviço gratuito de hospedagem pode dormir, ter limites ou exigir configuração adicional. Provedores de IA também possuem cotas e políticas. Não existe acesso ilimitado garantido.
 - A Frieren possui fallback 2D e runtime 3D com importação VRM/GLB/GLTF; ainda não há um asset humanoide final no repositório. A voz neural padrão usa Gemini API com a chave já configurada; Voice Design personalizado é opcional e pode exigir credenciais Google Cloud separadas.
 
+## Biblioteca de arquivos e base de conhecimento
+
+O upload autenticado em `POST /api/files` continua gravando o arquivo original. Depois do armazenamento, o servidor tenta extrair texto real de TXT, Markdown, JSON, CSV, PDF, DOCX, XLSX, PPTX e ZIP com esses formatos internos. Imagens PNG/JPEG/WebP só entram na busca quando o Tesseract OCR está instalado no servidor; sem OCR o arquivo permanece salvo e a extração fica marcada como indisponível. Formatos Office legados `.doc`, `.xls` e `.ppt` são armazenados, mas não geram texto inventado. A pesquisa da biblioteca (`GET /api/files?q=`) passa a considerar o texto extraído, além do nome e da pasta. `GET /api/omnibrain/knowledge?q=` ranqueia documentos indexados e o texto extraído dos arquivos.
+
 ## Arquivos
 
 - `index.html`: interface e lógica do navegador.
 - `servidor.py`: API HTTP, autenticação Argon2id, sessões assinadas e roteamento dos modelos.
+- `knowledge_core.py`: extração real de texto, normalização e ranqueamento lexical.
 - `alex-avatar.svg`: avatar vetorial.
 - `app.webmanifest` e `sw.js`: instalação PWA e cache da interface.
 - `render.yaml`: definição do serviço Render.
