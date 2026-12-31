@@ -1127,6 +1127,43 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX LIVE] Catálogo de vozes indisponível: " + type(exc).__name__, flush=True)
                 self.send_json(200, {"voices": live_voice.FEMALE_CORE_VOICES, "provider": "Gemini Live", "fallback": True})
             return
+        if path == "/api/files/download":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            file_id = query.get("id", [""])[0][:100]
+            if not file_id:
+                self.send_json(400, {"error": "Informe o identificador do arquivo."})
+                return
+            try:
+                item = db_get_file(file_id)
+                if not item:
+                    self.send_json(404, {"error": "Arquivo não encontrado."})
+                    return
+                raw = asset_storage.get(item["storage_backend"], item["object_key"], item["content"])
+                self.send_response(200)
+                self.send_header("Content-Type", item["mime_type"])
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(item["file_name"], safe=""))
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except Exception as exc:
+                print("[ALEX FILES] Download falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível baixar o arquivo privado."})
+            return
+        if path == "/api/files":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                self.send_json(200, {"files": db_list_files(query.get("q", [""])[0], query.get("folder", [""])[0])})
+            except Exception as exc:
+                print("[ALEX FILES] Listagem falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
+            return
         if path == "/api/creative/assets":
             if not self.require_access():
                 return
@@ -1711,7 +1748,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1728,6 +1765,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_memory(item_id)
             elif path == "/api/projects":
                 deleted = db_delete_project(item_id)
+            elif path == "/api/files":
+                deleted = db_delete_file(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
                     self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
@@ -1828,14 +1867,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
         if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
@@ -1850,7 +1889,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY))
+        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/creative/assets", "/api/files") else MAX_BODY))
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
@@ -2450,6 +2489,22 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)[:200]})
                     return
                 self.send_json(201, {"ok": True, "id": project_id})
+                return
+            if request_path == "/api/files":
+                encoded = str(data.get("content_base64") or "")
+                if not encoded or len(encoded) > ((MAX_FILE_BYTES + 2) // 3) * 4 + 8:
+                    self.send_json(400, {"error": "O conteúdo do arquivo está vazio ou excede 8 MB."})
+                    return
+                try:
+                    raw_file = base64.b64decode(encoded, validate=True)
+                    if len(raw_file) > MAX_FILE_BYTES:
+                        raise ValueError("Cada arquivo pode ter no máximo 8 MB.")
+                    file_id = db_save_file(data.get("file_name", ""), data.get("mime_type", ""),
+                                           data.get("folder", "Geral"), raw_file)
+                except (ValueError, base64.binascii.Error) as exc:
+                    self.send_json(400, {"error": str(exc)[:200] or "Arquivo inválido."})
+                    return
+                self.send_json(201, {"ok": True, "id": file_id})
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(
