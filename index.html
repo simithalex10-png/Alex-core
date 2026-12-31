@@ -1758,11 +1758,11 @@ async function dashboardLoad(force=false){
   dashboardSetService('web',webOnline,webOnline?'Online':'Indisponível');
   dashboardSetService('api',apiOnline,apiOnline?'Online':'Indisponível');
   dashboardSetService('database',databaseOnline,databaseOnline?'Conectado':'Desconectado');
-  dashboardSetService('providers',configuredProviders.length>0,configuredProviders.length+' configurado(s)');
+  dashboardSetService('providers',configuredProviders.length>0,configuredProviders.length?configuredProviders.length+' configurado(s)':'Sem chave configurada');
   dashboardSetService('agents',agentOnline,worker?.paused?'Pausado':agentOnline?'Ativo':'Inativo');
   const onlineCount=[webOnline,apiOnline,databaseOnline,configuredProviders.length>0,agentOnline].filter(Boolean).length;
   const summary=$('dashboardServiceSummary');if(summary)summary.textContent=onlineCount+'/5 serviços disponíveis';
-  if(status?.database&&health?.ok)dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');
+  if(status?.database&&health?.ok&&!requests.slice(0,7).some(result=>result.status==='rejected'))dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');
   else dashboardSetStatus('Dados parciais: confira a conexão com o banco, a sessão administrativa e os provedores.',true);
   const live=$('dashboardLiveLabel');if(live)live.textContent='Núcleo · '+(webOnline?'conectado':'indisponível');
  }catch(error){
