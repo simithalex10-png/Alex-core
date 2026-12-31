@@ -51,6 +51,7 @@ class DatabaseBackupTests(unittest.TestCase):
             self.assertEqual(self.dump_environment["PGPASSWORD"], "secret")
             self.assertEqual(self.dump_environment["PGDATABASE"], "alex_core_memory")
             self.assertEqual(self.dump_environment["PGSSLMODE"], "require")
+            self.assertNotIn("DATABASE_URL", self.dump_environment)
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
