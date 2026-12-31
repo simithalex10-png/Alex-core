@@ -2169,3 +2169,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  .settings-realtime{width:100%}
  .settings-realtime small{text-align:left}
 }
+
+@media(max-width:760px){
+ button:not(.mobile-menu-toggle){min-height:44px}
+ input,select{min-height:44px}
+ .mobile-menu-toggle{min-height:48px}
+ .dashboard-list-row{min-height:52px}
+ .global-search-results,.notifications-panel{max-height:55dvh}
+}
