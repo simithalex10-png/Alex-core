@@ -104,6 +104,10 @@ jobs:
           ALEX_TEST_BASE_URL: http://127.0.0.1:8765
           ALEX_TEST_ADMIN_PASSWORD: ci-test-password
         run: node tests/browser_smoke.mjs
+      - name: Run extra phone, landscape and tablet viewport smoke tests
+        env:
+          ALEX_TEST_BASE_URL: http://127.0.0.1:8765
+        run: node tests/browser_smoke_viewports.mjs
       - name: Start account isolation server
         env:
           PORT: 8766
