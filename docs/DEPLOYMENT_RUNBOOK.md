@@ -28,11 +28,10 @@ After merging to `main`:
 
 If GitHub checks pass but no Render deploy appears:
 
-- Verify the service is linked to this repository and the `main` branch.
-- Verify the Render Git provider connection is active and has access to this repository.
-- Verify the Blueprint is synced and `autoDeployTrigger` remains `commit`.
-- Inspect Render Events for ignored commits, missing checks, or integration errors.
-- Do not trigger a manual deploy while automatic deployment is enabled; resolve the integration problem first.
+- Open the Render service `alex-core` (`alex-core-ve51`) and confirm **Settings → Build & Deploy** still points at `simithalex10-png/Alex-core`, branch `main`, with **Auto-Deploy = Yes**.
+- In the GitHub repository, confirm **Settings → GitHub Apps → Render** can access this repository and that **Settings → Webhooks** shows a recent Render delivery with HTTP 2xx.
+- Inspect Render **Events** for ignored commits, missing checks, failed builds, or a missing deploy after the latest `main` merge.
+- If pushes to `main` are not creating deploys, use **Manual Deploy → Deploy latest commit** and then verify the live SHA. Leaving production on an old commit does not repair the webhook; reconnect the GitHub integration after the manual deploy.
 
 ## Administrator authentication
 
@@ -40,7 +39,7 @@ The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX
 
 ## Last observed production version
 
-At the 23/12/2026 audit, the main branch was `16a7addf84851cf862ad612e8fab424b24bcc900`, while Render's latest `live` deployment remained `531e7b8a5f9a996bb2fffce6aaa50803ea8b86d1`. The application is not considered updated until Render confirms the new SHA.
+At the 31/12/2026 recheck, `main` was `727180ff5078c068d88f2746cf99649e8ad596f4`, while production still served the pre-#157 frontend and `/api/search` returned HTTP 502. The application is not considered updated until Render confirms the new SHA and the public smoke checks match that commit.
 
 ## Worker and database limitations
 

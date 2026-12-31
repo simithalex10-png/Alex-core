@@ -167,24 +167,82 @@ def parse_search_results(page, limit=6):
     return results
 
 
+SEARCH_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml",
+    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+}
+
+
+def search_page_blocked(page, status=200):
+    text = str(page or "")
+    return int(status or 0) == 202 or "anomaly.js" in text or "anomaly-modal" in text
+
+
+def _decode_bing_url(href):
+    raw = unescape(str(href or ""))
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(raw).query)
+    encoded = (query.get("u") or [""])[0]
+    if encoded.startswith("a1"):
+        payload = encoded[2:]
+        payload += "=" * (-len(payload) % 4)
+        try:
+            decoded = base64.urlsafe_b64decode(payload.encode("ascii")).decode("utf-8")
+        except Exception:
+            decoded = ""
+        if decoded.startswith("http://") or decoded.startswith("https://"):
+            return decoded
+    if raw.startswith("http://") or raw.startswith("https://"):
+        host = urllib.parse.urlsplit(raw).hostname or ""
+        if host.endswith("bing.com") or host.endswith("microsoft.com"):
+            return ""
+        return raw
+    return ""
+
+
+def parse_bing_results(page, limit=6):
+    results = []
+    for chunk in re.findall(r'<li class="b_algo".*?</li>', str(page or ""), re.I | re.S):
+        heading = re.search(r"<h2[^>]*>\s*<a\b([^>]*)>(.*?)</a>", chunk, re.I | re.S)
+        if not heading:
+            continue
+        href_match = re.search(r'href\s*=\s*["\']([^"\']+)["\']', heading.group(1), re.I)
+        url = _decode_bing_url(href_match.group(1) if href_match else "")
+        title = _clean_search_text(heading.group(2))
+        if not url or not title:
+            continue
+        snippet_match = re.search(r'class="b_lineclamp\d*"[^>]*>(.*?)</p>', chunk, re.I | re.S)
+        snippet = _clean_search_text(snippet_match.group(1)) if snippet_match else ""
+        results.append({"title": title, "url": url, "snippet": snippet})
+        if len(results) >= max(1, min(10, int(limit))):
+            break
+    return results
+
+
+def _fetch_search_page(url, timeout):
+    req = urllib.request.Request(url, headers=SEARCH_HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        status = getattr(response, "status", 200)
+        page = response.read(1_500_000).decode("utf-8", "replace")
+    return status, page
+
+
 def search_web(query, timeout=12):
-    """Pesquisa pública com fallback Lite quando o HTML clássico é bloqueado."""
+    """Pesquisa pública com DuckDuckGo e fallback Bing quando o desafio bloqueia a consulta."""
     encoded = urllib.parse.urlencode({"q": query})
-    endpoints = (
-        "https://lite.duckduckgo.com/lite/?" + encoded,
-        "https://html.duckduckgo.com/html/?" + encoded,
+    attempts = (
+        ("https://html.duckduckgo.com/html/?" + encoded, parse_search_results),
+        ("https://lite.duckduckgo.com/lite/?" + encoded, parse_search_results),
+        ("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "pt-BR"}), parse_bing_results),
     )
     last_error = None
-    headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; ALEXCORE/1.0)",
-        "Accept": "text/html,application/xhtml+xml",
-    }
-    for url in endpoints:
+    for url, parser in attempts:
         try:
-            req = urllib.request.Request(url, headers=headers)
-            with urllib.request.urlopen(req, timeout=timeout) as response:
-                page = response.read(1_500_000).decode("utf-8", "replace")
-            results = parse_search_results(page)
+            status, page = _fetch_search_page(url, timeout)
+            if search_page_blocked(page, status):
+                last_error = RuntimeError("A pesquisa pública recusou a consulta.")
+                continue
+            results = parser(page)
             if results:
                 return results
             last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
