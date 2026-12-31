@@ -103,6 +103,101 @@ class ApiHttpContractTests(unittest.TestCase):
         self.assertIn("application/json", content_type)
         self.assertEqual(data["error"], "Esta rota aceita apenas application/json.")
 
+    def _admin_headers(self):
+        password_hash = PasswordHasher().hash("api-contract-test-password")
+        env = patch.dict(os.environ, {
+            "ALEX_ACCESS_PASSWORD_HASH": password_hash,
+            "ALEX_ACCESS_PASSWORD": "",
+            "ALEX_SESSION_SIGNING_KEY": "s" * 64,
+            "DATABASE_URL": "",
+        }, clear=False)
+        env.start()
+        self.addCleanup(env.stop)
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        return {"X-Alex-Session": token, "Content-Type": "application/json"}
+
+    def test_wrong_method_on_existing_api_route_returns_json_405(self):
+        response, raw, content_type, data = self.request("GET", "/api/chat")
+        self.assertEqual(response.status, 405)
+        self.assertIn("application/json", content_type)
+        self.assertEqual(data["status"], 405)
+        self.assertIn("POST", response.headers.get("Allow", ""))
+        self.assertNotIn(b"<html", raw.lower())
+
+        response, raw, content_type, data = self.request("POST", "/api/status", body="{}")
+        self.assertEqual(response.status, 405)
+        self.assertIn("GET", response.headers.get("Allow", ""))
+        self.assertEqual(data["error"], "Método HTTP não permitido para esta rota.")
+
+    def test_patch_on_known_api_route_returns_json_405(self):
+        response, raw, content_type, data = self.request("PATCH", "/api/chat")
+        self.assertEqual(response.status, 405)
+        self.assertIn("application/json", content_type)
+        self.assertIn("POST", response.headers.get("Allow", ""))
+        self.assertNotIn(b"<html", raw.lower())
+
+    def test_memory_write_validation_and_missing_database_are_not_chat_errors(self):
+        headers = self._admin_headers()
+        with patch("servidor.db_save_memory", side_effect=ValueError("A memória não pode estar vazia.")):
+            response, raw, content_type, data = self.request(
+                "POST", "/api/memory", body='{"content":""}', headers=headers,
+            )
+        self.assertEqual(response.status, 400)
+        self.assertIn("vazia", data["error"].lower())
+        self.assertNotIn("provedor", data["error"].lower())
+
+        with patch("servidor.db_save_memory", side_effect=RuntimeError("Banco de dados não configurado.")):
+            response, raw, content_type, data = self.request(
+                "POST", "/api/memory", body='{"content":"fato"}', headers=headers,
+            )
+        self.assertEqual(response.status, 503)
+        self.assertIn("DATABASE_URL", data["error"])
+        self.assertNotIn("cota", data["error"].lower())
+
+    def test_agent_plan_rejects_empty_title_with_json_400(self):
+        headers = self._admin_headers()
+        response, raw, content_type, data = self.request(
+            "POST",
+            "/api/agents/plan",
+            body='{"title":"","description":""}',
+            headers=headers,
+        )
+        self.assertEqual(response.status, 400)
+        self.assertIn("application/json", content_type)
+        self.assertTrue(data["error"])
+        self.assertNotIn("provedor", data["error"].lower())
+
+    def test_delete_missing_item_includes_error_field(self):
+        headers = self._admin_headers()
+        with patch("servidor.db_delete_memory", return_value=False):
+            response, raw, content_type, data = self.request(
+                "DELETE", "/api/memory?id=missing", headers=headers,
+            )
+        self.assertEqual(response.status, 404)
+        self.assertFalse(data["ok"])
+        self.assertTrue(data["error"])
+
+    def test_put_project_failure_does_not_mention_memory(self):
+        headers = self._admin_headers()
+        with patch("servidor.db_update_project", side_effect=RuntimeError("db down")):
+            response, raw, content_type, data = self.request(
+                "PUT",
+                "/api/projects",
+                body='{"id":"p1","name":"Projeto"}',
+                headers=headers,
+            )
+        self.assertEqual(response.status, 503)
+        self.assertIn("projeto", data["error"].lower())
+        self.assertNotIn("memória", data["error"].lower())
+
+    def test_agent_task_lookup_requires_id(self):
+        headers = self._admin_headers()
+        response, raw, content_type, data = self.request(
+            "GET", "/api/agents/task", headers=headers,
+        )
+        self.assertEqual(response.status, 400)
+        self.assertIn("identificador", data["error"].lower())
+
 
 if __name__ == "__main__":
     unittest.main()

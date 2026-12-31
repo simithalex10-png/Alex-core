@@ -73,6 +73,7 @@ class SecurityAuditTests(unittest.TestCase):
             command="POST",
             allow_chat_request=lambda: True,
             require_access=lambda: self.fail("public TTS must not require admin session"),
+            reject_disallowed_api_method=lambda: False,
             send_audio=lambda status, body, content_type="audio/wav": audio.append((status, body, content_type)),
             send_json=lambda status, body: responses.append((status, body)),
         )
@@ -94,6 +95,7 @@ class SecurityAuditTests(unittest.TestCase):
             command="POST",
             allow_chat_request=lambda: False,
             require_access=lambda: self.fail("rate-limited public TTS must not ask for admin login"),
+            reject_disallowed_api_method=lambda: False,
             send_audio=lambda *_args, **_kwargs: self.fail("rate-limited TTS must not synthesize audio"),
             send_json=lambda status, body: responses.append((status, body)),
         )
