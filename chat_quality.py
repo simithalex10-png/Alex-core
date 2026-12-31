@@ -40,6 +40,42 @@ COMPANION_MODE = (
     "e aplique o contrato de evidência."
 )
 
+CONVERSATIONAL_CONTRACT = """CONTRATO DE CONVERSA (obrigatório):
+- Responda em português brasileiro, salvo pedido diferente do usuário.
+- Esta mensagem é conversa trivial: saudação, cumprimento ou teste curto.
+- Responda de forma natural e breve. Não use rótulos de evidência, inclusive procedimento oficial, informação de documento, hipótese ou alegação não confirmada.
+- Não invente estado operacional, inicialização, prontidão do sistema, indicadores ou resultados.
+- Não afirme que o sistema foi inicializado ou que está pronto para operação.
+- Se a mensagem não pedir um fato, um procedimento ou um dado do sistema, apenas converse."""
+
+CONVERSATIONAL_MESSAGE = re.compile(
+    r"^\s*(?:"
+    r"ol[aá]|oi+|oie|e a[ií]|hey|hello|hi|"
+    r"bom dia|boa tarde|boa noite|"
+    r"tudo bem|tudo bom|como vai"
+    r")"
+    r"(?:[\s,!.?:;-]+(?:teste|test|alex|core|tudo bem|tudo bom|como vai))*"
+    r"[\s,!.?:;-]*$",
+    re.I,
+)
+
+EVIDENCE_LABEL = re.compile(
+    r"\[?\s*(?:"
+    r"procedimento oficial|informa[cç][aã]o de documento|"
+    r"hip[oó]tese|alega[cç][aã]o n[aã]o confirmada"
+    r")\s*\]?\s*:?\s*",
+    re.I,
+)
+
+INVENTED_OPERATIONAL_STATUS = re.compile(
+    r"(?:"
+    r"sistema inicializado|pronto para opera[cç][aã]o|"
+    r"n[uú]cleo (?:online|inicializado|pronto)|"
+    r"servi[cç]o (?:operacional|inicializado|pronto)"
+    r")",
+    re.I,
+)
+
 PROCEDURE_REQUEST = re.compile(
     r"\b("
     r"procedimento|passo a passo|sop\b|pol[ií]tica interna|"
@@ -71,6 +107,13 @@ CITATION_RE = re.compile(r"\[fonte:([A-Za-z0-9._:-]+)\]")
 
 def looks_like_procedure_request(message):
     return bool(PROCEDURE_REQUEST.search(str(message or "")))
+
+
+def looks_like_conversational_message(message):
+    text = str(message or "").strip()
+    if not text or looks_like_procedure_request(text):
+        return False
+    return bool(CONVERSATIONAL_MESSAGE.fullmatch(text))
 
 
 def citation_id(kind, raw_id):
@@ -143,6 +186,11 @@ def format_citation_context(citations):
 
 
 def refusal_instruction(message, citations):
+    if looks_like_conversational_message(message):
+        return (
+            "CONVERSA TRIVIAL: não classifique a resposta e não invente estado do sistema. "
+            "Não escreva rótulos como alegação não confirmada."
+        )
     if citations:
         return ""
     if looks_like_procedure_request(message):
@@ -166,7 +214,8 @@ def build_system_prompt(
     citations=None,
     message="",
 ):
-    parts = [str(identity or IDENTITY).strip(), EVIDENCE_CONTRACT]
+    conversational = looks_like_conversational_message(message)
+    parts = [str(identity or IDENTITY).strip(), CONVERSATIONAL_CONTRACT if conversational else EVIDENCE_CONTRACT]
     if str(persona or "").strip():
         parts.append("Instruções do criador:\n" + str(persona).strip())
     if str(notes_text or "").strip():
@@ -200,7 +249,7 @@ def evaluate_answer_contract(answer, citations=None, message="", require_labels=
     if not text:
         issues.append("resposta vazia")
     lowered = text.casefold()
-    if require_labels:
+    if require_labels and not looks_like_conversational_message(message):
         labels = (
             "procedimento oficial",
             "informação de documento",
@@ -224,7 +273,43 @@ def evaluate_answer_contract(answer, citations=None, message="", require_labels=
             issues.append("resposta inventou passo a passo sem fonte")
     if "procedimento oficial" in lowered and not citations:
         issues.append("procedimento oficial afirmado sem fonte recuperada")
+    if looks_like_conversational_message(message):
+        if any(label in lowered for label in (
+            "procedimento oficial",
+            "informação de documento",
+            "informacao de documento",
+            "alegação não confirmada",
+            "alegacao nao confirmada",
+        )):
+            issues.append("conversa trivial não deve exibir rótulo de evidência")
+        if INVENTED_OPERATIONAL_STATUS.search(text):
+            issues.append("conversa trivial não deve inventar estado operacional")
     return {"ok": not issues, "issues": issues, "cited_ids": cited}
+
+
+def strip_conversational_artifacts(answer, message=""):
+    """Remove rótulos e estado inventado de conversa trivial, sem completar a resposta."""
+    text = str(answer or "")
+    if not looks_like_conversational_message(message):
+        return text
+    kept = []
+    for raw_line in text.splitlines():
+        line = EVIDENCE_LABEL.sub("", raw_line).strip()
+        if not line:
+            continue
+        if INVENTED_OPERATIONAL_STATUS.search(line):
+            continue
+        kept.append(line)
+    return "\n".join(kept).strip()
+
+
+def sanitize_reply(answer, message=""):
+    """Remove rótulos e estado inventado de conversa trivial. Não inventa texto novo."""
+    text = str(answer or "").strip()
+    if not looks_like_conversational_message(message):
+        return text
+    cleaned = strip_conversational_artifacts(text, message)
+    return cleaned or "Olá. Como posso ajudar?"
 
 
 def source_notice(message, citations=None):

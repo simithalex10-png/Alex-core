@@ -72,6 +72,36 @@ class ChatQualityContractTests(unittest.TestCase):
         self.assertIn("Sem fonte recuperada", notice)
         self.assertEqual(chat_quality.source_notice("Qual o procedimento oficial de backup?", [{"id": "doc-1"}]), "")
 
+    def test_greeting_prompt_does_not_require_evidence_labels(self):
+        prompt = chat_quality.build_system_prompt(message="Olá, teste")
+        self.assertIn("CONTRATO DE CONVERSA", prompt)
+        self.assertNotIn("CONTRATO DE EVIDÊNCIA", prompt)
+        self.assertNotIn("Classifique cada afirmação relevante", prompt)
+        self.assertIn("Não invente estado operacional", prompt)
+        self.assertIn("Não escreva rótulos como alegação não confirmada", prompt)
+        self.assertNotIn("RECUSA OBRIGATÓRIA", prompt)
+
+    def test_factual_question_still_requires_evidence_contract(self):
+        prompt = chat_quality.build_system_prompt(message="Explique o fluxo de backup")
+        self.assertIn("CONTRATO DE EVIDÊNCIA", prompt)
+        self.assertNotIn("CONTRATO DE CONVERSA", prompt)
+
+    def test_greeting_reply_drops_leaked_label_and_invented_status(self):
+        leaked = "Olá!\n[alegação não confirmada] Sistema inicializado e pronto para operação."
+        cleaned = chat_quality.sanitize_reply(leaked, "Olá, teste")
+        self.assertIn("Olá!", cleaned)
+        self.assertNotIn("alegação não confirmada", cleaned.casefold())
+        self.assertNotIn("Sistema inicializado", cleaned)
+        self.assertNotIn("pronto para operação", cleaned.casefold())
+        evaluation = chat_quality.evaluate_answer_contract(leaked, [], "Olá, teste")
+        self.assertFalse(evaluation["ok"])
+        self.assertTrue(any("rótulo" in issue or "estado operacional" in issue for issue in evaluation["issues"]))
+        self.assertTrue(chat_quality.evaluate_answer_contract(cleaned, [], "Olá, teste")["ok"])
+
+    def test_sanitize_does_not_rewrite_factual_answers(self):
+        answer = "Hipótese: o serviço está estável."
+        self.assertEqual(chat_quality.sanitize_reply(answer, "O serviço está estável?"), answer)
+
     def test_missing_key_message_names_exact_env_var(self):
         message = chat_quality.missing_provider_key_message("Google Gemini", "GEMINI_API_KEY")
         self.assertIn("GEMINI_API_KEY", message)
@@ -124,6 +154,19 @@ class ChatQualityHttpTests(unittest.TestCase):
 
     def admin_headers(self):
         return {"X-Alex-Session": servidor.create_admin_session_token(servidor.admin_session_signing_secret())}
+
+    def test_greeting_chat_strips_leaked_evidence_label_and_invented_status(self):
+        leaked = "Olá!\n[alegação não confirmada] Sistema inicializado e pronto para operação."
+        with patch("servidor.remote_chat", return_value=(leaked, "gemini-test-model")) as mocked:
+            status, body, _ = self.request({"message": "Olá, teste", "provider": "gemini"})
+        self.assertEqual(status, 200)
+        system = mocked.call_args.args[1][0]["content"]
+        self.assertIn("CONTRATO DE CONVERSA", system)
+        self.assertNotIn("CONTRATO DE EVIDÊNCIA", system)
+        self.assertIn("Olá!", body["reply"])
+        self.assertNotIn("alegação não confirmada", body["reply"].casefold())
+        self.assertNotIn("Sistema inicializado", body["reply"])
+        self.assertTrue(body["evidence"]["ok"], body["evidence"])
 
     def test_chat_injects_evidence_contract_into_provider_messages(self):
         with patch("servidor.remote_chat", return_value=("Hipótese: o serviço está estável.", "gemini-test-model")) as mocked:
