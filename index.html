@@ -2521,12 +2521,12 @@ async function refreshRealtimeData(manual=false){
   }else{
    const response=await fetch('/health',{cache:'no-store'});
    if(!response.ok)throw Error('Núcleo indisponível · HTTP '+response.status);
-   $('connection').textContent='Núcleo conectado';
+   $('connection').textContent='Núcleo conectado';dashboardSetService('web',true,'Online');if($('dashboardLiveLabel'))$('dashboardLiveLabel').textContent='Núcleo · conectado';
   }
   lastRealtimeSync=Date.now();
   if(label)label.textContent='Atualizado às '+new Date(lastRealtimeSync).toLocaleTimeString('pt-BR');
  }catch(error){
-  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');
+  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');if(!adminAuth||!accessPassword)dashboardSetService('web',false,'Indisponível');
  }finally{realtimeBusy=false}
 }
 $('realtimeToggle')?.addEventListener('click',()=>{
