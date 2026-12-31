@@ -45,7 +45,7 @@ class SpeechSynthesisError(RuntimeError):
 def _clean_text(text):
     text = str(text or "").strip()
     if not text:
-        raise SpeechSynthesisError("Não há texto para a Frieren falar.", 400)
+        raise SpeechSynthesisError("Não há texto para sintetizar.", 400)
     return text[:MAX_TEXT_CHARS]
 
 
@@ -248,7 +248,7 @@ def build_voice_design_payload():
         "store": True,
         "voice": {
             "type": "VOICE_TYPE_PROMPTED",
-            "displayName": "ALEX CORE Frieren PT-BR",
+            "displayName": "ALEX CORE Voz PT-BR",
             "gender": "female",
             "languageCode": "pt-BR",
             "prompted": {"input": VOICE_DESIGN_PROMPT},
