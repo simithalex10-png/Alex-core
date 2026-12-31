@@ -17,6 +17,20 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Conversa com a Frieren", html)
         self.assertIn("esperado JSON, recebido HTML", html)
 
+    def test_main_chat_has_alex_core_voice_controls_and_isolated_history(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        live = (ROOT / "live_voice.py").read_text(encoding="utf-8")
+        self.assertIn('id="mainVoiceModeButton"', html)
+        self.assertIn('id="mainReadAloudButton"', html)
+        self.assertIn('id="mainVoiceStatus"', html)
+        self.assertIn("lastMainAssistantText=answer", html)
+        self.assertIn("history=Array.isArray(historyByCharacter[activeCharacterId])?historyByCharacter[activeCharacterId]:[];", html)
+        self.assertNotIn("historyByCharacter['frieren-default']||history", html)
+        self.assertNotIn("store.set('history',history)", html)
+        self.assertIn("character_id:activeCharacter()?.id||'alex-core-default'", html)
+        self.assertIn("Você é ALEX CORE", live)
+        self.assertNotIn("Você é Frieren", live)
+
     def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("workerData.worker_count", html)
