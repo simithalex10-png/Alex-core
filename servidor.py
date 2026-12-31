@@ -1463,6 +1463,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200 if item else 404, {"conversation": item} if item else {"error": "Conversa não encontrada."})
                 else:
                     self.send_json(200, {"conversations": db_list_conversations(query.get("character_id", ["frieren-default"])[0][:100])})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)[:200]})
             except Exception as exc:
                 print("[ALEX CORE] Falha ao consultar armazenamento: " + type(exc).__name__ + ": " + str(exc)[:200])
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
@@ -2327,7 +2329,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200 if task else 404, {"ok": bool(task), "task": task} if task else {"error": "Tarefa não encontrada."})
                 return
             if request_path == "/api/projects":
-                project_id = db_save_project(data)
+                try:
+                    project_id = db_save_project(data)
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                    return
                 self.send_json(201, {"ok": True, "id": project_id})
                 return
             if request_path == "/api/memory":
