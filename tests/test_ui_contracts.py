@@ -75,6 +75,12 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('data-theme="dark"', html)
         self.assertIn('id="themeToggle"', html)
         self.assertIn('id="diagnostics"', html)
+        self.assertIn("Diagnóstico em 10 passos", html)
+        self.assertIn('id="diagnosticsSteps"', html)
+        self.assertIn("/api/diagnostics", html)
+        self.assertIn("Núcleo da aplicação", html)
+        self.assertIn("Provedores de IA", html)
+        self.assertNotIn("Este módulo ainda não tem fluxo, API ou dados operacionais.", html)
         self.assertIn('id="training"', html)
         self.assertIn('id="incidents"', html)
         self.assertIn('id="indicators"', html)
@@ -199,6 +205,8 @@ class UIContractTests(unittest.TestCase):
             "dashboardRenderTasks(tasks)",
             "dashboardRenderModels(telemetry)",
             "dashboardSetService('database'",
+            "async function diagnosticsLoad()",
+            "fetch('/api/diagnostics'",
         ):
             self.assertIn(marker, html)
         for marker in ("dashboardKpiConversations", "dashboardKpiProjects", "dashboardKpiMemories",
