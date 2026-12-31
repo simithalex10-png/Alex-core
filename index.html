@@ -2158,7 +2158,7 @@ $('downloadDatabaseBackup').addEventListener('click',async()=>{
  button.disabled=true;button.textContent='Gerando backup…';status.textContent='Conectando ao PostgreSQL e validando o arquivo…';
  try{
   const response=await fetch('/api/admin/database/backup',{method:'GET',headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
-  if(!response.ok){const payload=await response.json().catch(()=>({}));throw Error(payload.error||'O servidor não conseguiu gerar o backup.')}
+  if(!response.ok){let message='O servidor não conseguiu gerar o backup.';try{const payload=await readApiJson(response);message=payload.error||message}catch(error){message=error.message||message}throw Error(message)}
   if(response.headers.get('X-Backup-Verified')!=='true')throw Error('O servidor não confirmou a validação do backup.');
   const blob=await response.blob();if(!blob.size)throw Error('O arquivo de backup recebido está vazio.');
   const disposition=response.headers.get('Content-Disposition')||'';
