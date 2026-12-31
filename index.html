@@ -295,7 +295,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
  <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
  <button data-page="admin" id="adminNav" type="button" hidden aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
- <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Mais seções"><span aria-hidden="true">⋯</span>Mais</button>
+ <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Abrir menu"><span aria-hidden="true">☰</span>Menu</button>
 </nav>
  <section class="sidebar-agents" aria-label="Equipe de agentes">
   <header><strong>Seus agentes</strong><button type="button" data-open-page="agents">Ver todos</button></header>
@@ -312,24 +312,51 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="sidebar-user"><span class="sidebar-avatar">A</span><span><strong>Alex</strong><small>Proprietário</small></span><span class="sidebar-user-more">⋯</span></div>
 </aside>
 <main id="mainContent" tabindex="-1">
-<header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · PERSONAL INTELLIGENCE</div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub">Visão geral do seu ALEX CORE.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
+<header class="top">
+ <div class="top-heading"><div class="eyebrow" id="eyebrow">ALEX CORE · PERSONAL INTELLIGENCE</div><h1 id="pageTitle">Olá, Alex! 👋</h1><div class="sub" id="pageSub">Bem-vindo de volta ao seu centro de inteligência.</div></div>
+ <div class="header-actions">
+  <div class="global-search-wrap">
+   <form id="globalSearchForm" class="global-search" role="search">
+    <button id="globalSearchFocus" type="button" aria-label="Focar pesquisa">⌕</button>
+    <input id="globalSearch" type="search" placeholder="Pesquisar no ALEX CORE..." aria-label="Pesquisar no ALEX CORE" autocomplete="off">
+    <kbd>Ctrl K</kbd>
+   </form>
+   <div id="globalSearchResults" class="global-search-results" role="listbox" aria-label="Resultados da pesquisa" hidden></div>
+  </div>
+  <div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div>
+  <div class="notifications-wrap">
+   <button id="notificationsButton" class="header-icon" type="button" aria-label="Notificações" aria-controls="notificationsPanel" aria-expanded="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span id="notificationCount" class="notification-count" hidden></span>
+   </button>
+   <div id="notificationsPanel" class="notifications-panel" hidden>
+    <header><strong>Notificações</strong><button id="notificationsClose" type="button" aria-label="Fechar notificações">×</button></header>
+    <div id="notificationsList" aria-live="polite"><p>Entre na Administração para consultar os serviços.</p></div>
+   </div>
+  </div>
+  <button class="admin-entry profile-entry" id="adminEntry" type="button" aria-label="Abrir perfil e administração">
+   <span class="profile-avatar">A</span><span class="profile-meta"><strong>Alex</strong><small>Proprietário</small></span>
+  </button>
+ </div>
+</header>
 <section class="page active" id="dashboard" aria-label="Painel inicial">
  <div class="dashboard-welcome">
-  <div><div class="eyebrow">WORKSPACE · PERSONAL INTELLIGENCE</div><h2>Olá, Alex! 👋</h2><p>Seu centro de comando para conversas, projetos e automações.</p></div>
-  <div class="dashboard-welcome-actions"><span class="dashboard-live"><i></i> Núcleo · verificando</span><button class="dashboard-primary" type="button" data-open-page="chat"><span aria-hidden="true">＋</span> Nova conversa</button></div>
+  <div><div class="eyebrow">WORKSPACE · PERSONAL INTELLIGENCE</div><p>Seu centro de comando para conversas, projetos e automações.</p></div>
+  <div class="dashboard-welcome-actions"><span class="dashboard-live" id="dashboardLiveLabel"><i></i> Núcleo · verificando</span><button class="dashboard-text-action" id="dashboardRefresh" type="button">↻ Atualizar</button><button class="dashboard-primary" type="button" data-open-page="chat"><span aria-hidden="true">＋</span> Nova conversa</button></div>
  </div>
  <div class="dashboard-kpis">
-  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">◉</span><span class="kpi-label">Conversas</span></div><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
-  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">▤</span><span class="kpi-label">Mensagens</span></div><strong>Indisponível</strong><small>Conectando à fonte de dados</small></article>
-  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">⌁</span><span class="kpi-label">Tokens utilizados</span></div><strong>Indisponível</strong><small>Telemetria ainda não conectada</small></article>
-  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">◇</span><span class="kpi-label">Modelos ativos</span></div><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
-  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">✳</span><span class="kpi-label">Tarefas dos agentes</span></div><strong>Indisponível</strong><small>Aguardando diagnóstico</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">◉</span><span class="kpi-label">Conversas</span></div><strong id="dashboardKpiConversations">—</strong><small id="dashboardKpiConversationsMeta">Entre na Administração para carregar</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">▤</span><span class="kpi-label">Projetos</span></div><strong id="dashboardKpiProjects">—</strong><small id="dashboardKpiProjectsMeta">Dados privados do PostgreSQL</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">✧</span><span class="kpi-label">Memórias</span></div><strong id="dashboardKpiMemories">—</strong><small id="dashboardKpiMemoriesMeta">Memórias ativas do ALEX CORE</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">✳</span><span class="kpi-label">Agentes ativos</span></div><strong id="dashboardKpiAgents">—</strong><small id="dashboardKpiAgentsMeta">Heartbeat do worker</small></article>
+  <article class="dashboard-kpi"><div class="kpi-top"><span class="kpi-icon">⌁</span><span class="kpi-label">Uso de IA</span></div><strong id="dashboardKpiUsage">—</strong><small id="dashboardKpiUsageMeta">Tokens nas últimas chamadas</small></article>
  </div>
+ <div class="dashboard-status-line" id="dashboardStatus" role="status" aria-live="polite">Entre na Administração para carregar os indicadores privados.</div>
  <div class="dashboard-main-grid">
-  <article class="dashboard-panel dashboard-conversations"><header><div><span class="dashboard-section-kicker">SEU HISTÓRICO</span><h3>Conversas recentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="chat">Abrir chat <span>↗</span></button></header><div class="dashboard-empty"><span class="empty-illustration">◉</span><strong>Nenhuma conversa carregada</strong><p>Quando o histórico estiver conectado, suas conversas aparecerão aqui.</p></div></article>
-  <article class="dashboard-panel dashboard-agents"><header><div><span class="dashboard-section-kicker">AUTOMAÇÃO</span><h3>Atividade dos agentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="agents">Ver agentes <span>↗</span></button></header><div class="dashboard-empty"><span class="empty-illustration">✳</span><strong>Aguardando atividade</strong><p>As tarefas e os estados serão exibidos após a conexão com a fila real.</p></div></article>
-  <article class="dashboard-panel dashboard-models"><header><div><span class="dashboard-section-kicker">INTELIGÊNCIA ARTIFICIAL</span><h3>Uso de modelos</h3></div><button class="dashboard-text-action" type="button" data-open-page="settings">Configurar <span>↗</span></button></header><div class="model-usage-empty"><div class="model-ring" aria-hidden="true"><span>—</span></div><div><strong>Telemetria não disponível</strong><p>O consumo por provedor será mostrado quando a API de métricas estiver conectada.</p></div></div></article>
-  <article class="dashboard-panel dashboard-services"><header><div><span class="dashboard-section-kicker">INFRAESTRUTURA</span><h3>Status dos serviços</h3></div><span class="dashboard-muted-label">Verificação pendente</span></header><div class="service-status-grid"><div><i class="service-dot pending"></i><b>Aplicação web</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>API</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>PostgreSQL</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Provedores IA</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Agentes</b><span>Não verificado</span></div></div></article>
+  <article class="dashboard-panel dashboard-conversations"><header><div><span class="dashboard-section-kicker">SEU HISTÓRICO</span><h3>Conversas recentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="chat">Abrir chat <span>↗</span></button></header><div class="dashboard-list" id="dashboardConversationList" role="list"><div class="dashboard-empty"><span class="empty-illustration">◉</span><strong>Entre na Administração</strong><p>O histórico privado será carregado após autenticação.</p></div></div></article>
+  <article class="dashboard-panel dashboard-agents"><header><div><span class="dashboard-section-kicker">AUTOMAÇÃO</span><h3>Atividade dos agentes</h3></div><button class="dashboard-text-action" type="button" data-open-page="agents">Ver agentes <span>↗</span></button></header><div class="dashboard-list" id="dashboardAgentList" role="list"><div class="dashboard-empty"><span class="empty-illustration">✳</span><strong>Entre na Administração</strong><p>As tarefas reais dos agentes aparecerão aqui.</p></div></div></article>
+  <article class="dashboard-panel dashboard-models"><header><div><span class="dashboard-section-kicker">INTELIGÊNCIA ARTIFICIAL</span><h3>Uso de modelos</h3></div><button class="dashboard-text-action" type="button" data-open-page="settings">Configurar <span>↗</span></button></header><div class="model-usage-empty"><div class="model-ring" id="dashboardModelRing" role="img" aria-label="Uso de modelos ainda não carregado"><span id="dashboardModelRingTotal">—</span></div><div class="dashboard-model-list" id="dashboardModelList"><strong>Entre na Administração</strong><p>A telemetria real será carregada após autenticação.</p></div></div></article>
+  <article class="dashboard-panel dashboard-services"><header><div><span class="dashboard-section-kicker">INFRAESTRUTURA</span><h3>Status dos serviços</h3></div><span class="dashboard-muted-label" id="dashboardServiceSummary">Aguardando verificação</span></header><div class="service-status-grid"><div data-service="web"><i class="service-dot pending"></i><b>Aplicação web</b><span>Verificando…</span></div><div data-service="api"><i class="service-dot pending"></i><b>API</b><span>Aguardando login</span></div><div data-service="database"><i class="service-dot pending"></i><b>PostgreSQL</b><span>Aguardando login</span></div><div data-service="providers"><i class="service-dot pending"></i><b>Provedores IA</b><span>Aguardando login</span></div><div data-service="agents"><i class="service-dot pending"></i><b>Agentes</b><span>Aguardando login</span></div></div></article>
  </div>
 </section>
 <section class="page" id="projects" aria-label="Projetos persistentes">
@@ -460,7 +487,16 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="agenda-list" id="agendaList" aria-live="polite"><div class="agenda-empty">Carregando compromissos...</div></div>
  </div>
 </section>
-<section class="page" id="settings"><article class="dashboard-panel coming-soon"><span class="coming-icon">⚙</span><h2>Configurações</h2><p>As preferências existentes serão centralizadas sem expor credenciais.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="settings">
+ <div class="projects-workspace">
+  <div class="projects-toolbar"><div><span class="dashboard-section-kicker">PREFERÊNCIAS DO SISTEMA</span><h2>Configurações</h2><p>Controle a atualização do workspace e as preferências de operação.</p></div></div>
+  <article class="dashboard-panel settings-preference">
+   <div><h3>Atualização automática</h3><p>O dashboard consulta o estado do núcleo periodicamente. Você pode pausar ou atualizar manualmente.</p></div>
+   <div class="realtime-controls settings-realtime"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div>
+  </article>
+  <article class="dashboard-panel settings-preference"><div><h3>Privacidade e segurança</h3><p>Credenciais permanecem no servidor. Dados privados e métricas só aparecem após autenticação administrativa.</p></div><span class="dashboard-muted-label">Proteção ativa</span></article>
+ </div>
+</section>
 <section class="page" id="chat">
  <div class="panel chat-panel">
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
@@ -864,7 +900,7 @@ let activeCharacterId='alex-core-default';
 store.set('activeCharacterId',activeCharacterId);
 let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
 history=historyByCharacter[activeCharacterId]||historyByCharacter['frieren-default']||history;
-let conversationId=conversationIds[activeCharacterId]||conversationIds['frieren-default']||store.get('conversationId','conv-'+Date.now().toString(36));
+let conversationId=conversationIds[activeCharacterId]||'conv-'+Date.now().toString(36);
 function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'alex-core-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'alex-core-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
 let visionImageData='';
 let visionGenerationId='';
@@ -1216,7 +1252,7 @@ function memoryRender(){
 }
 async function memoryLoad(){
  memoryStatus('Consultando o PostgreSQL...');
- const q=new URLSearchParams({character_id:'frieren-default',q:$('memoryModuleSearch').value.trim(),category:$('memoryModuleCategory').value});
+ const q=new URLSearchParams({character_id:activeCharacterId||'alex-core-default',q:$('memoryModuleSearch').value.trim(),category:$('memoryModuleCategory').value});
  try{const data=await memoryRequest('/api/memory?'+q.toString());memoryItems=Array.isArray(data.memories)?data.memories:[];memoryStatus(memoryItems.length+' memória(s) encontrada(s).');memoryRender()}
  catch(error){memoryItems=[];memoryRender();memoryStatus(error.message,true)}
 }
@@ -1232,7 +1268,7 @@ $('memoryModuleSearch').addEventListener('input',()=>{clearTimeout(memoryModuleS
 $('memoryModuleCategory').addEventListener('change',memoryLoad);
 $('memoryForm').addEventListener('submit',async event=>{
  event.preventDefault();const id=$('memoryId').value;
- const payload={character_id:'frieren-default',content:$('memoryContent').value.trim(),category:$('memoryModuleCategoryInput').value.trim()||'general',importance:Number($('memoryImportance').value),memory_type:$('memoryModuleType').value,expires_in_days:Number($('memoryModuleExpiry').value||30)};
+ const payload={character_id:activeCharacterId||'alex-core-default',content:$('memoryContent').value.trim(),category:$('memoryModuleCategoryInput').value.trim()||'general',importance:Number($('memoryImportance').value),memory_type:$('memoryModuleType').value,expires_in_days:Number($('memoryModuleExpiry').value||30)};
  const button=$('memorySaveButton');button.disabled=true;button.textContent='Salvando...';
  try{if(id){payload.id=id;await memoryRequest('/api/memory',{method:'PUT',body:JSON.stringify(payload)})}else await memoryRequest('/api/memory',{method:'POST',body:JSON.stringify(payload)});memoryEditorClose();memoryStatus('Memória salva com sucesso.');await memoryLoad()}
  catch(error){memoryStatus(error.message,true)}
@@ -1547,6 +1583,7 @@ function showPage(id){
  if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if((id==='agents'||id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
+ if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='projects'&&adminAuth)projectsLoad();
  if(id==='files'&&adminAuth)filesLoad();
@@ -1565,8 +1602,8 @@ function showPage(id){
   if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
  });
  $('eyebrow').textContent=admin?'ALEX CORE · ADMINISTRAÇÃO':login?'ALEX CORE · ACESSO PRIVADO':companion?'FRIEREN · COMPANHEIRA':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':id==='characters'?'ALEX CORE · PERSONAGENS':'ALEX CORE · INTELIGÊNCIA';
- $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Início',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Visão geral do seu ALEX CORE.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
+ $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
@@ -1575,13 +1612,13 @@ document.querySelectorAll('.nav button[data-page]').forEach(b=>b.addEventListene
  showPage(b.dataset.page);
  document.querySelector('.nav')?.classList.remove('mobile-expanded');
  mobileMenuToggle?.setAttribute('aria-expanded','false');
- if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='⋯';
+ if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='☰';
 }));
 document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 mobileMenuToggle?.addEventListener('click',()=>{
  const expanded=document.querySelector('.nav')?.classList.toggle('mobile-expanded')||false;
  mobileMenuToggle.setAttribute('aria-expanded',String(expanded));
- mobileMenuToggle.querySelector('span').textContent=expanded?'×':'⋯';
+ mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
 });
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
@@ -1617,6 +1654,281 @@ async function adminRequest(path,options={}){
  const response=await fetch(path,{...options,headers,cache:'no-store'});
  return await readApiJson(response,path);
 }
+
+let dashboardLoading=false,dashboardLoadedAt=0;
+function dashboardSetMetric(id,value,detail){
+ const valueNode=$(id),detailNode=$(id+'Meta');
+ if(valueNode)valueNode.textContent=String(value);
+ if(detailNode)detailNode.textContent=String(detail||'');
+}
+function dashboardSetStatus(message,isError=false){
+ const node=$('dashboardStatus');if(node){node.textContent=message;node.classList.toggle('is-error',!!isError)}
+}
+let dashboardServiceStates={};
+function renderNotifications(){
+ const box=$('notificationsList'),badge=$('notificationCount');if(!box)return;
+ const known=Object.entries(dashboardServiceStates).filter(([,state])=>state.online!==null);
+ const alerts=known.filter(([,state])=>!state.online);
+ if(badge){badge.textContent=String(alerts.length);badge.hidden=alerts.length===0}
+ box.replaceChildren();
+ const message=document.createElement('p');
+ if(!known.length){message.textContent='Entre na Administração para consultar os alertas dos serviços.';box.appendChild(message);return}
+ if(alerts.length){
+  alerts.forEach(([name,state])=>{const row=document.createElement('div');row.className='notification-row';const strong=document.createElement('strong');strong.textContent=name==='database'?'PostgreSQL':name==='providers'?'Provedores IA':name==='agents'?'Agentes':name==='api'?'API':'Aplicação web';const detail=document.createElement('small');detail.textContent=state.label||'Serviço indisponível';row.append(strong,detail);box.appendChild(row)});
+  return;
+ }
+ message.textContent=known.length===5?'Tudo em ordem. Nenhum alerta ativo.':'Aplicação web online. Entre na Administração para verificar os demais serviços.';
+ box.appendChild(message);
+}
+function dashboardSetService(name,online,label){
+ dashboardServiceStates[name]={online:online===true?true:online===false?false:null,label:String(label||'')};
+ const node=document.querySelector('[data-service="'+name+'"]');if(!node){renderNotifications();return}
+ const dot=node.querySelector('.service-dot'),state=node.querySelector('span');
+ if(dot)dot.className='service-dot '+(online===true?'online':'pending');
+ if(state)state.textContent=label;
+ renderNotifications();
+}
+function dashboardDate(value){
+ if(!value)return 'Data não informada';
+ const date=new Date(value);return Number.isNaN(date.getTime())?'Data não informada':date.toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+}
+function dashboardEmpty(box,message,detail){
+ if(!box)return;box.replaceChildren();
+ const empty=document.createElement('div');empty.className='dashboard-empty';
+ const strong=document.createElement('strong');strong.textContent=message;
+ const p=document.createElement('p');p.textContent=detail||'';
+ empty.append(strong,p);box.appendChild(empty);
+}
+function dashboardRenderConversations(items){
+ const box=$('dashboardConversationList');if(!box)return;box.replaceChildren();
+ if(!items.length){dashboardEmpty(box,'Nenhuma conversa persistida','Envie uma mensagem no Chat para iniciar seu histórico.');return}
+ items.slice(0,5).forEach(item=>{
+  const button=document.createElement('button');button.type='button';button.className='dashboard-list-row';button.dataset.dashboardConversation=String(item.id||'');button.setAttribute('role','listitem');
+  const main=document.createElement('span');main.className='dashboard-list-main';
+  const title=document.createElement('strong');title.textContent=String(item.title||'Conversa sem título');
+  const date=document.createElement('small');date.textContent=dashboardDate(item.updated_at);
+  main.append(title,date);
+  const arrow=document.createElement('span');arrow.className='dashboard-list-arrow';arrow.textContent='↗';
+  button.append(main,arrow);box.appendChild(button);
+ });
+}
+function dashboardRenderTasks(items){
+ const box=$('dashboardAgentList');if(!box)return;box.replaceChildren();
+ if(!items.length){dashboardEmpty(box,'Nenhuma tarefa registrada','As missões criadas aparecerão aqui após serem salvas.');return}
+ const labels={pending_approval:'Aguardando aprovação',proposed:'Proposta',approved:'Aprovada',running:'Em execução',paused:'Pausada',completed:'Concluída',failed:'Falhou',cancelled:'Cancelada'};
+ items.slice(0,5).forEach(item=>{
+  const row=document.createElement('div');row.className='dashboard-task-row';row.setAttribute('role','listitem');
+  const top=document.createElement('div');top.className='dashboard-task-top';
+  const title=document.createElement('strong');title.textContent=String(item.title||'Missão sem título');
+  const state=document.createElement('span');state.textContent=labels[item.status]||String(item.status||'Estado desconhecido');
+  top.append(title,state);
+  const meta=document.createElement('small');meta.textContent=dashboardDate(item.updated_at)+' · '+String(item.agent_id||'agente');
+  const track=document.createElement('div');track.className='dashboard-progress-track';
+  const fill=document.createElement('span');fill.className='dashboard-progress-fill';
+  const progress=Math.max(0,Math.min(100,Number(item.progress)||0));fill.style.width=progress+'%';track.appendChild(fill);
+  row.append(top,meta,track);box.appendChild(row);
+ });
+}
+function dashboardRenderModels(items){
+ const box=$('dashboardModelList'),ring=$('dashboardModelRing'),totalNode=$('dashboardModelRingTotal');if(!box)return;
+ box.replaceChildren();
+ const grouped=new Map();let total=0;
+ items.forEach(item=>{
+  const provider=String(item.provider||'Provedor'),model=String(item.model||'Modelo');
+  const tokens=Math.max(0,Number(item.input_tokens)||0)+Math.max(0,Number(item.output_tokens)||0);
+  const key=provider+' · '+model;
+  const entry=grouped.get(key)||{provider,model,tokens:0,calls:0};
+  entry.tokens+=tokens;entry.calls+=1;grouped.set(key,entry);total+=tokens;
+ });
+ const rows=Array.from(grouped.values()).sort((a,b)=>b.tokens-a.tokens).slice(0,5);
+ const colors=['#f97316','#60a5fa','#22c55e','#a78bfa','#eab308'];
+ if(totalNode)totalNode.textContent=total?new Intl.NumberFormat('pt-BR',{notation:'compact'}).format(total):'—';
+ if(ring&&total){
+  let start=0;
+  const stops=rows.map((entry,index)=>{const share=entry.tokens/total*100;const stop=''+colors[index%colors.length]+' '+start.toFixed(2)+'% '+(start+share).toFixed(2)+'%';start+=share;return stop});
+  if(start<100)stops.push('#1e2d3d '+start.toFixed(2)+'% 100%');
+  ring.style.background='conic-gradient('+stops.join(',')+')';
+  ring.setAttribute('aria-label','Uso real de tokens por provedor e modelo');
+ }else if(ring){ring.style.background='conic-gradient(#26394c 0 100%)';ring.setAttribute('aria-label','Nenhum token registrado na telemetria')}
+ if(!rows.length){const strong=document.createElement('strong');strong.textContent='Nenhuma chamada registrada';const p=document.createElement('p');p.textContent='O consumo aparecerá quando os provedores enviarem telemetria.';box.append(strong,p);return}
+ rows.forEach((entry,index)=>{
+  const row=document.createElement('div');row.className='dashboard-model-row';
+  const dot=document.createElement('i');dot.className='dashboard-model-dot';dot.style.background=colors[index%colors.length];
+  const name=document.createElement('span');name.textContent=entry.provider+' · '+entry.model;
+  const count=document.createElement('b');count.textContent=entry.tokens?new Intl.NumberFormat('pt-BR').format(entry.tokens):entry.calls+' chamada(s)';
+  row.append(dot,name,count);box.appendChild(row);
+ });
+}
+async function dashboardLoad(force=false){
+ if(dashboardLoading)return;
+ if(!force&&Date.now()-dashboardLoadedAt<30000)return;
+ if(!adminAuth||!accessPassword){
+  dashboardSetStatus('Entre na Administração para carregar os indicadores privados.');
+  dashboardSetMetric('dashboardKpiConversations','Privado','Autenticação necessária');
+  dashboardSetMetric('dashboardKpiProjects','Privado','Autenticação necessária');
+  dashboardSetMetric('dashboardKpiMemories','Privado','Autenticação necessária');
+  dashboardSetMetric('dashboardKpiAgents','Privado','Autenticação necessária');
+  dashboardSetMetric('dashboardKpiUsage','Privado','Autenticação necessária');
+  dashboardSetService('api',null,'Aguardando login');dashboardSetService('database',null,'Aguardando login');
+  dashboardSetService('providers',null,'Aguardando login');dashboardSetService('agents',null,'Aguardando login');
+  return;
+ }
+ dashboardLoading=true;const sessionAtStart=accessPassword;dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
+ try{
+  const character=encodeURIComponent(activeCharacterId||'alex-core-default');
+  const requests=await Promise.allSettled([
+   adminRequest('/api/conversations?character_id='+character),
+   adminRequest('/api/projects'),
+   adminRequest('/api/memory?character_id='+character),
+   adminRequest('/api/agents/tasks'),
+   adminRequest('/api/provider-telemetry?limit=50'),
+   adminRequest('/api/status'),
+   adminRequest('/api/agents/worker'),
+   fetch('/health',{cache:'no-store'})
+  ]);
+  if(!adminAuth||accessPassword!==sessionAtStart)return;
+  const get=index=>requests[index].status==='fulfilled'?requests[index].value:null;
+  const conversations=Array.isArray(get(0)?.conversations)?get(0).conversations:[];
+  const projects=Array.isArray(get(1)?.projects)?get(1).projects:[];
+  const memories=Array.isArray(get(2)?.memories)?get(2).memories:[];
+  const tasks=Array.isArray(get(3)?.tasks)?get(3).tasks:[];
+  const telemetry=Array.isArray(get(4)?.items)?get(4).items:[];
+  const status=get(5),worker=get(6),health=get(7);
+  const tokenTotal=telemetry.reduce((sum,item)=>sum+Math.max(0,Number(item.input_tokens)||0)+Math.max(0,Number(item.output_tokens)||0),0);
+  const countLabel=(items,cap)=>items.length===cap?cap+'+':String(items.length);
+  dashboardSetMetric('dashboardKpiConversations',requests[0].status==='fulfilled'?countLabel(conversations,50):'—','Últimas 50 conversas');
+  dashboardSetMetric('dashboardKpiProjects',requests[1].status==='fulfilled'?countLabel(projects,200):'—','Projetos no PostgreSQL');
+  dashboardSetMetric('dashboardKpiMemories',requests[2].status==='fulfilled'?countLabel(memories,100):'—','Memórias ativas do ALEX CORE');
+  dashboardSetMetric('dashboardKpiAgents',requests[6].status==='fulfilled'?String(Number(worker?.worker_count)|| (worker?.running?1:0)):'—',worker?.paused?'Worker pausado':worker?.running?'Worker ativo':'Worker inativo');
+  dashboardSetMetric('dashboardKpiUsage',requests[4].status==='fulfilled'&&tokenTotal?new Intl.NumberFormat('pt-BR',{notation:'compact'}).format(tokenTotal):'—','Tokens nas últimas 50 chamadas');
+  dashboardRenderConversations(conversations);
+  dashboardRenderTasks(tasks);
+  dashboardRenderModels(telemetry);
+  const webOnline=!!health&&health.ok;
+  const apiOnline=!!status;
+  const databaseOnline=!!status?.database;
+  const configuredProviders=(status?.providers||[]).filter(item=>item&&item.configured);
+  const agentOnline=!!worker?.running&&!worker?.paused;
+  dashboardSetService('web',webOnline,webOnline?'Online':'Indisponível');
+  dashboardSetService('api',apiOnline,apiOnline?'Online':'Indisponível');
+  dashboardSetService('database',databaseOnline,databaseOnline?'Conectado':'Desconectado');
+  dashboardSetService('providers',configuredProviders.length>0,configuredProviders.length?configuredProviders.length+' configurado(s)':'Sem chave configurada');
+  dashboardSetService('agents',agentOnline,worker?.paused?'Pausado':agentOnline?'Ativo':'Inativo');
+  const onlineCount=[webOnline,apiOnline,databaseOnline,configuredProviders.length>0,agentOnline].filter(Boolean).length;
+  const summary=$('dashboardServiceSummary');if(summary)summary.textContent=onlineCount+'/5 serviços disponíveis';
+  if(status?.database&&health?.ok&&!requests.slice(0,7).some(result=>result.status==='rejected'))dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');
+  else dashboardSetStatus('Dados parciais: confira a conexão com o banco, a sessão administrativa e os provedores.',true);
+  const live=$('dashboardLiveLabel');if(live)live.innerHTML='<i></i> Núcleo · '+(webOnline?'conectado':'indisponível');
+ }catch(error){
+  dashboardSetStatus(error.message||'Não foi possível atualizar o dashboard.',true);
+ }finally{
+  dashboardLoadedAt=Date.now();dashboardLoading=false;
+ }
+}
+$('dashboardRefresh')?.addEventListener('click',()=>dashboardLoad(true));
+$('dashboardConversationList')?.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-dashboard-conversation]');if(!button)return;
+ try{
+  const data=await adminRequest('/api/conversations?id='+encodeURIComponent(button.dataset.dashboardConversation));
+  if(!data.conversation)throw Error('Conversa não encontrada.');
+  conversationId=data.conversation.id;history=Array.isArray(data.conversation.messages)?data.conversation.messages:[];persistLocalHistory();renderHistory();showPage('chat');
+ }catch(error){dashboardSetStatus(error.message||'Não foi possível abrir a conversa.',true)}
+});
+
+const globalSearchModules=[
+ {id:'dashboard',label:'Início',terms:['início','inicio','home','dashboard']},
+ {id:'chat',label:'Chat',terms:['chat','conversa','conversas']},
+ {id:'projects',label:'Projetos',terms:['projeto','projetos']},
+ {id:'memory',label:'Memória',terms:['memória','memoria','memórias','memorias']},
+ {id:'files',label:'Arquivos',terms:['arquivo','arquivos','documentos']},
+ {id:'tools',label:'Ferramentas',terms:['ferramenta','ferramentas']},
+ {id:'agents',label:'Agentes',terms:['agente','agentes','autopilot']},
+ {id:'agenda',label:'Agenda',terms:['agenda','calendário','calendario']},
+ {id:'settings',label:'Configurações',terms:['configurações','configuracoes','settings']},
+ {id:'admin',label:'Administração',terms:['administração','administracao','admin']}
+];
+function globalSearchNormalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
+function globalSearchMessage(message,showLogin=false){
+ const box=$('globalSearchResults');if(!box)return;box.replaceChildren();
+ const p=document.createElement('p');p.textContent=message;box.appendChild(p);
+ if(showLogin){const button=document.createElement('button');button.type='button';button.className='global-search-login';button.dataset.searchLogin='1';button.textContent='Entrar na Administração';box.appendChild(button)}
+ box.hidden=false;
+}
+function globalSearchRender(results,query,partial=false){
+ const box=$('globalSearchResults');if(!box)return;box.replaceChildren();
+ if(!results.length){globalSearchMessage(partial?'Nenhum resultado encontrado. Alguns módulos não responderam.':'Nenhum resultado encontrado.');return}
+ results.slice(0,12).forEach(item=>{
+  const button=document.createElement('button');button.type='button';button.className='global-search-result';
+  button.dataset.searchKind=item.kind;button.dataset.searchId=String(item.id||'');button.dataset.searchQuery=query;button.dataset.searchTitle=item.title;
+  const title=document.createElement('strong');title.textContent=item.title;
+  const detail=document.createElement('small');detail.textContent=item.detail;
+  button.append(title,detail);box.appendChild(button);
+ });
+ if(partial){const note=document.createElement('p');note.className='global-search-partial';note.textContent='Pesquisa parcial: alguns módulos não responderam.';box.appendChild(note)}
+ box.hidden=false;
+}
+async function globalSearchRun(query){
+ query=String(query||'').trim();if(!query)return;
+ const normalized=globalSearchNormalize(query);
+ const module=globalSearchModules.find(item=>item.terms.some(term=>normalized===globalSearchNormalize(term)||normalized==='abrir '+globalSearchNormalize(term)));
+ if(module){$('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');showPage(module.id);return}
+ if(!adminAuth||!accessPassword){globalSearchMessage('Entre na Administração para pesquisar conversas, projetos, memórias, arquivos e tarefas.',true);return}
+ globalSearchMessage('Pesquisando nos dados privados…');
+ const character=encodeURIComponent(activeCharacterId||'alex-core-default'),encoded=encodeURIComponent(query);
+ const sessionAtStart=accessPassword;
+ const requests=await Promise.allSettled([
+  adminRequest('/api/conversations?character_id='+character),
+  adminRequest('/api/projects?q='+encoded),
+  adminRequest('/api/memory?character_id='+character+'&q='+encoded),
+  adminRequest('/api/files?q='+encoded),
+  adminRequest('/api/agenda?q='+encoded),
+  adminRequest('/api/agents/tasks')
+ ]);
+ if(!adminAuth||accessPassword!==sessionAtStart){globalSearchMessage('Sessão encerrada. Entre novamente para pesquisar.');return}
+ const data=index=>requests[index].status==='fulfilled'?requests[index].value:{};
+ const includes=(value)=>globalSearchNormalize(value).includes(normalized);
+ const results=[];
+ (data(0).conversations||[]).filter(item=>includes(item.title)).slice(0,5).forEach(item=>results.push({kind:'conversation',id:item.id,title:item.title||'Conversa sem título',detail:'Conversa · '+dashboardDate(item.updated_at)}));
+ (data(1).projects||[]).slice(0,5).forEach(item=>results.push({kind:'project',id:item.id,title:item.name||'Projeto sem nome',detail:'Projeto · '+String(item.status||'sem status')}));
+ (data(2).memories||[]).slice(0,5).forEach(item=>results.push({kind:'memory',id:item.id,title:String(item.content||'Memória').slice(0,100),detail:'Memória · '+String(item.category||'geral')}));
+ (data(3).files||[]).slice(0,5).forEach(item=>results.push({kind:'file',id:item.id,title:item.file_name||'Arquivo sem nome',detail:'Arquivo · '+String(item.folder||'Geral')}));
+ (data(4).items||[]).slice(0,5).forEach(item=>results.push({kind:'agenda',id:item.id,title:item.title||'Compromisso',detail:'Agenda · '+dashboardDate(item.starts_at)}));
+ (data(5).tasks||[]).filter(item=>includes(item.title)||includes(item.description)).slice(0,5).forEach(item=>results.push({kind:'task',id:item.id,title:item.title||'Tarefa sem título',detail:'Agente · '+String(item.status||'sem status')}));
+ globalSearchRender(results,query,requests.some(result=>result.status==='rejected'));
+}
+$('globalSearchForm')?.addEventListener('submit',event=>{event.preventDefault();globalSearchRun($('globalSearch').value).catch(error=>globalSearchMessage(error.message||'Falha na pesquisa.'))});
+$('globalSearchFocus').addEventListener('click',()=>{document.querySelector('.global-search-wrap')?.classList.add('search-expanded');$('globalSearch')?.focus()});
+$('globalSearch')?.addEventListener('input',()=>{if(!$('globalSearch').value.trim())$('globalSearchResults').hidden=true});
+$('globalSearchResults')?.addEventListener('click',async event=>{
+ if(event.target.closest('[data-search-login]')){ $('globalSearchResults').hidden=true;showPage('adminLogin');return }
+ const button=event.target.closest('[data-search-kind]');if(!button)return;
+ const kind=button.dataset.searchKind,id=button.dataset.searchId,query=button.dataset.searchQuery,title=button.dataset.searchTitle;
+ $('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');
+ try{
+  if(kind==='conversation'){
+   const data=await adminRequest('/api/conversations?id='+encodeURIComponent(id));
+   if(!data.conversation)throw Error('Conversa não encontrada.');
+   conversationId=data.conversation.id;history=Array.isArray(data.conversation.messages)?data.conversation.messages:[];persistLocalHistory();renderHistory();showPage('chat');
+  }else if(kind==='project'){showPage('projects');$('projectsSearch').value=query;projectsLoad()}
+  else if(kind==='memory'){showPage('memory');$('memoryModuleSearch').value=query;memoryLoad()}
+  else if(kind==='file'){showPage('files');$('filesSearch').value=query;filesLoad()}
+  else if(kind==='agenda'){showPage('agenda');$('agendaSearch').value=query;agendaLoad()}
+  else if(kind==='task'){showPage('agents');toast('Tarefa encontrada: '+title)}
+ }catch(error){globalSearchMessage(error.message||'Não foi possível abrir o resultado.')}
+});
+$('notificationsButton').addEventListener('click',()=>{
+ const panel=$('notificationsPanel'),button=$('notificationsButton');if(!panel)return;
+ panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)renderNotifications();
+});
+$('notificationsClose').addEventListener('click',()=>{$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')});
+document.addEventListener('click',event=>{
+ if(!event.target.closest('.notifications-wrap')){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')}
+ if(!event.target.closest('.global-search-wrap')){document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');$('globalSearchResults').hidden=true;}
+});
+document.addEventListener('keydown',event=>{
+ if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();$('globalSearch')?.focus()}
+ if(event.key==='Escape'){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false');$('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded')}
+});
 let creatorHistory=[];
 function renderCreatorHistory(){
  const box=$('creatorMessages');if(!box)return;box.replaceChildren();
@@ -1757,21 +2069,21 @@ async function syncAdminData(){
  if(!accessPassword||!lastStatus?.database){$('adminNotice').textContent='Banco persistente ainda não conectado. Os personagens e notas continuam neste aparelho.';return}
  try{
   const remote=await adminRequest('/api/characters');
-  const localCharacters=Array.isArray(characters)?characters:[];
+  const storedLegacyCharacters=store.get('characters',[]);
+  const legacyCharacters=Array.isArray(storedLegacyCharacters)?storedLegacyCharacters.filter(item=>item&&item.id==='frieren-default'):[];
+  const localCharacters=Array.isArray(characters)?characters.filter(item=>item&&item.id!=='frieren-default'):[professionalDefaultCharacter];
   const remoteCharacters=Array.isArray(remote.characters)?remote.characters:[];
   const remoteIds=new Set(remoteCharacters.map(x=>x.id));
   const merged=new Map(localCharacters.map(x=>[x.id,x]));
-  remoteCharacters.forEach(x=>merged.set(x.id,{...merged.get(x.id),...x,voice_settings:x.voice_settings||merged.get(x.id)?.voice_settings||{}}));
+  remoteCharacters.filter(x=>x.id!=='frieren-default').forEach(x=>merged.set(x.id,{...merged.get(x.id),...x,voice_settings:x.voice_settings||merged.get(x.id)?.voice_settings||{}}));
   for(const character of localCharacters){
    if(!remoteIds.has(character.id))await adminRequest('/api/characters',{method:'POST',body:JSON.stringify(character)});
   }
   characters=Array.from(merged.values());
-  if(!characters.some(x=>x.id==='frieren-default')){
-   characters.unshift({id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Você interpreta Frieren, uma maga élfica milenar, calma, observadora e curiosa. Fale em português brasileiro com naturalidade, gentileza discreta e humor sutil. Seja consistente e honesta.',greeting:'Estou aqui. O que vamos descobrir hoje?',voice_settings:{}});
-   await adminRequest('/api/characters',{method:'POST',body:JSON.stringify(characters[0])});
-  }
-  if(!characters.some(x=>x.id===activeCharacterId))activeCharacterId='frieren-default';
-  store.set('characters',characters);store.set('activeCharacterId',activeCharacterId);renderCharacters();
+  if(!characters.some(x=>x.id==='alex-core-default'))characters.unshift(professionalDefaultCharacter);
+  if(!characters.some(x=>x.id===activeCharacterId))activeCharacterId='alex-core-default';
+  store.set('characters',[...characters,...legacyCharacters.filter(item=>!characters.some(character=>character.id===item.id))]);
+  store.set('activeCharacterId',activeCharacterId);renderCharacters();
   const memories=await adminRequest('/api/memory?character_id='+encodeURIComponent(activeCharacterId));
   if(Array.isArray(memories.memories)&&memories.memories.length){
    memory=memories.memories.map(x=>x.content).join('\\n');
@@ -1796,7 +2108,7 @@ async function requestStatus(){
  const r=await fetch('/api/status',{headers:{...authHeaders,'Accept':'application/json'},cache:'no-store'});
  const data=await readApiJson(r,'Autenticação administrativa');
  if(data.session_token){accessPassword=data.session_token;try{sessionStorage.setItem('alex_admin_session',accessPassword)}catch{}}
- adminLoginPassword='';lastStatus=data;adminAuth=true;refreshAgentTasks().catch(()=>{});refreshGatewayRouting().catch(()=>{});
+ adminLoginPassword='';lastStatus=data;adminAuth=true;dashboardLoad(true).catch(()=>{});refreshAgentTasks().catch(()=>{});refreshGatewayRouting().catch(()=>{});
  $('adminNav').hidden=false;
  const online=(data.providers||[]).filter(p=>p.id!=='local'&&p.configured),local=!!data.ollama&&(data.models||[]).length>0;
  $('connection').textContent=online.length?'Chave de IA detectada':local?'IA local detectada':'Núcleo conectado';
@@ -1834,7 +2146,18 @@ $('accessForm').addEventListener('submit',async e=>{
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
-$('logoutButton').addEventListener('click',()=>{accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}adminAuth=false;lastStatus=null;$('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;showPage('adminLogin');toast('Sessão encerrada.')});
+$('logoutButton').addEventListener('click',()=>{
+ accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}
+ adminAuth=false;lastStatus=null;dashboardLoadedAt=0;dashboardLoading=false;
+ $('accessPassword').value='';$('adminServer').textContent='Aguardando';$('adminProviders').textContent='—';$('adminLocal').textContent='Não detectado';$('adminNav').hidden=true;
+ $('globalSearch').value='';$('globalSearchResults').hidden=true;$('notificationsPanel').hidden=true;$('notificationsButton').setAttribute('aria-expanded','false');
+ dashboardServiceStates={};renderNotifications();
+ dashboardSetStatus('Entre na Administração para carregar os indicadores privados.');
+ ['dashboardKpiConversations','dashboardKpiProjects','dashboardKpiMemories','dashboardKpiAgents','dashboardKpiUsage'].forEach(id=>dashboardSetMetric(id,'Privado','Autenticação necessária'));
+ dashboardRenderConversations([]);dashboardRenderTasks([]);dashboardRenderModels([]);
+ ['api','database','providers','agents'].forEach(name=>dashboardSetService(name,null,'Aguardando login'));
+ showPage('adminLogin');toast('Sessão encerrada.')
+});
 $('refreshStatus').addEventListener('click',async()=>{try{await requestStatus();toast('Status atualizado.')}catch(e){toast(e.message)}});
 $('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider})});const data=await readApiJson(response,'Teste de conexão do provedor',true);if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
 function activeCharacter(){return characters.find(c=>c.id===activeCharacterId)||characters[0]||null}
@@ -2212,12 +2535,12 @@ async function refreshRealtimeData(manual=false){
   }else{
    const response=await fetch('/health',{cache:'no-store'});
    if(!response.ok)throw Error('Núcleo indisponível · HTTP '+response.status);
-   $('connection').textContent='Núcleo conectado';
+   $('connection').textContent='Núcleo conectado';dashboardSetService('web',true,'Online');if($('dashboardLiveLabel'))$('dashboardLiveLabel').innerHTML='<i></i> Núcleo · conectado';
   }
   lastRealtimeSync=Date.now();
   if(label)label.textContent='Atualizado às '+new Date(lastRealtimeSync).toLocaleTimeString('pt-BR');
  }catch(error){
-  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');
+  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');if(!adminAuth||!accessPassword)dashboardSetService('web',false,'Indisponível');
  }finally{realtimeBusy=false}
 }
 $('realtimeToggle')?.addEventListener('click',()=>{
