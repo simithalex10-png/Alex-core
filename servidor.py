@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """ALEX CORE: servidor web leve com provedores online e Ollama local."""
 import hmac
+import base64
 import hashlib
 import ipaddress
 import json
@@ -80,6 +81,7 @@ def resolve_static_asset(path):
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
 MAX_UPLOAD_BODY = 12_000_000
+MAX_FILE_BYTES = 8 * 1024 * 1024
 CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
@@ -344,7 +346,16 @@ def ensure_db_schema():
                 CHECK (status IN ('active', 'paused', 'completed', 'archived')),
                 CHECK (priority IN ('low', 'normal', 'high'))
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_projects_recent ON alex_projects(owner_id, updated_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_projects_recent ON alex_projects(owner_id, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_files (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL, folder TEXT NOT NULL DEFAULT 'Geral',
+                byte_size BIGINT NOT NULL, sha256 TEXT NOT NULL,
+                storage_backend TEXT NOT NULL DEFAULT 'postgres', object_key TEXT NULL,
+                content BYTEA NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, id)
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_files_recent ON alex_files(owner_id, folder, created_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -641,6 +652,110 @@ def db_delete_project(project_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM alex_projects WHERE id=%s AND owner_id=%s", (project_id, "owner"))
+        return cur.rowcount > 0
+
+
+FILE_MIME_BY_EXTENSION = {
+    ".pdf": {"application/pdf"},
+    ".txt": {"text/plain"},
+    ".md": {"text/markdown", "text/plain"},
+    ".csv": {"text/csv", "application/csv", "text/plain"},
+    ".json": {"application/json", "text/plain"},
+    ".doc": {"application/msword", "application/octet-stream"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"},
+    ".xls": {"application/vnd.ms-excel", "application/octet-stream"},
+    ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"},
+    ".ppt": {"application/vnd.ms-powerpoint", "application/octet-stream"},
+    ".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/octet-stream"},
+    ".zip": {"application/zip", "application/x-zip-compressed", "application/octet-stream"},
+    ".png": {"image/png"},
+    ".jpg": {"image/jpeg"},
+    ".jpeg": {"image/jpeg"},
+    ".webp": {"image/webp"},
+}
+
+
+def normalize_file_metadata(file_name, mime_type, folder="Geral", byte_size=0):
+    raw_name = str(file_name or "").replace("\\", "/").split("/")[-1].strip()
+    safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", raw_name)[:120].strip(" .")
+    if not safe_name:
+        raise ValueError("Informe um nome de arquivo válido.")
+    extension = Path(safe_name).suffix.lower()
+    allowed_mimes = FILE_MIME_BY_EXTENSION.get(extension)
+    mime_type = str(mime_type or "").split(";", 1)[0].strip().lower()
+    if not allowed_mimes or mime_type not in allowed_mimes:
+        raise ValueError("Formato não permitido. Envie PDF, documentos Office, CSV, TXT, ZIP ou imagens PNG/JPEG/WebP.")
+    if not isinstance(byte_size, int) or byte_size <= 0 or byte_size > MAX_FILE_BYTES:
+        raise ValueError("Cada arquivo deve ter entre 1 byte e 8 MB.")
+    safe_folder = re.sub(r"[^A-Za-z0-9 _-]", "_", str(folder or "Geral").strip())[:60].strip() or "Geral"
+    return safe_name, mime_type, safe_folder
+
+
+def db_save_file(file_name, mime_type, folder, content):
+    raw = bytes(content or b"")
+    file_name, mime_type, folder = normalize_file_metadata(file_name, mime_type, folder, len(raw))
+    ensure_db_schema()
+    backend = os.environ.get("ALEX_ASSET_STORAGE_BACKEND", "postgres").strip().lower()
+    if backend != "s3":
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT COALESCE(SUM(byte_size),0) AS total FROM alex_files
+                WHERE owner_id=%s AND storage_backend='postgres'""", ("owner",))
+            total = int(cur.fetchone()["total"])
+        if total + len(raw) > 128 * 1024 * 1024:
+            raise ValueError("Armazenamento PostgreSQL atingiu o limite seguro de 128 MB. Configure S3 compatível.")
+    file_id = str(uuid.uuid4())
+    digest = hashlib.sha256(raw).hexdigest()
+    stored = asset_storage.put(file_id, raw, mime_type, digest)
+    try:
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""INSERT INTO alex_files
+                (id,owner_id,file_name,mime_type,folder,byte_size,sha256,storage_backend,object_key,content)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (file_id, "owner", file_name, mime_type, folder, len(raw), digest,
+                 stored["backend"], stored["object_key"], stored["content"]))
+            return cur.fetchone()["id"]
+    except Exception:
+        try:
+            asset_storage.delete(stored["backend"], stored["object_key"])
+        except Exception:
+            pass
+        raise
+
+
+def db_list_files(search="", folder=""):
+    ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    folder = str(folder or "").strip()[:60]
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,storage_backend,created_at
+            FROM alex_files WHERE owner_id=%s
+            AND (%s='' OR file_name ILIKE %s OR folder ILIKE %s)
+            AND (%s='' OR folder=%s)
+            ORDER BY created_at DESC LIMIT 200""",
+            ("owner", search, "%" + search + "%", "%" + search + "%", folder, folder))
+        return cur.fetchall()
+
+
+def db_get_file(file_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,
+            storage_backend,object_key,content,created_at
+            FROM alex_files WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+        return cur.fetchone()
+
+
+def db_delete_file(file_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT storage_backend,object_key FROM alex_files
+            WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+        item = cur.fetchone()
+    if not item:
+        return False
+    asset_storage.delete(item["storage_backend"], item["object_key"])
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_files WHERE id=%s AND owner_id=%s", (file_id, "owner"))
         return cur.rowcount > 0
 
 def db_list_characters():
