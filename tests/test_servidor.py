@@ -1,4 +1,5 @@
 import json
+import base64
 import os
 import threading
 import unittest
@@ -887,6 +888,82 @@ class CoreApiTests(unittest.TestCase):
         save_project.assert_called_once_with({"name": "   "})
         with self.assertRaisesRegex(ValueError, "nome do projeto"):
             servidor.normalize_project_payload({"name": "   "})
+
+
+    def test_private_files_api_requires_admin_authentication(self):
+        status, body = self.request("/api/files")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+        status, body = self.request("/api/files", {
+            "file_name": "notes.txt", "mime_type": "text/plain",
+            "content_base64": base64.b64encode(b"hello").decode("ascii"),
+        })
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_authenticated_file_upload_and_list(self):
+        payload = {
+            "file_name": "notes.txt", "mime_type": "text/plain",
+            "folder": "Trabalho",
+            "content_base64": base64.b64encode(b"arquivo privado").decode("ascii"),
+        }
+        with patch("servidor.db_save_file", return_value="file-123") as save_file:
+            status, body = self.request("/api/files", payload, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["id"], "file-123")
+        save_file.assert_called_once_with("notes.txt", "text/plain", "Trabalho", b"arquivo privado")
+
+        rows = [{"id": "file-123", "file_name": "notes.txt", "folder": "Trabalho", "byte_size": 15}]
+        with patch("servidor.db_list_files", return_value=rows) as list_files:
+            status, body = self.request(
+                "/api/files?q=notes&folder=Trabalho",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["files"], rows)
+        list_files.assert_called_once_with("notes", "Trabalho")
+
+    def test_private_file_download_and_delete(self):
+        session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        item = {
+            "id": "file-123", "file_name": "notes.txt", "mime_type": "text/plain",
+            "storage_backend": "postgres", "object_key": None, "content": b"arquivo privado",
+        }
+        req = urllib.request.Request(
+            self.base + "/api/files/download?id=file-123",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_get_file", return_value=item), patch(
+            "servidor.asset_storage.get", return_value=b"arquivo privado"
+        ):
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), b"arquivo privado")
+                self.assertIn("attachment", response.headers.get("Content-Disposition", ""))
+                self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+
+        req = urllib.request.Request(
+            self.base + "/api/files?id=file-123", method="DELETE",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_delete_file", return_value=True) as delete_file:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        delete_file.assert_called_once_with("file-123")
+
+    def test_private_file_rejects_invalid_base64_and_unsafe_mime(self):
+        with patch("servidor.db_save_file") as save_file:
+            status, body = self.request(
+                "/api/files",
+                {"file_name": "notes.txt", "mime_type": "text/plain", "content_base64": "###"},
+                {"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("base64", body["error"].lower())
+        save_file.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "Formato não permitido"):
+            servidor.normalize_file_metadata("payload.html", "text/html", "Geral", 10)
 
 
 if __name__ == "__main__":
