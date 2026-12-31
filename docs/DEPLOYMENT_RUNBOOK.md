@@ -1,48 +1,67 @@
-# ALEX CORE deployment runbook
+# Runbook de implantação do ALEX CORE
 
-## Source of truth
+## Fonte da verdade
 
-- Repository: `simithalex10-png/Alex-core`
-- Production branch: `main`
-- Render service: `alex-core-ve51`
-- Health endpoint: `/health`
+- Repositório: `simithalex10-png/Alex-core`
+- Branch de produção: `main`
+- Serviço Render: `alex-core-ve51`
+- URL pública: `https://alex-core-ve51.onrender.com`
+- Endpoint de saúde: `/health`
 
-## Automatic deployment policy
+## Política de deploy automático
 
-The Render service currently reports `autoDeploy=yes`, `autoDeployTrigger=commit`, branch `main`. Render should start a production deploy for each commit to `main`. Pull requests must still pass GitHub Actions before they are merged. However, as of 23/12/2026, pushes are not producing deploy records; see issue #113. Do not assume the webhook is healthy until a deploy for the exact main SHA reaches `live`.
+O Blueprint em `render.yaml` declara `autoDeployTrigger: commit` e `healthCheckPath: /health`. O serviço deve publicar cada commit da `main`. Pull requests precisam passar no GitHub Actions antes do merge. A issue #113 permanece aberta: em 23/12/2026 os pushes não geravam registros de deploy. Não considere o webhook saudável até um deploy do SHA exato da `main` chegar a `live`.
 
-The validation workflow runs Python syntax checks, the backend test suite, and JavaScript syntax checks. A successful pull-request run alone is not proof that the merged `main` commit has passed; verify the push workflow for the exact merge commit.
+O workflow `Validate ALEX CORE` executa compilação de todos os módulos Python, a suíte de testes, validação de JavaScript, smoke HTTP local não destrutivo e smoke de navegador. Um run bem-sucedido de pull request não prova que o commit mesclado da `main` passou; confira o workflow de push do commit exato.
 
-## Release verification
+## Verificação de release
 
-After merging to `main`:
+Depois de integrar na `main`:
 
-1. Confirm the GitHub Actions push workflow for the exact main commit is successful.
-2. Confirm Render has started a deploy for that same commit.
-3. Confirm the deploy reaches `live`.
-4. Check `/health` returns HTTP 200.
-5. Review application logs for startup errors, worker initialization, and PostgreSQL connectivity.
-6. Compare the live site version with the main branch before declaring the release complete.
+1. Confirme que o workflow de push do commit exato da `main` terminou com sucesso.
+2. Confirme que o Render iniciou um deploy desse mesmo commit.
+3. Confirme que o deploy chegou a `live`.
+4. Execute `python scripts/smoke_http.py --base-url https://alex-core-ve51.onrender.com --expect-commit <SHA> --require-backup-route`.
+5. Confira `/health` com HTTP 200. Depois desta alteração de código, o JSON inclui `commit` quando o Render expõe `RENDER_GIT_COMMIT`.
+6. Compare o `index.html` e o CSS publicados com os arquivos da `main`.
+7. Revise os logs de inicialização, worker e PostgreSQL. Os logs estruturados não devem conter senha, token, prompt ou IP.
 
-## Troubleshooting
+O smoke de produção só deve ser repetido depois que o Render publicar a `main`.
 
-If GitHub checks pass but no Render deploy appears:
+## Última versão observada em produção
 
-- Open the Render service `alex-core` (`alex-core-ve51`) and confirm **Settings → Build & Deploy** still points at `simithalex10-png/Alex-core`, branch `main`, with **Auto-Deploy = Yes**.
-- In the GitHub repository, confirm **Settings → GitHub Apps → Render** can access this repository and that **Settings → Webhooks** shows a recent Render delivery with HTTP 2xx.
-- Inspect Render **Events** for ignored commits, missing checks, failed builds, or a missing deploy after the latest `main` merge.
-- If pushes to `main` are not creating deploys, use **Manual Deploy → Deploy latest commit** and then verify the live SHA. Leaving production on an old commit does not repair the webhook; reconnect the GitHub integration after the manual deploy.
+Auditoria de 31/12/2026, 09:35 UTC:
 
-## Administrator authentication
+- `main` naquela verificação: `15ee95ae610677ac9da9da2ea2dbf6b746f039c7` (merge da PR #157). A `main` atual, após a PR #164, é `374f15abc35506874b46f7717f4e2a47a0bef556`.
+- CI de push de `15ee95a`: sucesso (`Validate ALEX CORE`, run 52940255066).
+- Produção: `GET /health` retornou HTTP 200 com `{"status":"ok","service":"ALEX CORE"}`, sem campo `commit`.
+- `index.html` e `alex-core-redesign.css` publicados coincidem com o commit `ae68dc74400fd41338227e541ae9959f7031a747`, não com a `main` atual.
+- `GET /api/admin/database/backup` retornou HTTP 404, rota introduzida depois de `ae68dc7`.
+- `GET /api/search?q=alex` retornou HTTP 502.
 
-The backend requires `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) and a separate `ALEX_SESSION_SIGNING_KEY` of at least 32 characters. The legacy `ALEX_ACCESS_PASSWORD` value is ignored. Keep both required values in Render's private environment only. The Blueprint uses `sync: false` so a Blueprint sync does not rotate or overwrite these secrets. `ALEX_AUTOPILOT_GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` and `GOOGLE_SERVICE_ACCOUNT_JSON` are also declared as optional `sync: false` values; they must be configured manually to enable GitHub write operations and neural TTS.
+A aplicação publicada não corresponde à `main` atual. A confirmação definitiva do SHA live no painel Render continua sendo ação do administrador.
 
-## Last observed production version
+## Solução de problemas
 
-At the 31/12/2026 recheck, `main` was `727180ff5078c068d88f2746cf99649e8ad596f4`, while production still served the pre-#157 frontend and `/api/search` returned HTTP 502. The application is not considered updated until Render confirms the new SHA and the public smoke checks match that commit.
+Se os checks do GitHub passarem e nenhum deploy Render aparecer:
 
-## Worker and database limitations
+- Abra o serviço Render `alex-core` (`alex-core-ve51`) e confirme **Settings → Build & Deploy**: repositório `simithalex10-png/Alex-core`, branch `main`, **Auto-Deploy = Yes**.
+- No GitHub, confirme **Settings → GitHub Apps → Render** com acesso a este repositório e **Settings → Webhooks** com entrega recente do Render em HTTP 2xx.
+- Inspecione **Events** no Render em busca de commits ignorados, checks ausentes, builds falhos ou ausência de deploy após o último merge na `main`.
+- Se os pushes na `main` não criarem deploy, use **Manual Deploy → Deploy latest commit** e depois verifique o SHA live. Produção parada em commit antigo não repara o webhook; reconecte a integração GitHub depois do deploy manual.
 
-The agent worker currently runs inside the web service process. On a free web instance, sleep/restarts can interrupt polling; this is not a 24/7 worker guarantee. The free service plan also rejects a custom `maxShutdownDelaySeconds`, so the platform default shutdown grace period applies.
+## Autenticação administrativa
 
-The PostgreSQL instance is on a time-limited free plan. Export or migrate the data before the provider's expiration date. Do not assume the database will remain available indefinitely.
+O backend exige `ALEX_ACCESS_PASSWORD_HASH` (Argon2id) e `ALEX_SESSION_SIGNING_KEY` independente, com pelo menos 32 caracteres. O valor legado `ALEX_ACCESS_PASSWORD` é ignorado. Mantenha os dois valores obrigatórios apenas no ambiente privado do Render. O Blueprint usa `sync: false` para que uma sincronização não rotacione nem sobrescreva esses segredos. `ALEX_AUTOPILOT_GITHUB_TOKEN`, `GOOGLE_CLOUD_PROJECT` e `GOOGLE_SERVICE_ACCOUNT_JSON` também estão declarados como `sync: false`; precisam ser configurados manualmente para escrita no GitHub e TTS neural.
+
+`GEMINI_API_KEY` é necessária para o chat e não está declarada no Blueprint. Configure-a somente no painel do Render.
+
+## Limitações do worker e do banco
+
+O worker de agentes roda no processo do serviço web. No plano gratuito, hibernação e reinício interrompem o polling; isso não é garantia 24/7. O plano gratuito também recusa `maxShutdownDelaySeconds` personalizado.
+
+A instância PostgreSQL está em plano gratuito com prazo. Exporte ou migre os dados antes da data de expiração do provedor. Não assuma que o banco permanecerá disponível indefinidamente.
+
+## Smoke checks
+
+`scripts/smoke_http.py` faz apenas GET/HEAD. Não autentica, não envia chat, não grava dados e não altera o Render. Use-o no CI local e, depois do deploy, contra a URL de produção.
