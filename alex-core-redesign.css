@@ -2880,3 +2880,34 @@ html[data-theme="dark"] ::selection{background:#6A3A2C;color:#fff}
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
+
+/* Indicadores e Relatórios: métricas reais, estados vazios limpos */
+.module-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin:0 0 14px}
+.module-toolbar h2{margin:4px 0 6px;font-size:22px;color:#f3f6fb}
+.module-toolbar p{margin:0;max-width:640px;color:#94a3b8;font-size:13px;line-height:1.6}
+.module-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.indicators-kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.indicators-breakdowns,.reports-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.indicator-breakdown,.report-rows,.report-group{display:grid;gap:8px}
+.indicator-breakdown-row,.report-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(132,159,188,.12)}
+.indicator-breakdown-row span,.report-row span{color:#c5d0dc;font-size:12px}
+.indicator-breakdown-row strong,.report-row strong{color:#f5f7fb;font-size:14px}
+.report-detail,.report-group p,.report-row small{margin:0;color:#8494a8;font-size:11px;line-height:1.5}
+.report-card{min-width:0}
+.report-group{margin-top:12px}
+.report-group>strong{color:#dbe3ed;font-size:12px}
+@media(max-width:1100px){.indicators-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ .module-toolbar{flex-direction:column}
+ .indicators-kpis,.indicators-breakdowns,.reports-list{grid-template-columns:1fr}
+}
+html[data-theme="light"] .module-toolbar h2,
+html[data-theme="light"] .indicator-breakdown-row strong,
+html[data-theme="light"] .report-row strong,
+html[data-theme="light"] .report-group>strong{color:#1b2430}
+html[data-theme="light"] .module-toolbar p,
+html[data-theme="light"] .indicator-breakdown-row span,
+html[data-theme="light"] .report-row span,
+html[data-theme="light"] .report-detail,
+html[data-theme="light"] .report-group p,
+html[data-theme="light"] .report-row small{color:#5c6573}

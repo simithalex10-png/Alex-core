@@ -63,7 +63,7 @@ class UIContractTests(unittest.TestCase):
     def test_current_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=18", html)
+        self.assertIn("/alex-core-redesign.css?v=19", html)
         self.assertNotIn("dashboard-service-strip", html)
         self.assertIn('class="mobile-brand"', html)
         self.assertIn("ALEX CORE · Reference fidelity pass · navy / orange", css)
@@ -280,6 +280,30 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("legacy-frieren-admin", html)
         self.assertIn(".legacy-frieren-admin{display:none!important}", css)
         self.assertNotIn("Frieren Administrador", html)
+
+    def test_indicators_and_reports_use_real_sources_and_empty_states(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/indicators"', server)
+        self.assertIn('"/api/reports"', server)
+        self.assertIn("adminRequest('/api/indicators')", html)
+        self.assertIn("adminRequest('/api/reports')", html)
+        self.assertIn('id="indicatorConversations"', html)
+        self.assertIn('id="reportsList"', html)
+        self.assertIn("function metricDisplay(metric,formatter)", html)
+        self.assertIn("return '—'", html)
+        indicators = html[html.index('<section class="page" id="indicators"'):html.index('<section class="page" id="reports"')]
+        reports = html[html.index('<section class="page" id="reports"'):html.index('<section class="page" id="sectors"')]
+        self.assertNotIn("EM BREVE", indicators)
+        self.assertNotIn("EM BREVE", reports)
+        self.assertNotIn("Os indicadores de negócio ainda não têm fonte própria", html)
+        self.assertIn("Diagnóstico em 10 passos", html)
+        self.assertIn("/api/diagnostics", html)
+        self.assertNotIn("1.846", html)
+        self.assertNotIn("2.4M", html)
+        self.assertIn("[fonte:", html)
+        self.assertIn("/api/account/login", html)
+        self.assertIn('data-theme="dark"', html)
 
 
 
