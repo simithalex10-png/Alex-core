@@ -203,6 +203,22 @@ class ChatQualityHttpTests(unittest.TestCase):
         self.assertEqual(body["citations"][0]["id"], "doc-77")
         self.assertTrue(body["evidence"]["ok"], body["evidence"])
 
+    def test_recommendation_without_source_requires_authorization_notice(self):
+        with patch(
+            "servidor.remote_chat",
+            return_value=("Hipótese: conferir a nota na doca.", "gemini-test-model"),
+        ) as mocked:
+            status, body, _ = self.request({
+                "message": "Recomende como reduzir divergência no recebimento.",
+                "provider": "gemini",
+            })
+        self.assertEqual(status, 200)
+        system = mocked.call_args.args[1][0]["content"]
+        self.assertIn("precisa de autorização", system)
+        self.assertIn("autorização", body["source_notice"])
+        self.assertFalse(body["evidence"]["ok"])
+        self.assertTrue(any("autorização" in issue for issue in body["evidence"]["issues"]))
+
     def test_public_chat_does_not_retrieve_private_knowledge_base(self):
         with patch.dict(os.environ, {"DATABASE_URL": "postgresql://test"}):
             with patch("servidor.search_knowledge_documents") as search, patch(
