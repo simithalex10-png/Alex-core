@@ -2079,3 +2079,30 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .sidebar-user small{color:#94a3b8;font-size:9px}
 .sidebar-user-more{margin-left:auto;color:#94a3b8;font-size:18px}
 @media(max-width:760px){.sidebar-agents,.sidebar-user{display:none!important}}
+
+/* Live dashboard data: lists and status are filled only from authenticated APIs. */
+.dashboard-status-line{margin:-2px 0 12px;color:#94a3b8;font-size:10px;line-height:1.5}
+.dashboard-status-line.is-error{color:#fbbf24}
+.service-dot.online{background:#22c55e;box-shadow:0 0 8px rgba(34,197,94,.3)}
+.service-status-grid [data-service] span{color:#94a3b8}
+.dashboard-list{display:flex;flex-direction:column;gap:7px;min-height:100px}
+.dashboard-list-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border:1px solid #1e2d3d;border-radius:8px;background:#0a1521;color:#e2e8f0;text-align:left;cursor:pointer}
+.dashboard-list-row:hover{border-color:#f97316;background:#101f2e}
+.dashboard-list-main{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dashboard-list-main strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+.dashboard-list-main small{color:#718399;font-size:9px}
+.dashboard-list-arrow{color:#fb923c}
+.dashboard-task-row{padding:9px 10px;border:1px solid #1e2d3d;border-radius:8px;background:#0a1521}
+.dashboard-task-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dashboard-task-top strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.dashboard-task-top span{flex:none;color:#fb923c;font-size:9px}
+.dashboard-task-row>small{display:block;margin-top:5px;color:#718399;font-size:8px}
+.dashboard-progress-track{height:4px;margin-top:7px;border-radius:99px;background:#1e2d3d;overflow:hidden}
+.dashboard-progress-fill{display:block;height:100%;border-radius:99px;background:#f97316}
+.dashboard-model-list{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0}
+.dashboard-model-row{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:7px;font-size:9px;color:#cbd5e1}
+.dashboard-model-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dashboard-model-row b{color:#f3f6fa;font-variant-numeric:tabular-nums;font-size:9px}
+.dashboard-model-dot{width:7px;height:7px;border-radius:50%}
+.dashboard-model-list>strong{font-size:10px}
+.dashboard-model-list>p{font-size:9px;color:#718399;line-height:1.5}
