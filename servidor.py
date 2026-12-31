@@ -29,6 +29,7 @@ from agent_core import build_plan
 from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
+import user_accounts
 import gemini_provider
 import model_hub
 import provider_gateway
@@ -1301,6 +1302,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/account/me":
+            account = user_accounts.authenticate(self.headers.get("X-Alex-User-Session", ""))
+            if not account:
+                self.send_json(401, {"error": "Sessão da conta inválida ou expirada."})
+                return
+            self.send_json(200, {"user": account})
+            return
         if path == "/mcp":
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -2049,6 +2057,41 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
+        if request_path in ("/api/account/register", "/api/account/login", "/api/account/logout"):
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if request_path != "/api/account/logout" and content_type != "application/json":
+                self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
+                return
+            try:
+                if request_path == "/api/account/logout":
+                    revoked = user_accounts.revoke(self.headers.get("X-Alex-User-Session", ""))
+                    self.send_json(200, {"ok": True, "revoked": revoked})
+                    return
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    self.send_json(413 if length > 4096 else 400, {"error": "Dados de conta vazios ou muito grandes."})
+                    return
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                    return
+                if request_path == "/api/account/register":
+                    account = user_accounts.register(data.get("username"), data.get("password"), data.get("registration_code"))
+                    self.send_json(201, {"ok": True, "user": account})
+                    return
+                result = user_accounts.login(data.get("username"), data.get("password"))
+                self.send_json(200, result)
+                return
+            except user_accounts.AccountError as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                self.send_json(400, {"error": "Dados de conta inválidos."})
+                return
+            except Exception as exc:
+                print("[ALEX ACCOUNT] Falha na operação de conta: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Serviço de contas temporariamente indisponível."})
+                return
         if request_path == "/api/private-character-editor":
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
             if content_type != "application/x-www-form-urlencoded":
