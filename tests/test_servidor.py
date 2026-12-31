@@ -877,14 +877,14 @@ class CoreApiTests(unittest.TestCase):
         delete_project.assert_called_once_with("project-123")
 
     def test_invalid_project_name_is_rejected_before_database_access(self):
-        with patch("servidor.db_save_project") as save_project:
+        with patch("servidor.ensure_db_schema") as ensure_schema:
             status, body = self.request(
                 "/api/projects", {"name": "   "},
                 {"X-Alex-Password": "test-admin-password"},
             )
         self.assertEqual(status, 400)
         self.assertIn("nome", body["error"].lower())
-        save_project.assert_not_called()
+        ensure_schema.assert_not_called()
 
 
 if __name__ == "__main__":
