@@ -198,7 +198,7 @@ def _request_vertex_json(url, token, payload=None, timeout=90):
         if exc.code in (401, 403):
             message = (
                 "A credencial Google Cloud não tem permissão para Gemini 3.8 Flash TTS. "
-                "Habilite a Vertex AI API, billing e a permissão aiplatform.endpoints.predict."
+                "Habilite a Vertex AI API, billing e atribua o papel Vertex AI User (roles/aiplatform.user) à service account."
             )
         elif exc.code == 429:
             message = "A cota do Gemini 3.8 Flash TTS no Vertex AI foi atingida."
