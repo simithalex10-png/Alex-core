@@ -193,5 +193,24 @@ class UIContractTests(unittest.TestCase):
 
 
 
+    def test_reference_topbar_search_notifications_and_profile_are_functional(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        for marker in (
+            'id="globalSearchForm"',
+            'id="globalSearch"',
+            'id="notificationsButton"',
+            'id="notificationsPanel"',
+            'id="adminEntry"',
+            "async function globalSearchRun(query)",
+            "adminRequest('/api/files?q='+encoded)",
+            "adminRequest('/api/agenda?q='+encoded)",
+            "renderNotifications()",
+            "Ctrl K",
+        ):
+            self.assertIn(marker, html)
+        self.assertIn("dashboard:'Olá, Alex! 👋'", html)
+
+
+
 if __name__ == "__main__":
     unittest.main()
