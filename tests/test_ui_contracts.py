@@ -58,7 +58,9 @@ class UIContractTests(unittest.TestCase):
     def test_current_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=16", html)
+        self.assertIn("/alex-core-redesign.css?v=17", html)
+        self.assertNotIn("dashboard-service-strip", html)
+        self.assertIn('class="mobile-brand"', html)
         self.assertIn("ALEX CORE · Reference fidelity pass · navy / orange", css)
         self.assertIn("--violet:#ff7a1a", css)
         self.assertIn(".frieren-dashboard .frieren-stage", css)

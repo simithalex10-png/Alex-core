@@ -2421,3 +2421,54 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media(max-width:1100px) and (min-width:761px){
   .dashboard-main-grid{grid-template-columns:1fr 1fr!important}
 }
+.mobile-brand{display:none}
+@media(max-width:760px){
+  .top{
+    display:flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    gap:8px!important;
+    min-height:52px;
+    margin-bottom:12px!important;
+    padding:8px 0!important;
+  }
+  .mobile-brand{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    min-width:0;
+    flex:1 1 auto;
+  }
+  .mobile-brand .brand-mark{width:32px;height:32px;font-size:15px}
+  .mobile-brand strong{font-size:12px;letter-spacing:.06em;color:var(--ref-text);white-space:nowrap}
+  .top-heading{display:none!important}
+  .header-actions{
+    display:flex!important;
+    flex-direction:row!important;
+    flex-wrap:nowrap!important;
+    align-items:center!important;
+    justify-content:flex-end!important;
+    width:auto!important;
+    margin:0!important;
+    gap:6px!important;
+  }
+  .status-pill{display:none!important}
+  .global-search-wrap{flex:0 0 42px!important;width:42px!important}
+  .global-search-wrap.search-expanded,
+  .global-search-wrap:focus-within{
+    flex:1 1 140px!important;
+    width:auto!important;
+    min-width:120px;
+  }
+  .global-search-wrap.search-expanded .global-search input,
+  .global-search-wrap:focus-within .global-search input{display:block!important}
+  .top:has(.global-search-wrap.search-expanded) .mobile-brand strong,
+  .top:has(.global-search-wrap:focus-within) .mobile-brand strong{display:none}
+  .header-icon,.theme-toggle,.profile-entry{
+    width:40px!important;
+    height:40px!important;
+    min-height:40px!important;
+    min-width:40px!important;
+  }
+}

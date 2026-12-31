@@ -289,7 +289,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=16">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=17">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -333,6 +333,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top">
+ <div class="mobile-brand" aria-hidden="true"><span class="brand-mark">A</span><strong>ALEX CORE</strong></div>
  <div class="top-heading"><div class="eyebrow" id="eyebrow">ALEX CORE · PERSONAL INTELLIGENCE</div><h1 id="pageTitle">Olá, Alex! 👋</h1><div class="sub" id="pageSub">Bem-vindo de volta ao seu centro de inteligência.</div></div>
  <div class="header-actions">
   <div class="global-search-wrap">
@@ -379,13 +380,6 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <article class="dashboard-panel dashboard-models"><header><div><span class="dashboard-section-kicker">INTELIGÊNCIA ARTIFICIAL</span><h3>Uso de modelos</h3></div><button class="dashboard-text-action" type="button" data-open-page="settings">Configurar <span>↗</span></button></header><div class="model-usage-empty"><div class="model-ring" id="dashboardModelRing" role="img" aria-label="Uso de modelos ainda não carregado"><span id="dashboardModelRingTotal">—</span></div><div class="dashboard-model-list" id="dashboardModelList"><strong>Entre na Administração</strong><p>A telemetria real será carregada após autenticação.</p></div></div></article>
   <article class="dashboard-panel dashboard-services"><header><div><span class="dashboard-section-kicker">INFRAESTRUTURA</span><h3>Status dos serviços</h3></div><span class="dashboard-muted-label" id="dashboardServiceSummary">Aguardando verificação</span></header><div class="service-status-grid"><div data-service="web"><i class="service-dot pending"></i><b>Aplicação web</b><span>Verificando…</span></div><div data-service="api"><i class="service-dot pending"></i><b>API</b><span>Aguardando login</span></div><div data-service="database"><i class="service-dot pending"></i><b>PostgreSQL</b><span>Aguardando login</span></div><div data-service="providers"><i class="service-dot pending"></i><b>Provedores IA</b><span>Aguardando login</span></div><div data-service="agents"><i class="service-dot pending"></i><b>Agentes</b><span>Aguardando login</span></div></div></article>
  </div>
- <section class="dashboard-service-strip" aria-label="Serviços existentes do ALEX CORE">
-  <div data-service-strip="web"><b>Frontend</b><span>Aplicação web</span></div>
-  <div data-service-strip="api"><b>API Python</b><span>Aguardando login</span></div>
-  <div data-service-strip="database"><b>PostgreSQL</b><span>Aguardando login</span></div>
-  <div data-service-strip="providers"><b>Provedores IA</b><span>Aguardando login</span></div>
-  <div data-service-strip="agents"><b>Agentes</b><span>Aguardando login</span></div>
- </section>
  <section class="future-integrations" aria-label="Integrações futuras">
   <header><span class="dashboard-section-kicker">INTEGRAÇÕES FUTURAS</span><h3>Em breve</h3><p>Estas conexões ainda não estão disponíveis no ALEX CORE.</p></header>
   <div class="future-integrations-grid">
@@ -1748,8 +1742,6 @@ function dashboardSetService(name,online,label){
  const dot=node.querySelector('.service-dot'),state=node.querySelector('span');
  if(dot)dot.className='service-dot '+(online===true?'online':'pending');
  if(state)state.textContent=label;
- const strip=document.querySelector('[data-service-strip="'+name+'"] span');
- if(strip)strip.textContent=label;
  renderNotifications();
 }
 function dashboardDate(value){
