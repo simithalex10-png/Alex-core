@@ -4,7 +4,6 @@ import hashlib
 import io
 import os
 import tempfile
-import time
 import zipfile
 import threading
 import unittest
@@ -1178,7 +1177,17 @@ class CoreApiTests(unittest.TestCase):
 
     def test_database_backup_streams_verified_archive_and_checksum(self):
         token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
-        temporary = tempfile.TemporaryDirectory(prefix="alex-backup-route-test-")
+        class TrackingTemporaryDirectory:
+            def __init__(self):
+                self.inner = tempfile.TemporaryDirectory(prefix="alex-backup-route-test-")
+                self.name = self.inner.name
+                self.cleaned = threading.Event()
+
+            def cleanup(self):
+                self.inner.cleanup()
+                self.cleaned.set()
+
+        temporary = TrackingTemporaryDirectory()
         archive_path = os.path.join(temporary.name, "test.zip")
         with zipfile.ZipFile(archive_path, "w") as archive:
             archive.writestr("database.dump", b"verified-test-dump")
@@ -1204,9 +1213,7 @@ class CoreApiTests(unittest.TestCase):
                 with zipfile.ZipFile(io.BytesIO(body)) as archive:
                     self.assertEqual(archive.read("database.dump"), b"verified-test-dump")
                 prepare.assert_called_once_with("postgresql://test/alex_core_memory", 180000)
-            cleanup_deadline = time.monotonic() + 2
-            while os.path.exists(temporary.name) and time.monotonic() < cleanup_deadline:
-                time.sleep(0.01)
+            self.assertTrue(temporary.cleaned.wait(timeout=2), "backup handler must clean up temporary files before returning")
             self.assertFalse(os.path.exists(temporary.name), "temporary backup files must be removed after download")
         finally:
             temporary.cleanup()
