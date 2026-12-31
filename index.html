@@ -295,7 +295,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
  <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
  <button data-page="admin" id="adminNav" type="button" hidden aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
- <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Mais seções"><span aria-hidden="true">⋯</span>Mais</button>
+ <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Abrir menu"><span aria-hidden="true">☰</span>Menu</button>
 </nav>
  <section class="sidebar-agents" aria-label="Equipe de agentes">
   <header><strong>Seus agentes</strong><button type="button" data-open-page="agents">Ver todos</button></header>
@@ -1577,13 +1577,13 @@ document.querySelectorAll('.nav button[data-page]').forEach(b=>b.addEventListene
  showPage(b.dataset.page);
  document.querySelector('.nav')?.classList.remove('mobile-expanded');
  mobileMenuToggle?.setAttribute('aria-expanded','false');
- if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='⋯';
+ if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='☰';
 }));
 document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 mobileMenuToggle?.addEventListener('click',()=>{
  const expanded=document.querySelector('.nav')?.classList.toggle('mobile-expanded')||false;
  mobileMenuToggle.setAttribute('aria-expanded',String(expanded));
- mobileMenuToggle.querySelector('span').textContent=expanded?'×':'⋯';
+ mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
 });
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
