@@ -52,7 +52,8 @@ class OrchestratorDagTests(unittest.TestCase):
 
     def test_github_autopilot_tools_are_only_assigned_to_developer(self):
         from agent_orchestrator import TOOL_OWNERS
-        for name in ("github_list_files", "github_read_file", "github_create_branch", "github_commit_file",
+        for name in ("github_list_files", "github_read_file", "github_search_file", "github_create_branch",
+                     "github_commit_file", "github_create_file", "github_replace_text",
                      "github_open_pull_request", "github_check_ci", "github_ci_details"):
             self.assertEqual(TOOL_OWNERS[name], "developer")
 
@@ -60,6 +61,20 @@ class OrchestratorDagTests(unittest.TestCase):
         plan = [{"id": "read", "tool": "github_read_file", "arguments": {"path": "README.md"}, "agent_id": "developer"}]
         result = validate_plan_steps(plan)
         self.assertEqual(result[0]["tool"], "github_read_file")
+
+    def test_accepts_a_guarded_github_search_plan(self):
+        plan = [{"id": "search", "tool": "github_search_file",
+                 "arguments": {"path": "index.html", "query": "function speak"},
+                 "agent_id": "developer"}]
+        result = validate_plan_steps(plan)
+        self.assertEqual(result[0]["tool"], "github_search_file")
+
+    def test_rejects_github_patch_without_expected_file_sha(self):
+        plan = [{"id": "patch", "tool": "github_replace_text", "agent_id": "developer",
+                 "arguments": {"path": "servidor.py", "branch_name": "autopilot/repair",
+                               "old_text": "old", "new_text": "new", "message": "Patch"}}]
+        with self.assertRaises(ValueError):
+            validate_plan_steps(plan)
 
     def test_rejects_github_write_without_expected_file_sha(self):
         plan = [{"id": "write", "tool": "github_commit_file", "agent_id": "developer",

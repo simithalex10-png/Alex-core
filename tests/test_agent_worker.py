@@ -112,6 +112,9 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(agent_worker.TOOL_AGENT["search_web"][0],"researcher")
         self.assertEqual(agent_worker.TOOL_AGENT["analyze_python"][0],"developer")
         self.assertEqual(agent_worker.TOOL_AGENT["compare_tasks"][0],"analyst")
+        self.assertEqual(agent_worker.TOOL_AGENT["github_search_file"][0], "developer")
+        self.assertEqual(agent_worker.TOOL_AGENT["github_create_file"][0], "developer")
+        self.assertEqual(agent_worker.TOOL_AGENT["github_replace_text"][0], "developer")
 
     def test_final_report_is_local_and_uses_only_completed_evidence(self):
         task = self.task("completed")
