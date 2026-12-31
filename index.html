@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=10">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=11">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -321,7 +321,26 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  </div>
 </section>
 <section class="page" id="projects"><article class="dashboard-panel coming-soon"><span class="coming-icon">▣</span><h2>Projetos</h2><p>Estrutura visual preparada. A API e a persistência serão implementadas na próxima etapa.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
-<section class="page" id="memory"><article class="dashboard-panel coming-soon"><span class="coming-icon">◈</span><h2>Memória</h2><p>O módulo existente será integrado sem apagar memórias ou registros.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="memory" aria-label="Memória persistente">
+ <div class="memory-workspace">
+  <div class="memory-toolbar">
+   <div><span class="dashboard-section-kicker">MEMÓRIA PERSISTENTE</span><h2>Conhecimento do núcleo</h2><p>Consulte, pesquise, registre e edite memórias salvas no PostgreSQL.</p></div>
+   <button class="dashboard-primary" id="memoryNewButton" type="button">＋ Nova memória</button>
+  </div>
+  <div class="memory-filters"><input id="memoryModuleSearch" type="search" placeholder="Pesquisar no conteúdo..." aria-label="Pesquisar memórias"><select id="memoryModuleCategory" aria-label="Filtrar categoria"><option value="">Todas as categorias</option><option value="general">Geral</option><option value="preference">Preferências</option><option value="project">Projetos</option><option value="fact">Fatos</option><option value="instruction">Instruções</option></select><button id="memoryRefresh" type="button" class="memory-secondary">Atualizar</button></div>
+  <div id="memoryEditor" class="memory-editor" hidden>
+   <div class="memory-editor-heading"><h3 id="memoryEditorTitle">Nova memória</h3><button id="memoryCancel" type="button" class="memory-icon-button" aria-label="Fechar">×</button></div>
+   <form id="memoryForm">
+    <input type="hidden" id="memoryId">
+    <label for="memoryContent">Conteúdo</label><textarea id="memoryContent" rows="4" maxlength="2000" required placeholder="Escreva uma informação que o ALEX CORE deve guardar..."></textarea>
+    <div class="memory-form-grid"><div><label for="memoryModuleCategoryInput">Categoria</label><input id="memoryModuleCategoryInput" maxlength="40" value="general" required></div><div><label for="memoryImportance">Importância</label><select id="memoryImportance"><option value="1">1 · Baixa</option><option value="2">2</option><option value="3" selected>3 · Normal</option><option value="4">4</option><option value="5">5 · Alta</option></select></div><div><label for="memoryModuleType">Duração</label><select id="memoryModuleType"><option value="permanent">Permanente</option><option value="temporary">Temporária</option></select></div><div><label for="memoryModuleExpiry">Expira em (dias)</label><input id="memoryModuleExpiry" type="number" min="1" max="365" value="30"></div></div>
+    <div class="memory-form-actions"><button type="button" id="memoryCancelBottom" class="memory-secondary">Cancelar</button><button type="submit" class="dashboard-primary" id="memorySaveButton">Salvar memória</button></div>
+   </form>
+  </div>
+  <div id="memoryStatus" class="memory-status" role="status" aria-live="polite">Carregando memórias...</div>
+  <div id="memoryList" class="memory-list"></div>
+ </div>
+</section>
 <section class="page" id="files"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Arquivos</h2><p>O armazenamento persistente será conectado antes de habilitar uploads.</p><span class="coming-status">ARMAZENAMENTO PENDENTE</span></article></section>
 <section class="page" id="tools"><article class="dashboard-panel coming-soon"><span class="coming-icon">⌘</span><h2>Ferramentas</h2><p>Pesquisa, análise e ferramentas criativas existentes serão reunidas aqui.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
 <section class="page" id="agents"><article class="dashboard-panel coming-soon"><span class="coming-icon">✣</span><h2>Agentes · Autopilot</h2><p>A fila, as permissões, as aprovações e os logs reais serão conectados nesta tela.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
@@ -1070,7 +1089,53 @@ $('visionCharacter').addEventListener('click',()=>{
 
 $('visionClear').addEventListener('click',()=>{$('visionPrompt').value='';$('visionPreview').innerHTML='<div class="vision-empty">Sua próxima criação aparecerá aqui.<br>Descreva uma ideia para começar.</div>';$('visionProvider').textContent='AGUARDANDO';$('visionModel').textContent='ALEX VISION';$('visionStatus').textContent='Pronto para uma nova criação.';visionImageData='';$('visionDownload').disabled=true});
 $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;const a=document.createElement('a');a.href=visionImageData;a.download='alex-vision-'+Date.now()+'.png';document.body.appendChild(a);a.click();a.remove()});
+
+let memoryItems=[];
+const memoryEscape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+async function memoryRequest(url,options={}){
+ const response=await fetch(url,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
+ const raw=await response.text();let data={};
+ try{data=raw?JSON.parse(raw):{}}catch{throw new Error('O servidor retornou uma resposta inválida. Atualize a página e tente novamente.')}
+ if(!response.ok)throw new Error(data.error||('Falha HTTP '+response.status));
+ return data;
+}
+function memoryStatus(message,error=false){const el=$('memoryStatus');if(el){el.textContent=message;el.classList.toggle('is-error',error)}}
+function memoryRender(){
+ const list=$('memoryList');if(!list)return;
+ if(!memoryItems.length){list.innerHTML='<div class="memory-empty"><span>◈</span><strong>Nenhuma memória encontrada</strong><p>Adicione uma memória ou altere os filtros de pesquisa.</p></div>';return}
+ list.innerHTML=memoryItems.map(item=>{const id=memoryEscape(item.id),content=memoryEscape(item.content),category=memoryEscape(item.category||'general'),date=item.updated_at?new Date(item.updated_at).toLocaleString('pt-BR'):'Data não informada';return '<article class="memory-item" data-memory-id="'+id+'"><div class="memory-item-main"><div class="memory-item-meta"><span class="memory-category">'+category+'</span><span class="memory-importance">Importância '+Number(item.importance||3)+'/5</span>'+(item.is_permanent?'<span class="memory-permanent">Permanente</span>':'<span class="memory-temporary">Temporária</span>')+'</div><p>'+content+'</p><small>Atualizada em '+memoryEscape(date)+'</small></div><div class="memory-item-actions"><button type="button" data-memory-edit="'+id+'" class="memory-secondary">Editar</button><button type="button" data-memory-delete="'+id+'" class="memory-danger">Excluir</button></div></article>'}).join('');
+}
+async function memoryLoad(){
+ memoryStatus('Consultando o PostgreSQL...');
+ const q=new URLSearchParams({character_id:'frieren-default',q:$('memoryModuleSearch').value.trim(),category:$('memoryModuleCategory').value});
+ try{const data=await memoryRequest('/api/memory?'+q.toString());memoryItems=Array.isArray(data.memories)?data.memories:[];memoryStatus(memoryItems.length+' memória(s) encontrada(s).');memoryRender()}
+ catch(error){memoryItems=[];memoryRender();memoryStatus(error.message,true)}
+}
+function memoryEditorClose(){$('memoryEditor').hidden=true;$('memoryForm').reset();$('memoryId').value='';$('memoryImportance').value='3';$('memoryModuleExpiry').value='30';$('memoryModuleCategoryInput').value='general'}
+function memoryEditorOpen(item=null){
+ $('memoryEditor').hidden=false;$('memoryEditorTitle').textContent=item?'Editar memória':'Nova memória';$('memoryId').value=item?.id||'';$('memoryContent').value=item?.content||'';$('memoryModuleCategoryInput').value=item?.category||'general';$('memoryImportance').value=String(item?.importance||3);$('memoryModuleType').value=item?.is_permanent===false?'temporary':'permanent';$('memoryModuleExpiry').value='30';$('memoryContent').focus();
+}
+$('memoryNewButton').addEventListener('click',()=>memoryEditorOpen());
+$('memoryCancel').addEventListener('click',memoryEditorClose);$('memoryCancelBottom').addEventListener('click',memoryEditorClose);
+$('memoryRefresh').addEventListener('click',memoryLoad);
+let memoryModuleSearchTimer=null;
+$('memoryModuleSearch').addEventListener('input',()=>{clearTimeout(memoryModuleSearchTimer);memoryModuleSearchTimer=setTimeout(memoryLoad,250)});
+$('memoryModuleCategory').addEventListener('change',memoryLoad);
+$('memoryForm').addEventListener('submit',async event=>{
+ event.preventDefault();const id=$('memoryId').value;
+ const payload={character_id:'frieren-default',content:$('memoryContent').value.trim(),category:$('memoryModuleCategoryInput').value.trim()||'general',importance:Number($('memoryImportance').value),memory_type:$('memoryModuleType').value,expires_in_days:Number($('memoryModuleExpiry').value||30)};
+ const button=$('memorySaveButton');button.disabled=true;button.textContent='Salvando...';
+ try{if(id){payload.id=id;await memoryRequest('/api/memory',{method:'PUT',body:JSON.stringify(payload)})}else await memoryRequest('/api/memory',{method:'POST',body:JSON.stringify(payload)});memoryEditorClose();memoryStatus('Memória salva com sucesso.');await memoryLoad()}
+ catch(error){memoryStatus(error.message,true)}
+ finally{button.disabled=false;button.textContent='Salvar memória'}
+});
+$('memoryList').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-memory-edit]'),del=event.target.closest('[data-memory-delete]');
+ if(edit){const item=memoryItems.find(row=>String(row.id)===edit.dataset.memoryEdit);if(item)memoryEditorOpen(item);return}
+ if(del){const item=memoryItems.find(row=>String(row.id)===del.dataset.memoryDelete);if(!item)return;if(!confirm('Excluir esta memória permanentemente?'))return;del.disabled=true;try{await memoryRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});memoryStatus('Memória excluída.');await memoryLoad()}catch(error){memoryStatus(error.message,true)}finally{del.disabled=false}}
+});
 function showPage(id){
+ if(id==='memory'&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
