@@ -1445,6 +1445,51 @@ def consume_rate_bucket(lock, buckets, client_ip, limit, window=CHAT_RATE_WINDOW
     return True
 
 
+_LOG_BLOCKED_FIELD_MARKERS = (
+    "password", "token", "secret", "prompt", "authorization", "cookie",
+    "session", "api_key", "apikey", "credential", "passwd",
+    "client_ip", "email", "phone",
+)
+
+
+def deployed_commit_sha():
+    """Return the deploy commit when the host exposes a SHA; never invent one."""
+    for key in ("RENDER_GIT_COMMIT", "ALEX_GIT_COMMIT"):
+        value = os.environ.get(key, "").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{7,40}", value):
+            return value
+    return ""
+
+
+def public_health_payload():
+    payload = {"status": "ok", "service": "ALEX CORE"}
+    commit = deployed_commit_sha()
+    if commit:
+        payload["commit"] = commit
+    return payload
+
+
+def log_structured(event, level="info", **fields):
+    """Emit one JSON log line with operational metadata only."""
+    record = {
+        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "level": str(level or "info")[:16],
+        "event": str(event or "unknown")[:80],
+    }
+    for key, value in fields.items():
+        name = str(key or "").strip()[:40]
+        lowered = name.lower()
+        if not name or any(marker in lowered for marker in _LOG_BLOCKED_FIELD_MARKERS):
+            continue
+        if isinstance(value, bool) or value is None or isinstance(value, (int, float)):
+            record[name] = value
+        elif isinstance(value, str):
+            record[name] = value[:240]
+        else:
+            record[name] = type(value).__name__
+    print(json.dumps(record, ensure_ascii=False, separators=(",", ":")), flush=True)
+
+
 def auth_lockout_remaining(client_ip, now=None):
     """Return the remaining progressive lockout in seconds for an IP."""
     current = time.monotonic() if now is None else float(now)
@@ -1550,17 +1595,13 @@ class Handler(BaseHTTPRequestHandler):
             status = int(args[1]) if len(args) > 1 else None
         except (TypeError, ValueError):
             status = None
-        event = {
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "level": "info",
-            "event": "http_access",
-            "request_id": getattr(self, "request_id", None),
-            "method": getattr(self, "command", None),
-            "path": urllib.parse.urlsplit(getattr(self, "path", "")).path,
-            "status": status,
-            "client_ip": self.client_address[0] if getattr(self, "client_address", None) else None,
-        }
-        print(json.dumps(event, ensure_ascii=False, separators=(",", ":")), flush=True)
+        log_structured(
+            "http_access",
+            request_id=getattr(self, "request_id", None),
+            method=getattr(self, "command", None),
+            path=urllib.parse.urlsplit(getattr(self, "path", "")).path,
+            status=status,
+        )
 
     def send_error(self, code, message=None, explain=None):
         """API failures must remain JSON even for unsupported HTTP methods."""
@@ -1816,7 +1857,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if path == "/health":
-            self.send_json(200, {"status": "ok", "service": "ALEX CORE"})
+            self.send_json(200, public_health_payload())
             return
         if path == "/api/admin/database/backup":
             self.handle_database_backup()
@@ -2310,7 +2351,7 @@ class Handler(BaseHTTPRequestHandler):
                     task = agent_store.get_task(task_id)
                     self.send_json(200 if task else 404, {"task": task} if task else {"error": "Tarefa não encontrada."})
             except Exception as exc:
-                print("[ALEX CORE] Falha ao consultar agentes: " + type(exc).__name__ + ": " + str(exc)[:200])
+                log_structured("agents_query_failed", level="error", error=type(exc).__name__)
                 self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
             return
         if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects", "/api/agenda"):
@@ -2338,7 +2379,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)[:200]})
             except Exception as exc:
-                print("[ALEX CORE] Falha ao consultar armazenamento: " + type(exc).__name__ + ": " + str(exc)[:200])
+                log_structured("storage_query_failed", level="error", error=type(exc).__name__)
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
             return
         if path == "/api/search":
@@ -2415,6 +2456,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-cache" if target.name in ("index.html", "sw.js") else "public, max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         if target.suffix.lower() == ".svg":
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'none'; frame-ancestors 'none'; base-uri 'none'")
@@ -2503,7 +2545,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_json(404, {"ok": False, "error": "Item não encontrado."})
         except Exception as exc:
-            print("[ALEX CORE] Falha ao excluir item: " + type(exc).__name__ + ": " + str(exc)[:200])
+            log_structured("item_delete_failed", level="error", error=type(exc).__name__)
             self.send_json(503, {"error": "O armazenamento persistente está indisponível."})
 
     def do_PUT(self):
@@ -2562,7 +2604,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)[:200]})
         except Exception as exc:
-            print("[ALEX CORE] Falha ao editar item persistente: " + type(exc).__name__ + ": " + str(exc)[:200])
+            log_structured("persistent_item_edit_failed", level="error", error=type(exc).__name__, path=path)
             update_errors = {
                 "/api/agenda": "Não foi possível atualizar o compromisso.",
                 "/api/projects": "Não foi possível atualizar o projeto.",
@@ -2803,7 +2845,7 @@ class Handler(BaseHTTPRequestHandler):
                 except (ValueError, TypeError) as exc:
                     self.send_json(400, {"error": str(exc)[:250]})
                 except Exception as exc:
-                    print("[ALEX FRIEREN] Ação conversacional falhou: " + type(exc).__name__ + ": " + str(exc)[:180], flush=True)
+                    log_structured("frieren_action_failed", level="error", error=type(exc).__name__)
                     self.send_json(503, {"error": "Não foi possível executar essa ação agora."})
                 return
             if request_path == "/api/voice/synthesize":
@@ -3224,7 +3266,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)[:300]})
                     return
                 except Exception as exc:
-                    print("[ALEX VISION] Falha na geração: " + type(exc).__name__ + ": " + str(exc)[:400])
+                    log_structured("image_generation_failed", level="error", error=type(exc).__name__)
                     self.send_json(502, {"error": "Falha na geração de imagem."})
                     return
                 return
@@ -3664,12 +3706,12 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(502, {"error": str(exc), "provider": "gemini",
                 "category": exc.category, "http_status": exc.http_status})
         except urllib.error.URLError as exc:
-            print("[ALEX CORE] Falha de rede: " + type(exc).__name__ + ": " + str(exc)[:240])
+            log_structured("network_failure", level="error", error=type(exc).__name__)
             self.send_json(503, {"error": "Não foi possível alcançar o provedor de IA. Verifique a conexão e tente novamente."})
         except Exception as exc:
             # Detalhes completos ficam somente nos logs do servidor; nunca devolva
             # respostas brutas dos provedores ao endpoint público.
-            print("[ALEX CORE] Falha no processamento: " + type(exc).__name__ + ": " + str(exc)[:300])
+            log_structured("request_processing_failed", level="error", error=type(exc).__name__)
             self.send_json(502, {"error": "O núcleo não conseguiu obter uma resposta. Verifique o provedor, a chave, o modelo e a cota configurados."})
 
 def initialize_creative_storage():
@@ -3700,7 +3742,7 @@ def main():
         worker_thread.start()
 
     def shutdown(signum, _frame):
-        print("[ALEX CORE] Sinal " + str(signum) + " recebido; encerrando worker e servidor.")
+        log_structured("service_shutdown", signal=int(signum))
         if worker_thread:
             import agent_worker
             agent_worker.STOP.set()
@@ -3709,9 +3751,15 @@ def main():
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
     backup_tools = database_backup.client_tool_status()
-    print("[ALEX BACKUP] pg_dump=" + str(backup_tools.get("pg_dump") or "indisponível") +
-          "; pg_restore=" + str(backup_tools.get("pg_restore") or "indisponível"), flush=True)
-    print("ALEX CORE iniciado em " + host + ":" + str(port))
+    log_structured(
+        "service_start",
+        host=host,
+        port=port,
+        commit=deployed_commit_sha() or None,
+        worker_enabled=bool(worker_thread),
+        pg_dump=bool(backup_tools.get("pg_dump")),
+        pg_restore=bool(backup_tools.get("pg_restore")),
+    )
     try:
         server.serve_forever()
     finally:
