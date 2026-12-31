@@ -9,6 +9,7 @@ from http.server import ThreadingHTTPServer
 from unittest.mock import patch
 
 import servidor
+import frieren_tts
 
 
 class CoreApiTests(unittest.TestCase):
@@ -1125,7 +1126,7 @@ class CoreApiTests(unittest.TestCase):
             method="POST",
             headers={"Content-Type": "application/json"},
         )
-        with patch("servidor.frieren_tts.synthesize", return_value=wav) as synthesize:
+        with patch("frieren_tts.synthesize", return_value=wav) as synthesize:
             with urllib.request.urlopen(req, timeout=5) as response:
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.read(), wav)
@@ -1142,8 +1143,8 @@ class CoreApiTests(unittest.TestCase):
             headers={"Content-Type": "application/json"},
         )
         with patch(
-            "servidor.frieren_tts.synthesize",
-            side_effect=servidor.frieren_tts.SpeechSynthesisError("A chave Gemini não tem acesso ao TTS.", 503),
+            "frieren_tts.synthesize",
+            side_effect=frieren_tts.SpeechSynthesisError("A chave Gemini não tem acesso ao TTS.", 503),
         ):
             try:
                 urllib.request.urlopen(req, timeout=5)
