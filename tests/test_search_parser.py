@@ -28,6 +28,9 @@ BING_PAGE = """
 
 
 class SearchParserTests(unittest.TestCase):
+    def setUp(self):
+        servidor.clear_search_cache()
+
     def test_lite_results_decode_protocol_relative_redirects(self):
         results = servidor.parse_search_results(LITE_PAGE)
         self.assertEqual(len(results), 2)
@@ -118,6 +121,18 @@ class SearchParserTests(unittest.TestCase):
         with patch("servidor.urllib.request.urlopen", side_effect=fake_urlopen):
             results = servidor.search_web("postgres")
         self.assertEqual(results[0]["url"], "https://render.com/docs/postgresql")
+
+    def test_search_web_reuses_cached_results(self):
+        with patch("servidor.urllib.request.urlopen") as urlopen:
+            response = urlopen.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = HTML_PAGE.encode("utf-8")
+            first = servidor.search_web("manual")
+            calls_after_first = urlopen.call_count
+            second = servidor.search_web("manual")
+        self.assertEqual(first, second)
+        self.assertEqual(calls_after_first, 1)
+        self.assertEqual(urlopen.call_count, 1)
 
 
 if __name__ == "__main__":

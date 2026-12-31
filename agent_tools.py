@@ -485,22 +485,8 @@ def run_tool(name, args, timeout_seconds=60):
         query = re.sub(r"\s+"," ",str(args.get("query",""))).strip()[:300]
         if not query:
             raise ValueError("Informe o que pesquisar.")
-        import urllib.parse, urllib.request, html
-        url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q":query})
-        req = urllib.request.Request(url,headers={"User-Agent":"Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
-        with urllib.request.urlopen(req,timeout=min(12,timeout_seconds)) as response:
-            page = response.read(1_000_000).decode("utf-8","replace")
-        links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>',page,re.I|re.S)
-        snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>',page,re.I|re.S)
-        results=[]
-        for i,(href,title) in enumerate(links[:5]):
-            clean=lambda value: re.sub(r"\s+"," ",re.sub(r"<[^>]+>","",html.unescape(value))).strip()
-            parsed=urllib.parse.urlsplit(html.unescape(href))
-            if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
-                href=urllib.parse.parse_qs(parsed.query).get("uddg",[href])[0]
-                parsed=urllib.parse.urlsplit(href)
-            if parsed.scheme in ("http","https") and parsed.netloc:
-                results.append({"title":clean(title),"url":href,"snippet":clean(snippets[i]) if i<len(snippets) else ""})
+        from servidor import search_web
+        results = search_web(query, timeout=min(12, timeout_seconds))
         return {"query":query,"results":results,"count":len(results)}
     if name == "analyze_text_file":
         filename = re.sub(r"[^a-zA-Z0-9._ -]","_",str(args.get("filename","arquivo.txt")))[:120]

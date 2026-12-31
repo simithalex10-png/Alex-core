@@ -114,6 +114,36 @@ class CoreApiTests(unittest.TestCase):
         self.assertIn("error", body)
         create_session.assert_not_called()
 
+    def test_static_assets_expose_etag_and_return_304_when_unchanged(self):
+        with urllib.request.urlopen(self.base + "/", timeout=5) as response:
+            etag = response.headers.get("ETag")
+            body = response.read()
+            self.assertEqual(response.status, 200)
+            self.assertTrue(etag)
+            self.assertEqual(response.headers.get("Cache-Control"), "no-cache")
+            self.assertGreater(len(body), 1000)
+        request = urllib.request.Request(self.base + "/", headers={"If-None-Match": etag})
+        with self.assertRaises(urllib.error.HTTPError) as cached:
+            urllib.request.urlopen(request, timeout=5)
+        self.assertEqual(cached.exception.code, 304)
+        self.assertEqual(cached.exception.headers.get("ETag"), etag)
+        self.assertEqual(cached.exception.read(), b"")
+        head = urllib.request.Request(self.base + "/alex-core-redesign.css?v=15", method="HEAD")
+        with urllib.request.urlopen(head, timeout=5) as response:
+            css_etag = response.headers.get("ETag")
+            self.assertEqual(response.status, 200)
+            self.assertTrue(css_etag)
+            self.assertEqual(response.read(), b"")
+        cached_head = urllib.request.Request(
+            self.base + "/alex-core-redesign.css?v=15",
+            method="HEAD",
+            headers={"If-None-Match": css_etag},
+        )
+        with self.assertRaises(urllib.error.HTTPError) as cached:
+            urllib.request.urlopen(cached_head, timeout=5)
+        self.assertEqual(cached.exception.code, 304)
+        self.assertEqual(cached.exception.read(), b"")
+
     def test_css_javascript_and_frieren_image_assets_are_served(self):
         for path, expected_type in (
             ("/alex-core-redesign.css?v=6", "text/css"),
