@@ -295,9 +295,21 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
  <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
  <button data-page="admin" id="adminNav" type="button" hidden aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
- <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false"><span aria-hidden="true">☰</span>Menu</button>
+ <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Mais seções"><span aria-hidden="true">⋯</span>Mais</button>
 </nav>
+ <section class="sidebar-agents" aria-label="Equipe de agentes">
+  <header><strong>Seus agentes</strong><button type="button" data-open-page="agents">Ver todos</button></header>
+  <ul>
+   <li><span class="sidebar-agent-icon">⌕</span><span>Pesquisador</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">⌘</span><span>Desenvolvedor</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">▤</span><span>Analista</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">✧</span><span>Creative</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">✓</span><span>Auditor</span><small>Configurado</small></li>
+  </ul>
+  <div class="sidebar-agent-foot">5 especialistas registrados no núcleo</div>
+ </section>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
+ <div class="sidebar-user"><span class="sidebar-avatar">A</span><span><strong>Alex</strong><small>Proprietário</small></span><span class="sidebar-user-more">⋯</span></div>
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · PERSONAL INTELLIGENCE</div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub">Visão geral do seu ALEX CORE.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
@@ -1558,13 +1570,18 @@ function showPage(id){
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
-document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
-document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 const mobileMenuToggle=document.getElementById('mobileMenuToggle');
+document.querySelectorAll('.nav button[data-page]').forEach(b=>b.addEventListener('click',()=>{
+ showPage(b.dataset.page);
+ document.querySelector('.nav')?.classList.remove('mobile-expanded');
+ mobileMenuToggle?.setAttribute('aria-expanded','false');
+ if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='⋯';
+}));
+document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 mobileMenuToggle?.addEventListener('click',()=>{
  const expanded=document.querySelector('.nav')?.classList.toggle('mobile-expanded')||false;
  mobileMenuToggle.setAttribute('aria-expanded',String(expanded));
- mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
+ mobileMenuToggle.querySelector('span').textContent=expanded?'×':'⋯';
 });
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
