@@ -158,7 +158,8 @@ def _request_json(url, api_key, payload=None, timeout=60):
             message = "O Gemini rejeitou a configuração de voz." + ((" " + str(detail)[:220]) if detail else "")
         else:
             message = "O serviço Gemini TTS retornou HTTP " + str(exc.code) + "."
-        raise SpeechSynthesisError(message, 503 if exc.code >= 500 else 400, upstream_code=exc.code) from None
+        status = exc.code if exc.code in (400, 401, 403, 404, 429) else 503
+        raise SpeechSynthesisError(message, status, upstream_code=exc.code) from None
     except (urllib.error.URLError, TimeoutError):
         raise SpeechSynthesisError("Não foi possível conectar ao serviço Gemini TTS.", 502) from None
     except (ValueError, UnicodeDecodeError):
