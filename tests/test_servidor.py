@@ -1116,5 +1116,43 @@ class CoreApiTests(unittest.TestCase):
             servidor.normalize_agenda_payload(invalid)
 
 
+    def test_voice_synthesis_route_returns_wav_without_admin_login(self):
+        wav = b"RIFF" + b"1234" + b"WAVE" + b"frieren-voice"
+        payload = {"text": "Olá, Alex.", "voice": "Achernar"}
+        req = urllib.request.Request(
+            self.base + "/api/voice/synthesize",
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with patch("servidor.frieren_tts.synthesize", return_value=wav) as synthesize:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.read(), wav)
+                self.assertEqual(response.headers.get("Content-Type"), "audio/wav")
+                self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+        synthesize.assert_called_once_with("Olá, Alex.", voice="Achernar")
+
+    def test_voice_synthesis_route_reports_missing_gemini_access_as_json(self):
+        payload = {"text": "Olá.", "voice": "Achernar"}
+        req = urllib.request.Request(
+            self.base + "/api/voice/synthesize",
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with patch(
+            "servidor.frieren_tts.synthesize",
+            side_effect=servidor.frieren_tts.SpeechSynthesisError("A chave Gemini não tem acesso ao TTS.", 503),
+        ):
+            try:
+                urllib.request.urlopen(req, timeout=5)
+                self.fail("A rota deveria retornar HTTP 503.")
+            except urllib.error.HTTPError as response:
+                self.assertEqual(response.code, 503)
+                body = json.loads(response.read().decode("utf-8"))
+                self.assertIn("Gemini", body["error"])
+
+
 if __name__ == "__main__":
     unittest.main()
