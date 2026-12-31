@@ -1549,7 +1549,6 @@ function showPage(id){
  if((id==='agents'||id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
- if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='projects'&&adminAuth)projectsLoad();
  if(id==='files'&&adminAuth)filesLoad();
@@ -1721,50 +1720,55 @@ async function dashboardLoad(force=false){
   return;
  }
  dashboardLoading=true;dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
- const character=encodeURIComponent(activeCharacterId||'alex-core-default');
- const requests=await Promise.allSettled([
-  adminRequest('/api/conversations?character_id='+character),
-  adminRequest('/api/projects'),
-  adminRequest('/api/memory?character_id='+character),
-  adminRequest('/api/agents/tasks'),
-  adminRequest('/api/provider-telemetry?limit=50'),
-  adminRequest('/api/status'),
-  adminRequest('/api/agents/worker'),
-  fetch('/health',{cache:'no-store'})
- ]);
- const get=index=>requests[index].status==='fulfilled'?requests[index].value:null;
- const conversations=Array.isArray(get(0)?.conversations)?get(0).conversations:[];
- const projects=Array.isArray(get(1)?.projects)?get(1).projects:[];
- const memories=Array.isArray(get(2)?.memories)?get(2).memories:[];
- const tasks=Array.isArray(get(3)?.tasks)?get(3).tasks:[];
- const telemetry=Array.isArray(get(4)?.items)?get(4).items:[];
- const status=get(5),worker=get(6),health=get(7);
- const tokenTotal=telemetry.reduce((sum,item)=>sum+Math.max(0,Number(item.input_tokens)||0)+Math.max(0,Number(item.output_tokens)||0),0);
- const countLabel=(items,cap)=>items.length===cap?cap+'+':String(items.length);
- dashboardSetMetric('dashboardKpiConversations',requests[0].status==='fulfilled'?countLabel(conversations,50):'—','Últimas 50 conversas');
- dashboardSetMetric('dashboardKpiProjects',requests[1].status==='fulfilled'?countLabel(projects,200):'—','Projetos no PostgreSQL');
- dashboardSetMetric('dashboardKpiMemories',requests[2].status==='fulfilled'?countLabel(memories,100):'—','Memórias ativas do ALEX CORE');
- dashboardSetMetric('dashboardKpiAgents',requests[6].status==='fulfilled'?String(Number(worker.worker_count)|| (worker.running?1:0)):'—',worker?.paused?'Worker pausado':worker?.running?'Worker ativo':'Worker inativo');
- dashboardSetMetric('dashboardKpiUsage',requests[4].status==='fulfilled'&&tokenTotal?new Intl.NumberFormat('pt-BR',{notation:'compact'}).format(tokenTotal):'—','Tokens nas últimas 50 chamadas');
- dashboardRenderConversations(conversations);
- dashboardRenderTasks(tasks);
- dashboardRenderModels(telemetry);
- const webOnline=!!health&&health.ok;
- const apiOnline=!!status;
- const databaseOnline=!!status?.database;
- const configuredProviders=(status?.providers||[]).filter(item=>item.configured);
- const agentOnline=!!worker?.running&&!worker?.paused;
- dashboardSetService('web',webOnline,webOnline?'Online':'Indisponível');
- dashboardSetService('api',apiOnline,apiOnline?'Online':'Indisponível');
- dashboardSetService('database',databaseOnline,databaseOnline?'Conectado':'Desconectado');
- dashboardSetService('providers',configuredProviders.length>0,configuredProviders.length?configuredProviders.length+' configurado(s)':'Sem chave configurada');
- dashboardSetService('agents',agentOnline,worker?.paused?'Pausado':agentOnline?'Ativo':'Inativo');
- const onlineCount=[webOnline,apiOnline,databaseOnline,configuredProviders.length>0,agentOnline].filter(Boolean).length;
- const summary=$('dashboardServiceSummary');if(summary)summary.textContent=onlineCount+'/5 serviços disponíveis';
- if(status?.database&&health?.ok){dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');dashboardLoadedAt=Date.now()}
- else dashboardSetStatus('Dados parciais: confira a conexão com o banco, a sessão administrativa e os provedores.',true);
- const live=$('dashboardLiveLabel');if(live)live.innerHTML='<i></i> Núcleo · '+(webOnline?'conectado':'indisponível');
- dashboardLoading=false;
+ try{
+  const character=encodeURIComponent(activeCharacterId||'alex-core-default');
+  const requests=await Promise.allSettled([
+   adminRequest('/api/conversations?character_id='+character),
+   adminRequest('/api/projects'),
+   adminRequest('/api/memory?character_id='+character),
+   adminRequest('/api/agents/tasks'),
+   adminRequest('/api/provider-telemetry?limit=50'),
+   adminRequest('/api/status'),
+   adminRequest('/api/agents/worker'),
+   fetch('/health',{cache:'no-store'})
+  ]);
+  const get=index=>requests[index].status==='fulfilled'?requests[index].value:null;
+  const conversations=Array.isArray(get(0)?.conversations)?get(0).conversations:[];
+  const projects=Array.isArray(get(1)?.projects)?get(1).projects:[];
+  const memories=Array.isArray(get(2)?.memories)?get(2).memories:[];
+  const tasks=Array.isArray(get(3)?.tasks)?get(3).tasks:[];
+  const telemetry=Array.isArray(get(4)?.items)?get(4).items:[];
+  const status=get(5),worker=get(6),health=get(7);
+  const tokenTotal=telemetry.reduce((sum,item)=>sum+Math.max(0,Number(item.input_tokens)||0)+Math.max(0,Number(item.output_tokens)||0),0);
+  const countLabel=(items,cap)=>items.length===cap?cap+'+':String(items.length);
+  dashboardSetMetric('dashboardKpiConversations',requests[0].status==='fulfilled'?countLabel(conversations,50):'—','Últimas 50 conversas');
+  dashboardSetMetric('dashboardKpiProjects',requests[1].status==='fulfilled'?countLabel(projects,200):'—','Projetos no PostgreSQL');
+  dashboardSetMetric('dashboardKpiMemories',requests[2].status==='fulfilled'?countLabel(memories,100):'—','Memórias ativas do ALEX CORE');
+  dashboardSetMetric('dashboardKpiAgents',requests[6].status==='fulfilled'?String(Number(worker?.worker_count)|| (worker?.running?1:0)):'—',worker?.paused?'Worker pausado':worker?.running?'Worker ativo':'Worker inativo');
+  dashboardSetMetric('dashboardKpiUsage',requests[4].status==='fulfilled'&&tokenTotal?new Intl.NumberFormat('pt-BR',{notation:'compact'}).format(tokenTotal):'—','Tokens nas últimas 50 chamadas');
+  dashboardRenderConversations(conversations);
+  dashboardRenderTasks(tasks);
+  dashboardRenderModels(telemetry);
+  const webOnline=!!health&&health.ok;
+  const apiOnline=!!status;
+  const databaseOnline=!!status?.database;
+  const configuredProviders=(status?.providers||[]).filter(item=>item&&item.configured);
+  const agentOnline=!!worker?.running&&!worker?.paused;
+  dashboardSetService('web',webOnline,webOnline?'Online':'Indisponível');
+  dashboardSetService('api',apiOnline,apiOnline?'Online':'Indisponível');
+  dashboardSetService('database',databaseOnline,databaseOnline?'Conectado':'Desconectado');
+  dashboardSetService('providers',configuredProviders.length>0,configuredProviders.length+' configurado(s)');
+  dashboardSetService('agents',agentOnline,worker?.paused?'Pausado':agentOnline?'Ativo':'Inativo');
+  const onlineCount=[webOnline,apiOnline,databaseOnline,configuredProviders.length>0,agentOnline].filter(Boolean).length;
+  const summary=$('dashboardServiceSummary');if(summary)summary.textContent=onlineCount+'/5 serviços disponíveis';
+  if(status?.database&&health?.ok)dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');
+  else dashboardSetStatus('Dados parciais: confira a conexão com o banco, a sessão administrativa e os provedores.',true);
+  const live=$('dashboardLiveLabel');if(live)live.textContent='Núcleo · '+(webOnline?'conectado':'indisponível');
+ }catch(error){
+  dashboardSetStatus(error.message||'Não foi possível atualizar o dashboard.',true);
+ }finally{
+  dashboardLoadedAt=Date.now();dashboardLoading=false;
+ }
 }
 $('dashboardRefresh')?.addEventListener('click',()=>dashboardLoad(true));
 $('dashboardConversationList')?.addEventListener('click',async event=>{
@@ -1915,21 +1919,21 @@ async function syncAdminData(){
  if(!accessPassword||!lastStatus?.database){$('adminNotice').textContent='Banco persistente ainda não conectado. Os personagens e notas continuam neste aparelho.';return}
  try{
   const remote=await adminRequest('/api/characters');
-  const localCharacters=Array.isArray(characters)?characters:[];
+  const storedLegacyCharacters=store.get('characters',[]);
+  const legacyCharacters=Array.isArray(storedLegacyCharacters)?storedLegacyCharacters.filter(item=>item&&item.id==='frieren-default'):[];
+  const localCharacters=Array.isArray(characters)?characters.filter(item=>item&&item.id!=='frieren-default'):[professionalDefaultCharacter];
   const remoteCharacters=Array.isArray(remote.characters)?remote.characters:[];
   const remoteIds=new Set(remoteCharacters.map(x=>x.id));
   const merged=new Map(localCharacters.map(x=>[x.id,x]));
-  remoteCharacters.forEach(x=>merged.set(x.id,{...merged.get(x.id),...x,voice_settings:x.voice_settings||merged.get(x.id)?.voice_settings||{}}));
+  remoteCharacters.filter(x=>x.id!=='frieren-default').forEach(x=>merged.set(x.id,{...merged.get(x.id),...x,voice_settings:x.voice_settings||merged.get(x.id)?.voice_settings||{}}));
   for(const character of localCharacters){
    if(!remoteIds.has(character.id))await adminRequest('/api/characters',{method:'POST',body:JSON.stringify(character)});
   }
   characters=Array.from(merged.values());
-  if(!characters.some(x=>x.id==='frieren-default')){
-   characters.unshift({id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Você interpreta Frieren, uma maga élfica milenar, calma, observadora e curiosa. Fale em português brasileiro com naturalidade, gentileza discreta e humor sutil. Seja consistente e honesta.',greeting:'Estou aqui. O que vamos descobrir hoje?',voice_settings:{}});
-   await adminRequest('/api/characters',{method:'POST',body:JSON.stringify(characters[0])});
-  }
-  if(!characters.some(x=>x.id===activeCharacterId))activeCharacterId='frieren-default';
-  store.set('characters',characters);store.set('activeCharacterId',activeCharacterId);renderCharacters();
+  if(!characters.some(x=>x.id==='alex-core-default'))characters.unshift(professionalDefaultCharacter);
+  if(!characters.some(x=>x.id===activeCharacterId))activeCharacterId='alex-core-default';
+  store.set('characters',[...characters,...legacyCharacters.filter(item=>!characters.some(character=>character.id===item.id))]);
+  store.set('activeCharacterId',activeCharacterId);renderCharacters();
   const memories=await adminRequest('/api/memory?character_id='+encodeURIComponent(activeCharacterId));
   if(Array.isArray(memories.memories)&&memories.memories.length){
    memory=memories.memories.map(x=>x.content).join('\\n');
