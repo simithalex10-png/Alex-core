@@ -298,6 +298,32 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 .directory-members{display:flex;flex-wrap:wrap;gap:6px}
 .directory-chip{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:11px;display:flex;gap:6px;align-items:center}
 .directory-chip button,.directory-row .btn,.sector-form .btn,.directory-toolbar .btn{min-height:44px}
+.training-workspace{display:flex;flex-direction:column;gap:16px}
+.training-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;background:#0d1926;border:1px solid rgba(148,163,184,.17);border-radius:14px}
+.training-toolbar h2{margin:6px 0;color:#f8fafc;font-size:24px}.training-toolbar p{margin:0;color:#94a3b8}
+.training-toolbar-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.training-filters{display:grid;grid-template-columns:minmax(180px,1fr) 190px auto;gap:10px}
+.training-filters input,.training-filters select,.training-editor input,.training-editor select,.training-editor textarea{width:100%;min-width:0;padding:12px 13px;color:#f3f6fa;background:#091522;border:1px solid rgba(148,163,184,.22);border-radius:9px}
+.training-status{padding:8px 2px;color:#94a3b8;font-size:13px}.training-status.is-error{color:#fca5a5}
+.training-editor{padding:22px;background:#0d1926;border:1px solid rgba(249,115,22,.3);border-radius:14px}
+.training-editor[hidden]{display:none}.training-editor-heading,.training-form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.training-editor-heading h3{margin:0 0 16px;color:#f8fafc}.training-editor form{display:flex;flex-direction:column;gap:12px}
+.training-editor label{display:block;margin-bottom:7px;color:#cbd5e1;font-size:13px;font-weight:600}
+.training-editor textarea{resize:vertical}.training-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.training-form-grid>div{min-width:0}.training-form-grid .wide{grid-column:1/-1}
+.training-form-actions{justify-content:flex-end;margin-top:8px}
+.training-list{display:flex;flex-direction:column;gap:10px}
+.training-item{display:flex;align-items:flex-start;gap:14px;padding:17px;background:#0d1926;border:1px solid rgba(148,163,184,.16);border-radius:12px}
+.training-progress-box{display:grid;place-items:center;flex-shrink:0;min-width:54px;min-height:54px;padding:5px;border-radius:12px;background:rgba(249,115,22,.1);border:1px solid rgba(249,115,22,.2);color:#fdba74;font-size:12px;font-weight:800;text-align:center}
+.training-item-main{flex:1;min-width:0}.training-item h3{margin:0;color:#f3f6fa;font-size:15px}.training-item p{margin:7px 0 10px;color:#aab8c9;white-space:pre-wrap;overflow-wrap:anywhere}
+.training-item-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#94a3b8;font-size:11px}
+.training-chip{padding:4px 8px;border-radius:20px;background:#17283a;color:#cbd5e1}
+.training-chip.status-planned{color:#fdba74;background:rgba(249,115,22,.1)}.training-chip.status-in_progress{color:#93c5fd;background:rgba(59,130,246,.12)}.training-chip.status-completed{color:#86efac;background:rgba(34,197,94,.1)}.training-chip.status-cancelled{color:#cbd5e1;background:#202b39}
+.training-item-actions{display:flex;gap:7px;flex-shrink:0}.training-item-actions button{padding:8px 10px;font-size:11px}
+.training-empty{padding:42px 20px;text-align:center;background:#0d1926;border:1px dashed rgba(148,163,184,.22);border-radius:12px;color:#94a3b8}
+.training-empty strong{display:block;color:#e2e8f0;margin-bottom:7px}.training-empty p{margin:0}
+.training-bar{height:6px;border-radius:99px;background:#17283a;overflow:hidden;margin-top:8px}.training-bar>span{display:block;height:100%;background:#f97316}
+@media(max-width:760px){.training-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.training-toolbar-actions{width:100%}.training-toolbar-actions button{flex:1}.training-filters{grid-template-columns:1fr 1fr}.training-filters input:first-child{grid-column:1/-1}.training-form-grid{grid-template-columns:1fr 1fr}.training-item{flex-wrap:wrap}.training-item-main{flex:1 1 calc(100% - 70px)}.training-item-actions{width:100%}.training-item-actions button{flex:1}.training-form-actions>*{flex:1}}
 
 </style>
   <link rel="stylesheet" href="/alex-core-redesign.css?v=18">
@@ -505,7 +531,37 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="training" aria-label="Treinamentos"><article class="dashboard-panel coming-soon"><span class="coming-icon">▣</span><h2>Treinamentos</h2><p>Ainda não há catálogo, progresso ou conclusão registrados. Esta área permanece vazia até existir persistência real.</p><span class="coming-status">EM BREVE</span></article></section>
+<section class="page" id="training" aria-label="Treinamentos">
+ <div class="training-workspace">
+  <div class="training-toolbar">
+   <div><span class="dashboard-section-kicker">CAPACITAÇÃO · CATÁLOGO</span><h2>Treinamentos</h2><p>Cadastre cursos e trilhas da sua conta. Progresso e conclusão só aparecem quando forem gravados.</p></div>
+   <div class="training-toolbar-actions"><button class="dashboard-primary" id="trainingNewButton" type="button">＋ Novo treinamento</button></div>
+  </div>
+  <div class="training-filters">
+   <input id="trainingSearch" type="search" placeholder="Pesquisar treinamentos..." aria-label="Pesquisar treinamentos">
+   <select id="trainingStatusFilter" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="planned">Planejados</option><option value="in_progress">Em andamento</option><option value="completed">Concluídos</option><option value="cancelled">Cancelados</option></select>
+   <button class="memory-secondary" id="trainingRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="training-status" id="trainingStatus" role="status">Carregando treinamentos...</div>
+  <section class="training-editor" id="trainingEditor" hidden aria-label="Editor de treinamento">
+   <div class="training-editor-heading"><h3 id="trainingEditorTitle">Novo treinamento</h3><button class="memory-icon-button" id="trainingEditorClose" type="button" aria-label="Fechar editor">×</button></div>
+   <form id="trainingForm">
+    <input id="trainingId" type="hidden">
+    <div class="training-form-grid">
+     <div class="wide"><label for="trainingTitle">Título</label><input id="trainingTitle" maxlength="140" required placeholder="Nome do curso ou trilha"></div>
+     <div class="wide"><label for="trainingDescription">Descrição</label><textarea id="trainingDescription" rows="3" maxlength="2000" placeholder="Objetivo, público ou conteúdo..."></textarea></div>
+     <div><label for="trainingCategory">Categoria</label><input id="trainingCategory" maxlength="80" placeholder="Opcional"></div>
+     <div><label for="trainingStatusInput">Status</label><select id="trainingStatusInput"><option value="planned">Planejado</option><option value="in_progress">Em andamento</option><option value="completed">Concluído</option><option value="cancelled">Cancelado</option></select></div>
+     <div><label for="trainingProgressInput">Progresso (%)</label><input id="trainingProgressInput" type="number" min="0" max="100" step="1" value="0" required></div>
+     <div><label for="trainingDueInput">Prazo</label><input id="trainingDueInput" type="datetime-local"></div>
+     <div class="wide"><label for="trainingNotes">Notas</label><textarea id="trainingNotes" rows="3" maxlength="2000" placeholder="Observações registradas por você..."></textarea></div>
+    </div>
+    <div class="training-form-actions"><button class="memory-secondary" id="trainingCancel" type="button">Cancelar</button><button class="dashboard-primary" id="trainingSave" type="submit">Salvar treinamento</button></div>
+   </form>
+  </section>
+  <div class="training-list" id="trainingList" aria-live="polite"><div class="training-empty"><strong>Nenhum treinamento registrado</strong><p>Cadastre um curso ou trilha para acompanhar progresso e conclusão. Nada é preenchido automaticamente.</p></div></div>
+ </div>
+</section>
 <section class="page" id="incidents" aria-label="Ocorrências"><article class="dashboard-panel coming-soon"><span class="coming-icon">!</span><h2>Ocorrências</h2><p>Não há registro de ocorrências neste núcleo. A lista só aparecerá quando o backend passar a gravar esses eventos.</p><span class="coming-status">EM BREVE</span></article></section>
 <section class="page" id="indicators" aria-label="Indicadores"><article class="dashboard-panel coming-soon"><span class="coming-icon">▥</span><h2>Indicadores</h2><p>Os indicadores de negócio ainda não têm fonte própria. O painel inicial continua mostrando apenas métricas reais já existentes.</p><span class="coming-status">EM BREVE</span></article></section>
 <section class="page" id="reports" aria-label="Relatórios"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Relatórios</h2><p>Nenhum relatório foi gerado. Esta página não apresenta números de demonstração.</p><span class="coming-status">EM BREVE</span></article></section>
@@ -1816,6 +1872,95 @@ function agendaStartReminderLoop(){
  if(!agendaReminderRefreshTimer)agendaReminderRefreshTimer=setInterval(()=>agendaLoadReminderItems().catch(()=>{}),300000);
 }
 function agendaStopReminderLoop(){if(agendaReminderTimer){clearInterval(agendaReminderTimer);agendaReminderTimer=null}if(agendaReminderRefreshTimer){clearInterval(agendaReminderRefreshTimer);agendaReminderRefreshTimer=null}}
+let trainingItems=[];
+let trainingSearchTimer=null;
+function trainingSetStatus(message,isError=false){const el=$('trainingStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
+function trainingStatusLabel(status){return({planned:'Planejado',in_progress:'Em andamento',completed:'Concluído',cancelled:'Cancelado'})[status]||status}
+function trainingFormatDue(value){if(!value)return 'Sem prazo';const date=new Date(value);if(Number.isNaN(date.getTime()))return 'Sem prazo';return new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(date)}
+function trainingRender(){
+ const box=$('trainingList');if(!box)return;box.replaceChildren();
+ if(!trainingItems.length){const empty=document.createElement('div');empty.className='training-empty';const title=document.createElement('strong');title.textContent='Nenhum treinamento registrado';const detail=document.createElement('p');detail.textContent='Cadastre um curso ou trilha para acompanhar progresso e conclusão. Nada é preenchido automaticamente.';empty.append(title,detail);box.appendChild(empty);return}
+ trainingItems.forEach(item=>{
+  const card=document.createElement('article');card.className='training-item';
+  const progress=Math.max(0,Math.min(100,Number(item.progress_percent)||0));
+  const boxProgress=document.createElement('div');boxProgress.className='training-progress-box';boxProgress.textContent=progress+'%';
+  const main=document.createElement('div');main.className='training-item-main';
+  const heading=document.createElement('h3');heading.textContent=item.title||'Treinamento sem título';
+  const description=document.createElement('p');description.textContent=item.description||'Sem descrição registrada.';
+  const meta=document.createElement('div');meta.className='training-item-meta';
+  const status=document.createElement('span');status.className='training-chip status-'+item.status;status.textContent=trainingStatusLabel(item.status);
+  const category=document.createElement('span');category.textContent=item.category?('Categoria: '+item.category):'Sem categoria';
+  const due=document.createElement('span');due.textContent='Prazo: '+trainingFormatDue(item.due_at);
+  meta.append(status,category,due);
+  if(item.completed_at){const done=document.createElement('span');done.textContent='Concluído em '+trainingFormatDue(item.completed_at);meta.appendChild(done)}
+  const bar=document.createElement('div');bar.className='training-bar';bar.setAttribute('aria-hidden','true');const fill=document.createElement('span');fill.style.width=progress+'%';bar.appendChild(fill);
+  main.append(heading,description,meta,bar);
+  if(item.notes){const notes=document.createElement('p');notes.textContent=item.notes;main.appendChild(notes)}
+  const actions=document.createElement('div');actions.className='training-item-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='memory-secondary';edit.textContent='Editar';edit.dataset.trainingEdit=item.id;actions.appendChild(edit);
+  if(item.status!=='completed'&&item.status!=='cancelled'){const done=document.createElement('button');done.type='button';done.className='memory-secondary';done.textContent='Concluir';done.dataset.trainingDone=item.id;actions.appendChild(done)}
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.trainingDelete=item.id;actions.appendChild(del);
+  card.append(boxProgress,main,actions);box.appendChild(card);
+ });
+}
+async function trainingLoad(){
+ if(!privateSessionReady()){trainingItems=[];trainingRender();trainingSetStatus('Entre na sua conta para acessar seus treinamentos.',true);return}
+ trainingSetStatus('Consultando treinamentos salvos no PostgreSQL...');
+ const query=new URLSearchParams({q:$('trainingSearch').value.trim(),status:$('trainingStatusFilter').value});
+ try{
+  const data=await adminRequest('/api/training?'+query.toString());
+  trainingItems=Array.isArray(data.items)?data.items:[];
+  trainingRender();
+  trainingSetStatus(trainingItems.length?trainingItems.length+' treinamento(s) encontrado(s).':'Nenhum treinamento registrado nesta conta.');
+ }catch(error){trainingItems=[];trainingRender();trainingSetStatus(error.message||'Não foi possível carregar os treinamentos.',true)}
+}
+function trainingEditorClose(){$('trainingEditor').hidden=true;$('trainingForm').reset();$('trainingId').value='';$('trainingProgressInput').value='0';$('trainingStatusInput').value='planned'}
+function trainingEditorOpen(item=null){
+ $('trainingEditor').hidden=false;$('trainingEditorTitle').textContent=item?'Editar treinamento':'Novo treinamento';
+ $('trainingId').value=item?.id||'';$('trainingTitle').value=item?.title||'';
+ $('trainingDescription').value=item?.description||'';$('trainingCategory').value=item?.category||'';
+ $('trainingStatusInput').value=item?.status||'planned';$('trainingProgressInput').value=String(item?.progress_percent??0);
+ $('trainingDueInput').value=item?.due_at?agendaLocalInput(item.due_at):'';$('trainingNotes').value=item?.notes||'';
+ $('trainingTitle').focus();
+}
+function trainingPayloadFromForm(){
+ return{title:$('trainingTitle').value.trim(),description:$('trainingDescription').value.trim(),category:$('trainingCategory').value.trim(),
+  status:$('trainingStatusInput').value,progress_percent:Number($('trainingProgressInput').value),
+  due_at:$('trainingDueInput').value?new Date($('trainingDueInput').value).toISOString():null,notes:$('trainingNotes').value.trim()}
+}
+$('trainingNewButton').addEventListener('click',()=>trainingEditorOpen());
+$('trainingEditorClose').addEventListener('click',trainingEditorClose);
+$('trainingCancel').addEventListener('click',trainingEditorClose);
+$('trainingRefresh').addEventListener('click',trainingLoad);
+$('trainingSearch').addEventListener('input',()=>{clearTimeout(trainingSearchTimer);trainingSearchTimer=setTimeout(trainingLoad,250)});
+$('trainingStatusFilter').addEventListener('change',trainingLoad);
+$('trainingForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const id=$('trainingId').value;const payload=trainingPayloadFromForm();
+ const button=$('trainingSave');button.disabled=true;button.textContent='Salvando...';
+ try{
+  if(id){payload.id=id;await adminRequest('/api/training',{method:'PUT',body:JSON.stringify(payload)})}
+  else await adminRequest('/api/training',{method:'POST',body:JSON.stringify(payload)});
+  trainingEditorClose();trainingSetStatus('Treinamento salvo.');await trainingLoad();
+ }catch(error){trainingSetStatus(error.message||'Não foi possível salvar o treinamento.',true)}
+ finally{button.disabled=false;button.textContent='Salvar treinamento'}
+});
+$('trainingList').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-training-edit]'),done=event.target.closest('[data-training-done]'),del=event.target.closest('[data-training-delete]');
+ if(edit){const item=trainingItems.find(row=>String(row.id)===edit.dataset.trainingEdit);if(item)trainingEditorOpen(item);return}
+ if(done||del){
+  const id=(done||del).dataset.trainingDone||(done||del).dataset.trainingDelete;
+  const item=trainingItems.find(row=>String(row.id)===id);if(!item)return;
+  if(del&&!confirm('Excluir permanentemente "'+item.title+'"?'))return;
+  const button=done||del;button.disabled=true;
+  try{
+   if(done){await adminRequest('/api/training',{method:'PUT',body:JSON.stringify({id:item.id,title:item.title,description:item.description||'',category:item.category||'',status:'completed',progress_percent:100,due_at:item.due_at||null,notes:item.notes||''})})}
+   else await adminRequest('/api/training?id='+encodeURIComponent(item.id),{method:'DELETE'});
+   trainingSetStatus(done?'Treinamento concluído.':'Treinamento excluído.');await trainingLoad();
+  }catch(error){trainingSetStatus(error.message||'Não foi possível atualizar o treinamento.',true)}
+  finally{button.disabled=false}
+ }
+});
 $('agendaEnableAlerts').addEventListener('click',async()=>{
  if(!('Notification'in window)){toast('Este navegador não oferece notificações do sistema.');return}
  try{const permission=await Notification.requestPermission();toast(permission==='granted'?'Alertas do navegador ativados.':'Permissão de notificações não concedida.');agendaCheckReminders()}
@@ -1823,9 +1968,9 @@ $('agendaEnableAlerts').addEventListener('click',async()=>{
 });
 function showPage(id){
  if(['companion','characters'].includes(id))id='chat';
- if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='training'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if(id==='agents'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
- if((id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
+ if((id==='memory'||id==='projects'||id==='files'||id==='agenda'||id==='training')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='diagnostics')diagnosticsLoad().catch(()=>{});
@@ -1833,6 +1978,7 @@ function showPage(id){
  if(id==='projects'&&privateSessionReady())projectsLoad();
  if(id==='files'&&privateSessionReady())filesLoad();
  if(id==='agenda'&&privateSessionReady())agendaLoad();
+ if(id==='training'&&privateSessionReady())trainingLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
@@ -1852,7 +1998,7 @@ function showPage(id){
  });
  $('eyebrow').textContent=admin?'ALEX CORE · ADMINISTRAÇÃO':login?'ALEX CORE · ACESSO PRIVADO':companion?'FRIEREN · COMPANHEIRA':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':id==='characters'?'ALEX CORE · PERSONAGENS':'ALEX CORE · INTELIGÊNCIA';
  $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',sectors:'Setores',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Módulo ainda sem catálogo persistido.',incidents:'Módulo ainda sem registro de ocorrências.',indicators:'Módulo ainda sem indicadores de negócio.',reports:'Módulo ainda sem relatórios gerados.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Catálogo, progresso e conclusão da sua conta.',incidents:'Módulo ainda sem registro de ocorrências.',indicators:'Módulo ainda sem indicadores de negócio.',reports:'Módulo ainda sem relatórios gerados.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
@@ -1878,7 +2024,7 @@ function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|
 function formatChatDisplay(answer,data,userText){const reply=cleanAIMessage(answer);const citations=Array.isArray(data?.citations)?data.citations:[];const citationLines=citations.map(item=>{const id=String(item?.id||'').trim();if(!id)return '';const title=String(item?.title||'').trim();return '[fonte:'+id+']'+(title?' '+title:'')}).filter(Boolean);const parts=[reply];if(citationLines.length)parts.push('Citações:\\n'+citationLines.join('\\n'));const notice=String(data?.source_notice||'').trim();if(notice)parts.push(notice);else if(!citations.length&&/\\b(procedimento|passo a passo|pol[ií]tica interna)\\b/i.test(String(userText||'')))parts.push('Sem fonte recuperada: não apresento procedimento oficial sem documento. Envie a fonte oficial ou o arquivo correspondente.');return parts.filter(Boolean).join('\\n\\n')}
  function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(role==='ai'?cleanAIMessage(content):content));if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(role==='ai'?cleanAIMessage(content):content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
 function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
-function expireAdminSession(){agendaStopReminderLoop();agendaItems=[];agendaReminderItems=[];agendaNotified.clear();accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=false;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
+function expireAdminSession(){agendaStopReminderLoop();agendaItems=[];agendaReminderItems=[];agendaNotified.clear();trainingItems=[];accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=false;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
 async function readApiJson(response,context='servidor',allowHttpError=false){
  const raw=await response.text();
  const contentType=response.headers.get('content-type')||'';
@@ -2205,6 +2351,7 @@ async function globalSearchRun(query){
   adminRequest('/api/memory?character_id='+character+'&q='+encoded),
   adminRequest('/api/files?q='+encoded),
   adminRequest('/api/agenda?q='+encoded),
+  adminRequest('/api/training?q='+encoded),
   adminRequest('/api/agents/tasks')
  ]);
  if(!adminAuth||accessPassword!==sessionAtStart){globalSearchMessage('Sessão encerrada. Entre novamente para pesquisar.');return}
@@ -2216,7 +2363,8 @@ async function globalSearchRun(query){
  (data(2).memories||[]).slice(0,5).forEach(item=>results.push({kind:'memory',id:item.id,title:String(item.content||'Memória').slice(0,100),detail:'Memória · '+String(item.category||'geral')}));
  (data(3).files||[]).slice(0,5).forEach(item=>results.push({kind:'file',id:item.id,title:item.file_name||'Arquivo sem nome',detail:'Arquivo · '+String(item.folder||'Geral')}));
  (data(4).items||[]).slice(0,5).forEach(item=>results.push({kind:'agenda',id:item.id,title:item.title||'Compromisso',detail:'Agenda · '+dashboardDate(item.starts_at)}));
- (data(5).tasks||[]).filter(item=>includes(item.title)||includes(item.description)).slice(0,5).forEach(item=>results.push({kind:'task',id:item.id,title:item.title||'Tarefa sem título',detail:'Agente · '+String(item.status||'sem status')}));
+ (data(5).items||[]).slice(0,5).forEach(item=>results.push({kind:'training',id:item.id,title:item.title||'Treinamento',detail:'Treinamento · '+trainingStatusLabel(item.status)}));
+ (data(6).tasks||[]).filter(item=>includes(item.title)||includes(item.description)).slice(0,5).forEach(item=>results.push({kind:'task',id:item.id,title:item.title||'Tarefa sem título',detail:'Agente · '+String(item.status||'sem status')}));
  globalSearchRender(results,query,requests.some(result=>result.status==='rejected'));
 }
 $('globalSearchForm')?.addEventListener('submit',event=>{event.preventDefault();globalSearchRun($('globalSearch').value).catch(error=>globalSearchMessage(error.message||'Falha na pesquisa.'))});
@@ -2236,6 +2384,7 @@ $('globalSearchResults')?.addEventListener('click',async event=>{
   else if(kind==='memory'){showPage('memory');$('memoryModuleSearch').value=query;memoryLoad()}
   else if(kind==='file'){showPage('files');$('filesSearch').value=query;filesLoad()}
   else if(kind==='agenda'){showPage('agenda');$('agendaSearch').value=query;agendaLoad()}
+  else if(kind==='training'){showPage('training');$('trainingSearch').value=query;trainingLoad()}
   else if(kind==='task'){showPage('agents');toast('Tarefa encontrada: '+title)}
  }catch(error){globalSearchMessage(error.message||'Não foi possível abrir o resultado.')}
 });
@@ -2535,7 +2684,7 @@ $('accountLoginForm')?.addEventListener('submit',async event=>{
 $('accountLogoutButton')?.addEventListener('click',async()=>{
  try{if(userSession)await fetch('/api/account/logout',{method:'POST',headers:{'X-Alex-User-Session':userSession,'Accept':'application/json'}})}catch{}
  userSession='';userAccount=null;try{sessionStorage.removeItem('alex_user_session')}catch{}
- clearAccountLocalHistory();renderAccountState();toast('Conta desconectada.');
+ clearAccountLocalHistory();trainingItems=[];renderAccountState();toast('Conta desconectada.');
 });
 refreshAccountSession().catch(()=>{});
 let adminDirectoryUsers=[];

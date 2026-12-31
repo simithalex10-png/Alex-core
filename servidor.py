@@ -157,6 +157,7 @@ API_ROUTE_METHODS = {
     "/api/conversations": {"GET", "POST", "DELETE"},
     "/api/projects": {"GET", "POST", "PUT", "DELETE"},
     "/api/agenda": {"GET", "POST", "PUT", "DELETE"},
+    "/api/training": {"GET", "POST", "PUT", "DELETE"},
     "/api/search": {"GET"},
     "/api/private-character-editor": {"GET", "POST"},
     "/api/chat": {"POST"},
@@ -1066,7 +1067,19 @@ def ensure_db_schema():
                 CHECK (priority IN ('low', 'normal', 'high')),
                 CHECK (reminder_minutes IN (0,5,10,15,30,60,1440))
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_agenda_items_upcoming ON alex_agenda_items(owner_id, starts_at ASC)"
+            "CREATE INDEX IF NOT EXISTS alex_agenda_items_upcoming ON alex_agenda_items(owner_id, starts_at ASC)",
+            """CREATE TABLE IF NOT EXISTS alex_training_items (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'planned', progress_percent INTEGER NOT NULL DEFAULT 0,
+                notes TEXT NOT NULL DEFAULT '', due_at TIMESTAMPTZ NULL,
+                completed_at TIMESTAMPTZ NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, id),
+                CHECK (status IN ('planned', 'in_progress', 'completed', 'cancelled')),
+                CHECK (progress_percent >= 0 AND progress_percent <= 100)
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_training_items_recent ON alex_training_items(owner_id, updated_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -1631,6 +1644,96 @@ def db_delete_agenda_item(item_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM alex_agenda_items WHERE id=%s AND owner_id=%s", (item_id, current_data_owner()))
+        return cur.rowcount > 0
+
+
+TRAINING_STATUSES = {"planned", "in_progress", "completed", "cancelled"}
+
+
+def normalize_training_due_at(value):
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    return normalize_agenda_datetime(raw, "prazo")
+
+
+def normalize_training_payload(data):
+    if not isinstance(data, dict):
+        raise ValueError("O treinamento deve ser um objeto válido.")
+    title = str(data.get("title") or "").strip()[:140]
+    if not title:
+        raise ValueError("Informe o título do treinamento.")
+    description = str(data.get("description") or "").strip()[:2000]
+    category = str(data.get("category") or "").strip()[:80]
+    notes = str(data.get("notes") or "").strip()[:2000]
+    status = str(data.get("status") or "planned").strip().lower()
+    if status not in TRAINING_STATUSES:
+        raise ValueError("Selecione um status de treinamento válido.")
+    try:
+        progress_percent = int(data.get("progress_percent", 0) if data.get("progress_percent") not in (None, "") else 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Informe um progresso entre 0 e 100.") from exc
+    if progress_percent < 0 or progress_percent > 100:
+        raise ValueError("Informe um progresso entre 0 e 100.")
+    due_at = normalize_training_due_at(data.get("due_at"))
+    return title, description, category, status, progress_percent, notes, due_at
+
+
+def db_list_training(search="", status=""):
+    ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    status = str(status or "").strip().lower()
+    if status and status not in TRAINING_STATUSES:
+        raise ValueError("Filtro de status inválido.")
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,title,description,category,status,progress_percent,notes,
+            due_at,completed_at,created_at,updated_at FROM alex_training_items
+            WHERE owner_id=%s
+            AND (%s='' OR title ILIKE %s OR description ILIKE %s OR category ILIKE %s OR notes ILIKE %s)
+            AND (%s='' OR status=%s)
+            ORDER BY CASE status
+                WHEN 'in_progress' THEN 0 WHEN 'planned' THEN 1
+                WHEN 'completed' THEN 2 ELSE 3 END,
+            updated_at DESC LIMIT 300""",
+            (current_data_owner(), search, "%" + search + "%", "%" + search + "%",
+             "%" + search + "%", "%" + search + "%", status, status))
+        return cur.fetchall()
+
+
+def db_save_training_item(data):
+    title, description, category, status, progress_percent, notes, due_at = normalize_training_payload(data)
+    ensure_db_schema()
+    item_id = str(uuid.uuid4())
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_training_items
+            (id,owner_id,title,description,category,status,progress_percent,notes,due_at,completed_at)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s, CASE WHEN %s='completed' THEN NOW() ELSE NULL END)
+            RETURNING id""",
+            (item_id, current_data_owner(), title, description, category, status,
+             progress_percent, notes, due_at, status))
+        return cur.fetchone()["id"]
+
+
+def db_update_training_item(item_id, data):
+    title, description, category, status, progress_percent, notes, due_at = normalize_training_payload(data)
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_training_items SET title=%s,description=%s,category=%s,
+            status=%s,progress_percent=%s,notes=%s,due_at=%s,
+            completed_at=CASE
+                WHEN %s='completed' THEN COALESCE(completed_at, NOW())
+                ELSE NULL END,
+            updated_at=NOW()
+            WHERE id=%s AND owner_id=%s RETURNING id""",
+            (title, description, category, status, progress_percent, notes, due_at,
+             status, item_id, current_data_owner()))
+        return cur.fetchone() is not None
+
+
+def db_delete_training_item(item_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_training_items WHERE id=%s AND owner_id=%s", (item_id, current_data_owner()))
         return cur.rowcount > 0
 
 def db_list_characters():
@@ -2775,12 +2878,15 @@ class Handler(BaseHTTPRequestHandler):
                 log_structured("agents_query_failed", level="error", error=type(exc).__name__)
                 self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
             return
-        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects", "/api/agenda"):
+        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects", "/api/agenda", "/api/training"):
             if not self.require_data_access():
                 return
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                if path == "/api/agenda":
+                if path == "/api/training":
+                    self.send_json(200, {"items": db_list_training(
+                        query.get("q", [""])[0], query.get("status", [""])[0])})
+                elif path == "/api/agenda":
                     self.send_json(200, {"items": db_list_agenda(
                         query.get("q", [""])[0], query.get("status", [""])[0],
                         query.get("from", [""])[0], query.get("to", [""])[0])})
@@ -2940,7 +3046,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
             return
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda", "/api/admin/sectors", "/api/admin/sector-members"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/admin/sectors", "/api/admin/sector-members"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if path in ("/api/creative/assets", "/api/admin/sectors", "/api/admin/sector-members"):
@@ -2988,6 +3094,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_file(item_id)
             elif path == "/api/agenda":
                 deleted = db_delete_agenda_item(item_id)
+            elif path == "/api/training":
+                deleted = db_delete_training_item(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
                     self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
@@ -3007,7 +3115,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
             return
-        if path not in ("/api/memory", "/api/projects", "/api/agenda"):
+        if path not in ("/api/memory", "/api/projects", "/api/agenda", "/api/training"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_data_access():
@@ -3037,6 +3145,14 @@ class Handler(BaseHTTPRequestHandler):
                 updated = db_update_agenda_item(item_id, data)
                 self.send_json(200 if updated else 404, {"ok": updated})
                 return
+            if path == "/api/training":
+                item_id = str(data.get("id", ""))[:100]
+                if not item_id:
+                    self.send_json(400, {"error": "Informe o identificador do treinamento."})
+                    return
+                updated = db_update_training_item(item_id, data)
+                self.send_json(200 if updated else 404, {"ok": updated})
+                return
             if path == "/api/projects":
                 project_id = str(data.get("id", ""))[:100]
                 if not project_id:
@@ -3062,6 +3178,7 @@ class Handler(BaseHTTPRequestHandler):
             log_structured("persistent_item_edit_failed", level="error", error=type(exc).__name__, path=path)
             update_errors = {
                 "/api/agenda": "Não foi possível atualizar o compromisso.",
+                "/api/training": "Não foi possível atualizar o treinamento.",
                 "/api/projects": "Não foi possível atualizar o projeto.",
                 "/api/memory": "Não foi possível atualizar a memória persistente.",
             }
@@ -3190,17 +3307,17 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
-        data_route = request_path in ("/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/characters", "/api/conversations")
+        data_route = request_path in ("/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/training", "/api/characters", "/api/conversations")
         if data_route and not self.require_data_access():
             return
         if request_path not in ("/api/chat", "/api/voice/synthesize", "/api/frieren/action") and not data_route and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda", "/api/training")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
@@ -3875,6 +3992,18 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception as exc:
                     print("[ALEX CORE] Falha ao salvar compromisso: " + type(exc).__name__, flush=True)
                     self.send_json(503, {"error": "Não foi possível salvar o compromisso."})
+                    return
+                self.send_json(201, {"ok": True, "id": item_id})
+                return
+            if request_path == "/api/training":
+                try:
+                    item_id = db_save_training_item(data)
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                    return
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar treinamento: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível salvar o treinamento."})
                     return
                 self.send_json(201, {"ok": True, "id": item_id})
                 return

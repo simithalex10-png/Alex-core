@@ -82,6 +82,12 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Provedores de IA", html)
         self.assertNotIn("Este módulo ainda não tem fluxo, API ou dados operacionais.", html)
         self.assertIn('id="training"', html)
+        self.assertIn('id="trainingList"', html)
+        self.assertIn('id="trainingForm"', html)
+        self.assertIn("Nenhum treinamento registrado", html)
+        self.assertIn("Nada é preenchido automaticamente.", html)
+        self.assertIn("/api/training", html)
+        self.assertNotIn("Módulo ainda sem catálogo persistido.", html)
         self.assertIn('id="incidents"', html)
         self.assertIn('id="indicators"', html)
         self.assertIn('id="reports"', html)
@@ -246,6 +252,7 @@ class UIContractTests(unittest.TestCase):
             "async function globalSearchRun(query)",
             "adminRequest('/api/files?q='+encoded)",
             "adminRequest('/api/agenda?q='+encoded)",
+            "adminRequest('/api/training?q='+encoded)",
             "renderNotifications()",
             "Ctrl K",
         ):

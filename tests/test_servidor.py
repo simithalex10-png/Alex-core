@@ -1152,6 +1152,93 @@ class CoreApiTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "lembrete"):
             servidor.normalize_agenda_payload(invalid)
 
+    def test_training_api_requires_authentication(self):
+        status, body = self.request("/api/training")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+        status, body = self.request("/api/training", {"title": "Curso interno"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_authenticated_training_create_and_filtered_list(self):
+        payload = {
+            "title": "Integração operacional",
+            "description": "Fluxo registrado pela conta",
+            "category": "Operações",
+            "status": "in_progress",
+            "progress_percent": 40,
+            "notes": "Anotação real",
+            "due_at": "2027-02-01T12:00:00Z",
+        }
+        with patch("servidor.db_save_training_item", return_value="training-123") as save_item:
+            status, body = self.request("/api/training", payload, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["id"], "training-123")
+        save_item.assert_called_once_with(payload)
+
+        rows = [{"id": "training-123", "title": "Integração operacional", "status": "in_progress", "progress_percent": 40}]
+        with patch("servidor.db_list_training", return_value=rows) as list_items:
+            status, body = self.request(
+                "/api/training?q=operacional&status=in_progress",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"], rows)
+        list_items.assert_called_once_with("operacional", "in_progress")
+
+        with patch("servidor.db_list_training", return_value=[]) as list_empty:
+            status, body = self.request(
+                "/api/training",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"], [])
+        list_empty.assert_called_once_with("", "")
+
+    def test_authenticated_training_update_and_delete(self):
+        session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        payload = {
+            "id": "training-123", "title": "Integração atualizada", "description": "",
+            "category": "", "status": "completed", "progress_percent": 100,
+            "notes": "", "due_at": "",
+        }
+        req = urllib.request.Request(
+            self.base + "/api/training", data=json.dumps(payload).encode("utf-8"),
+            method="PUT", headers={"Content-Type": "application/json", "X-Alex-Session": session},
+        )
+        with patch("servidor.db_update_training_item", return_value=True) as update_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        update_item.assert_called_once_with("training-123", payload)
+
+        req = urllib.request.Request(
+            self.base + "/api/training?id=training-123", method="DELETE",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_delete_training_item", return_value=True) as delete_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        delete_item.assert_called_once_with("training-123")
+
+    def test_training_rejects_invalid_progress_and_status(self):
+        with self.assertRaisesRegex(ValueError, "título"):
+            servidor.normalize_training_payload({"title": "   "})
+        with self.assertRaisesRegex(ValueError, "progresso"):
+            servidor.normalize_training_payload({"title": "Curso", "progress_percent": 140})
+        with self.assertRaisesRegex(ValueError, "status"):
+            servidor.normalize_training_payload({"title": "Curso", "status": "inventado"})
+        title, description, category, status, progress, notes, due_at = servidor.normalize_training_payload({
+            "title": "Curso válido", "progress_percent": 0, "status": "planned",
+        })
+        self.assertEqual(title, "Curso válido")
+        self.assertEqual(progress, 0)
+        self.assertEqual(status, "planned")
+        self.assertIsNone(due_at)
+        self.assertEqual(description, "")
+        self.assertEqual(category, "")
+        self.assertEqual(notes, "")
 
     def test_voice_synthesis_route_returns_wav_without_admin_login(self):
         wav = b"RIFF" + b"1234" + b"WAVE" + b"frieren-voice"
