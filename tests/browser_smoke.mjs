@@ -153,6 +153,14 @@ try {
   await mobile.locator('[data-dashboard-conversation="conv-1"]').click();
   await mobile.locator("#chat.page.active").waitFor({state:"visible"});
   await mobile.locator("#messages").getByText("Resposta do histórico simulado.").waitFor({state:"visible"});
+  await mobile.locator("#adminEntry").click();
+  await mobile.locator("#admin.page.active").waitFor({state:"visible"});
+  await mobile.locator("#logoutButton").click();
+  await mobile.locator("#adminLogin.page.active").waitFor({state:"visible"});
+  assert.equal(await mobile.locator("#dashboardKpiConversations").textContent(), "Privado",
+    "ending the admin session must clear private dashboard metrics");
+  assert.equal(await mobile.locator("#notificationsPanel").isHidden(), true,
+    "ending the admin session must close notifications");
 
   assert.deepEqual(errors, [], "mobile browser must not emit uncaught JavaScript errors");
 
