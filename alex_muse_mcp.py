@@ -97,7 +97,13 @@ def handle(payload, authorization_header, origin_header=None):
     supplied = str(authorization_header or "")
     if not expected:
         return 503, {"jsonrpc": "2.0", "id": None, "error": {"code": -32000, "message": "Conector Muse ainda não configurado no servidor."}}
-    if not supplied.startswith("Bearer ") or not hmac.compare_digest(supplied[7:].encode(), expected.encode()):
+    token = supplied[7:] if supplied.startswith("Bearer ") else ""
+    token_bytes = token.encode("utf-8")
+    expected_bytes = expected.encode("utf-8")
+    token_ok = bool(token) and len(token_bytes) == len(expected_bytes) and hmac.compare_digest(token_bytes, expected_bytes)
+    if not token_ok:
+        if expected_bytes:
+            hmac.compare_digest(expected_bytes, expected_bytes)
         return 401, {"jsonrpc": "2.0", "id": None, "error": {"code": -32001, "message": "Credencial inválida."}}
     origin = str(origin_header or "").strip()
     if origin:
