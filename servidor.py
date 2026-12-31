@@ -32,6 +32,7 @@ from agent_engine import build_intelligent_plan
 import agent_store
 import agent_tools
 import user_accounts
+import admin_directory
 import gemini_provider
 import model_hub
 import provider_gateway
@@ -167,6 +168,9 @@ API_ROUTE_METHODS = {
     "/api/account/login": {"POST"},
     "/api/account/logout": {"POST"},
     "/api/diagnostics": {"GET"},
+    "/api/admin/users": {"GET"},
+    "/api/admin/sectors": {"GET", "POST", "DELETE"},
+    "/api/admin/sector-members": {"POST", "DELETE"},
 }
 
 
@@ -2243,6 +2247,26 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.send_json(200, {"user": account})
             return
+        if path == "/api/admin/users":
+            if not self.require_access():
+                return
+            try:
+                users = admin_directory.list_accounts()
+                self.send_json(200, {"users": users, "count": len(users)})
+            except Exception as exc:
+                print("[ALEX CORE] Diretório de contas indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível listar as contas. O PostgreSQL precisa estar disponível."})
+            return
+        if path == "/api/admin/sectors":
+            if not self.require_access():
+                return
+            try:
+                sectors = admin_directory.list_sectors()
+                self.send_json(200, {"sectors": sectors, "count": len(sectors)})
+            except Exception as exc:
+                print("[ALEX CORE] Diretório de setores indisponível: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível listar os setores. O PostgreSQL precisa estar disponível."})
+            return
         if path == "/mcp":
             self.send_response(405)
             self.send_header("Allow", "POST")
@@ -2916,13 +2940,37 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
             return
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda", "/api/admin/sectors", "/api/admin/sector-members"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
-        if path == "/api/creative/assets":
+        if path in ("/api/creative/assets", "/api/admin/sectors", "/api/admin/sector-members"):
             if not self.require_access():
                 return
         elif not self.require_data_access():
+            return
+        if path in ("/api/admin/sectors", "/api/admin/sector-members"):
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                if path == "/api/admin/sectors":
+                    deleted = admin_directory.delete_sector(query.get("id", [""])[0])
+                    if deleted:
+                        self.send_json(200, {"ok": True})
+                    else:
+                        self.send_json(404, {"error": "Setor não encontrado."})
+                    return
+                removed = admin_directory.remove_member(
+                    query.get("sector_id", [""])[0],
+                    query.get("user_id", [""])[0],
+                )
+                if removed:
+                    self.send_json(200, {"ok": True})
+                else:
+                    self.send_json(404, {"error": "Vínculo de setor não encontrado."})
+            except admin_directory.DirectoryError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao excluir setor: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível atualizar os setores."})
             return
         query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
         item_id = query.get("id", [""])[0][:100]
@@ -3022,6 +3070,36 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
+            return
+        if request_path in ("/api/admin/sectors", "/api/admin/sector-members"):
+            if not self.require_access():
+                return
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    self.send_json(413 if length > 4096 else 400, {"error": "Dados de setor vazios ou muito grandes."})
+                    return
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                    return
+                if request_path == "/api/admin/sectors":
+                    sector = admin_directory.create_sector(data.get("name"), data.get("description"))
+                    self.send_json(201, {"ok": True, "sector": sector})
+                    return
+                member = admin_directory.add_member(data.get("sector_id"), data.get("user_id"))
+                self.send_json(200, {"ok": True, "member": member})
+            except admin_directory.DirectoryError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                self.send_json(400, {"error": "Dados de setor inválidos."})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao gravar setor: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível gravar o setor. O PostgreSQL precisa estar disponível."})
             return
         if request_path in ("/api/account/register", "/api/account/login", "/api/account/logout"):
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()

@@ -85,6 +85,8 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('id="incidents"', html)
         self.assertIn('id="indicators"', html)
         self.assertIn('id="reports"', html)
+        self.assertIn('id="sectors"', html)
+        self.assertIn('data-page="sectors"', html)
         self.assertIn("Integrações futuras", html)
         self.assertIn("Em breve", html)
         self.assertNotIn("1.846", html)

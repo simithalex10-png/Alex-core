@@ -1572,6 +1572,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fb92
  .nav:not(.mobile-expanded) button[data-page="incidents"],
  .nav:not(.mobile-expanded) button[data-page="indicators"],
  .nav:not(.mobile-expanded) button[data-page="reports"],
+ .nav:not(.mobile-expanded) button[data-page="sectors"],
  .nav:not(.mobile-expanded) button[data-page="admin"],
  .nav:not(.mobile-expanded) button[data-page="memory"],
  .nav:not(.mobile-expanded) button[data-page="files"],
@@ -2415,6 +2416,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   .nav:not(.mobile-expanded) button[data-page="incidents"],
   .nav:not(.mobile-expanded) button[data-page="indicators"],
   .nav:not(.mobile-expanded) button[data-page="reports"],
+  .nav:not(.mobile-expanded) button[data-page="sectors"],
   .nav:not(.mobile-expanded) button[data-page="admin"],
   .nav:not(.mobile-expanded) #adminNav{display:none!important}
 }

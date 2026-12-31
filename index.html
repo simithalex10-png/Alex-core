@@ -288,6 +288,16 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:760px){.frieren-dashboard{grid-template-columns:1fr;min-height:0}.frieren-stage{min-height:54dvh;max-height:560px}.frieren-stage #avatarMount{height:88%;max-height:520px}.stage-topline{top:14px;left:14px;right:14px;font-size:8px}.stage-caption{left:17px;bottom:16px}.frieren-console{padding:16px;gap:12px}.frieren-heading h2{font-size:36px}.frieren-status-grid{grid-template-columns:1fr 1fr}.outfit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.frieren-voice-actions{display:grid;grid-template-columns:1fr 1fr}.frieren-voice-actions #voiceModeButton{grid-column:1/-1}.frieren-expression-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.frieren-model-block .frieren-3d-tools{grid-template-columns:1fr auto}.frieren-composer{margin-top:2px}.frieren-animation-row{grid-template-columns:minmax(0,1fr) auto auto}}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 .account-panel{display:grid;gap:14px}.account-form{display:grid;gap:8px;max-width:420px;min-width:0}.account-form[hidden],#accountLogoutButton[hidden]{display:none!important}.account-form label{font-size:12px}.account-form input{width:100%;min-width:0;min-height:44px;border-radius:12px;border:1px solid rgba(200,176,241,.3);background:#090811;color:#fff;padding:10px 12px;box-sizing:border-box}
+.directory-toolbar,.sector-form,.sector-member-form{display:grid;gap:8px;max-width:560px}
+.directory-list{display:grid;gap:8px;margin-top:12px}
+.directory-row,.directory-empty{border:1px solid var(--line);border-radius:12px;padding:12px;background:rgba(8,12,20,.55)}
+.directory-row{display:grid;gap:6px}
+.directory-row header,.sector-member-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.directory-row strong{font-size:14px}
+.directory-row small,.directory-empty,.directory-status{color:var(--muted);font-size:12px;line-height:1.5}
+.directory-members{display:flex;flex-wrap:wrap;gap:6px}
+.directory-chip{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:11px;display:flex;gap:6px;align-items:center}
+.directory-chip button,.directory-row .btn,.sector-form .btn,.directory-toolbar .btn{min-height:44px}
 
 </style>
   <link rel="stylesheet" href="/alex-core-redesign.css?v=18">
@@ -335,6 +345,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  .shell>aside .nav:not(.mobile-expanded) button[data-page="incidents"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="indicators"],
  .shell>aside .nav:not(.mobile-expanded) button[data-page="reports"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="sectors"],
  .shell>aside .nav:not(.mobile-expanded) #adminNav{display:none!important}
  .shell>aside .nav.mobile-expanded{max-height:min(55dvh,420px);overflow:auto;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
  .shell>aside .nav.mobile-expanded button[data-page],
@@ -391,6 +402,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="incidents" type="button" aria-controls="incidents"><span aria-hidden="true">!</span>Ocorrências</button>
  <button data-page="indicators" type="button" aria-controls="indicators"><span aria-hidden="true">▥</span>Indicadores</button>
  <button data-page="reports" type="button" aria-controls="reports"><span aria-hidden="true">▤</span>Relatórios</button>
+ <button data-page="sectors" type="button" aria-controls="sectors"><span aria-hidden="true">▦</span>Setores</button>
  <button data-page="admin" id="adminNav" type="button" aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
  <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Abrir menu"><span aria-hidden="true">☰</span>Menu</button>
 </nav>
@@ -497,6 +509,21 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 <section class="page" id="incidents" aria-label="Ocorrências"><article class="dashboard-panel coming-soon"><span class="coming-icon">!</span><h2>Ocorrências</h2><p>Não há registro de ocorrências neste núcleo. A lista só aparecerá quando o backend passar a gravar esses eventos.</p><span class="coming-status">EM BREVE</span></article></section>
 <section class="page" id="indicators" aria-label="Indicadores"><article class="dashboard-panel coming-soon"><span class="coming-icon">▥</span><h2>Indicadores</h2><p>Os indicadores de negócio ainda não têm fonte própria. O painel inicial continua mostrando apenas métricas reais já existentes.</p><span class="coming-status">EM BREVE</span></article></section>
 <section class="page" id="reports" aria-label="Relatórios"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Relatórios</h2><p>Nenhum relatório foi gerado. Esta página não apresenta números de demonstração.</p><span class="coming-status">EM BREVE</span></article></section>
+<section class="page" id="sectors" aria-label="Setores">
+ <div class="panel">
+  <div class="panel-head"><div><div class="eyebrow">ORGANIZAÇÃO</div><h2>Setores</h2></div><button class="btn" id="refreshSectors" type="button">Atualizar</button></div>
+  <p class="sub">Cadastre somente setores reais da operação. A lista começa vazia e não inclui nomes de demonstração.</p>
+  <p class="directory-status" id="sectorsStatus" role="status" aria-live="polite">Entre na Administração para consultar os setores.</p>
+  <form id="sectorCreateForm" class="sector-form">
+   <label for="sectorName">Nome do setor</label>
+   <input class="field" id="sectorName" maxlength="80" required placeholder="Ex.: Operações">
+   <label for="sectorDescription">Descrição (opcional)</label>
+   <input class="field" id="sectorDescription" maxlength="400" placeholder="Responsabilidade deste setor">
+   <button class="btn primary" id="sectorCreateButton" type="submit">Salvar setor</button>
+  </form>
+  <div id="sectorsList" class="directory-list" aria-live="polite"><div class="directory-empty">Entre na Administração para carregar os setores gravados.</div></div>
+ </div>
+</section>
 <section class="page" id="projects" aria-label="Projetos persistentes">
  <div class="projects-workspace">
   <div class="projects-toolbar">
@@ -900,7 +927,16 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <div class="panel">
   <div class="panel-head"><div><div class="eyebrow">CENTRAL DE CONTROLE</div><h2>ALEX CORE · Administração</h2></div><div class="actions"><span class="admin-lock">🔒 SESSÃO PRIVADA</span><button class="btn" id="logoutButton" type="button">Sair</button></div></div>
   <p class="sub">Painel reservado ao administrador autenticado. O acesso é liberado somente depois que o servidor validar sua senha privada.</p>
-  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div></div>
+  <div class="admin-overview"><div class="admin-stat"><span>Servidor</span><strong id="adminServer">Aguardando</strong><small>Conexão com o núcleo</small></div><div class="admin-stat"><span>Chaves detectadas</span><strong id="adminProviders">—</strong><small>Chaves detectadas pelo servidor</small></div><div class="admin-stat"><span>Modelo local</span><strong id="adminLocal">Não detectado</strong><small>Ollama neste servidor</small></div><div class="admin-stat"><span>Contas cadastradas</span><strong id="adminAccountCount">—</strong><small>Contas reais no PostgreSQL</small></div><div class="admin-stat"><span>Setores</span><strong id="adminSectorCount">—</strong><small>Setores gravados pelo administrador</small></div></div>
+  <div class="admin-integrations" id="adminDirectoryPanel">
+   <div class="admin-section-title"><div><h3>Contas e papéis</h3><p>Lista somente contas existentes. O papel mostrado é o valor gravado em cada conta. Nenhuma permissão é inventada.</p></div><button class="btn" id="refreshAdminUsers" type="button">Atualizar contas</button></div>
+   <p class="directory-status" id="adminUsersStatus" role="status" aria-live="polite">Entre como administrador para consultar as contas.</p>
+   <div id="adminUsersList" class="directory-list" aria-live="polite"><div class="directory-empty">Nenhuma conta carregada.</div></div>
+  </div>
+  <div class="admin-integrations">
+   <div class="admin-section-title"><div><h3>Setores da operação</h3><p>Os setores ficam vazios até serem cadastrados. Use a página Setores para criar, vincular contas reais ou remover.</p></div><button class="btn" type="button" data-open-page="sectors">Abrir Setores</button></div>
+   <p class="directory-status" id="adminSectorsStatus" role="status" aria-live="polite">Nenhum setor carregado nesta sessão.</p>
+  </div>
   <div class="admin-integrations database-backup-panel">
    <div class="admin-section-title"><div><h3>Backup do PostgreSQL</h3><p>Gera uma cópia completa, valida o arquivo com pg_restore e calcula o SHA-256 antes do download.</p></div><button class="btn primary" id="downloadDatabaseBackup" type="button">↓ Baixar backup verificado</button></div>
    <p id="databaseBackupStatus" class="database-backup-status" role="status" aria-live="polite">Nenhum backup foi baixado nesta sessão. Guarde a cópia fora do Render.</p>
@@ -936,7 +972,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A disponibilidade depende das chaves privadas, das cotas e dos provedores configurados no servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Biblioteca funcional com personalidades independentes. Com PostgreSQL conectado, os personagens são sincronizados entre sessões.</p></div>
    <div class="admin-tile"><h3>◈ Memória e conhecimento</h3><p>Notas persistentes por personagem, captura de lembretes em conversa e histórico sincronizado quando o banco estiver conectado.</p></div>
-   <div class="admin-tile"><h3>⚙ Segurança e permissões</h3><p>Controles de acesso, ferramentas autorizadas e histórico de ações administrativas.</p></div>
+   <div class="admin-tile"><h3>⚙ Segurança e permissões</h3><p>O acesso administrativo continua protegido pela senha privada. Os papéis das contas pessoais aparecem acima, exatamente como estão gravados.</p></div>
   </div>
   <p class="foot" id="adminNotice" style="margin-top:18px">Os indicadores refletem dados retornados pelo servidor. Recursos que dependem de provedores externos exigem chaves válidas e cota disponível; execução de agentes exige aprovação administrativa e o worker ativo.</p>
  </div>
@@ -1802,6 +1838,10 @@ function showPage(id){
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
  if(id==='admin'&&!adminAuth)id='adminLogin';
  if(id==='admin'&&adminAuth&&!lastStatus)id='adminLogin';
+ if(id==='sectors'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if(id==='sectors'&&adminAuth&&!lastStatus){pendingProtectedPage='sectors';id='adminLogin';}
+ if(id==='admin'&&adminAuth)loadAdminDirectory().catch(()=>{});
+ if(id==='sectors'&&adminAuth)loadSectorsPage().catch(()=>{});
  const companion=id==='companion',admin=id==='admin',login=id==='adminLogin';
  frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden);
  document.querySelectorAll('.page').forEach(p=>{const active=p.id===id;p.classList.toggle('active',active);p.setAttribute('aria-hidden',String(!active));});
@@ -1811,8 +1851,8 @@ function showPage(id){
   if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
  });
  $('eyebrow').textContent=admin?'ALEX CORE · ADMINISTRAÇÃO':login?'ALEX CORE · ACESSO PRIVADO':companion?'FRIEREN · COMPANHEIRA':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':id==='characters'?'ALEX CORE · PERSONAGENS':'ALEX CORE · INTELIGÊNCIA';
- $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Módulo ainda sem catálogo persistido.',incidents:'Módulo ainda sem registro de ocorrências.',indicators:'Módulo ainda sem indicadores de negócio.',reports:'Módulo ainda sem relatórios gerados.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
+ $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',sectors:'Setores',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Módulo ainda sem catálogo persistido.',incidents:'Módulo ainda sem registro de ocorrências.',indicators:'Módulo ainda sem indicadores de negócio.',reports:'Módulo ainda sem relatórios gerados.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
@@ -2127,6 +2167,7 @@ const globalSearchModules=[
  {id:'incidents',label:'Ocorrências',terms:['ocorrência','ocorrencia','ocorrências','ocorrencias']},
  {id:'indicators',label:'Indicadores',terms:['indicador','indicadores']},
  {id:'reports',label:'Relatórios',terms:['relatório','relatorio','relatórios','relatorios']},
+ {id:'sectors',label:'Setores',terms:['setor','setores','sector']},
  {id:'admin',label:'Administração',terms:['administração','administracao','admin']}
 ];
 function globalSearchNormalize(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim()}
@@ -2497,6 +2538,140 @@ $('accountLogoutButton')?.addEventListener('click',async()=>{
  clearAccountLocalHistory();renderAccountState();toast('Conta desconectada.');
 });
 refreshAccountSession().catch(()=>{});
+let adminDirectoryUsers=[];
+function setDirectoryStatus(id,message){const node=$(id);if(node)node.textContent=message}
+function roleLabel(role){return role==='admin'?'admin':role==='user'?'user':String(role||'')}
+function renderAdminUsers(users,message){
+ const list=$('adminUsersList');if(!list)return;
+ list.replaceChildren();
+ adminDirectoryUsers=Array.isArray(users)?users:[];
+ if($('adminAccountCount'))$('adminAccountCount').textContent=String(adminDirectoryUsers.length);
+ if(!adminDirectoryUsers.length){
+  const empty=document.createElement('div');empty.className='directory-empty';
+  empty.textContent=message||'Nenhuma conta cadastrada no PostgreSQL.';
+  list.appendChild(empty);return;
+ }
+ adminDirectoryUsers.forEach(user=>{
+  const row=document.createElement('div');row.className='directory-row';
+  const title=document.createElement('strong');title.textContent=user.username||'Conta sem nome';
+  const meta=document.createElement('small');
+  meta.textContent='Papel gravado: '+roleLabel(user.role)+' · '+(user.active?'ativa':'inativa');
+  row.append(title,meta);list.appendChild(row);
+ });
+}
+function renderSectors(sectors,message){
+ const list=$('sectorsList');if(!list)return;
+ list.replaceChildren();
+ const items=Array.isArray(sectors)?sectors:[];
+ if($('adminSectorCount'))$('adminSectorCount').textContent=String(items.length);
+ if($('adminSectorsStatus'))$('adminSectorsStatus').textContent=items.length?(items.length+' setor(es) gravado(s).'):'Nenhum setor cadastrado.';
+ if(!items.length){
+  const empty=document.createElement('div');empty.className='directory-empty';
+  empty.textContent=message||'Nenhum setor cadastrado. A lista permanece vazia até existir um setor real.';
+  list.appendChild(empty);return;
+ }
+ items.forEach(sector=>{
+  const row=document.createElement('div');row.className='directory-row';
+  const head=document.createElement('header');
+  const title=document.createElement('strong');title.textContent=sector.name||'Setor';
+  const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.dataset.deleteSector=sector.id;remove.textContent='Remover setor';
+  head.append(title,remove);
+  const desc=document.createElement('small');desc.textContent=sector.description||'Sem descrição.';
+  const members=document.createElement('div');members.className='directory-members';
+  const current=Array.isArray(sector.members)?sector.members:[];
+  if(!current.length){const none=document.createElement('small');none.textContent='Nenhuma conta vinculada.';members.appendChild(none)}
+  current.forEach(member=>{
+   const chip=document.createElement('span');chip.className='directory-chip';
+   chip.textContent=(member.username||'Conta')+' · '+roleLabel(member.role);
+   const unlink=document.createElement('button');unlink.type='button';unlink.className='btn';unlink.dataset.removeMember=sector.id;unlink.dataset.userId=member.id;unlink.textContent='Remover';
+   chip.appendChild(unlink);members.appendChild(chip);
+  });
+  const form=document.createElement('form');form.className='sector-member-form';form.dataset.sectorId=sector.id;
+  const select=document.createElement('select');select.className='select';select.required=true;select.setAttribute('aria-label','Conta para vincular ao setor '+(sector.name||''));
+  select.appendChild(new Option(adminDirectoryUsers.length?'Escolha uma conta existente':'Nenhuma conta disponível',''));
+  adminDirectoryUsers.forEach(user=>{
+   if(current.some(member=>member.id===user.id))return;
+   select.add(new Option(user.username+' · '+roleLabel(user.role),user.id));
+  });
+  const add=document.createElement('button');add.type='submit';add.className='btn';add.textContent='Vincular conta';
+  form.append(select,add);
+  row.append(head,desc,members,form);list.appendChild(row);
+ });
+}
+async function loadAdminDirectory(){
+ if(!adminAuth||!accessPassword){
+  setDirectoryStatus('adminUsersStatus','Entre como administrador para consultar as contas.');
+  renderAdminUsers([],'Entre como administrador para consultar as contas.');
+  if($('adminAccountCount'))$('adminAccountCount').textContent='—';
+  if($('adminSectorCount'))$('adminSectorCount').textContent='—';
+  return;
+ }
+ setDirectoryStatus('adminUsersStatus','Consultando contas reais…');
+ try{
+  const [usersData,sectorsData]=await Promise.all([adminRequest('/api/admin/users'),adminRequest('/api/admin/sectors')]);
+  renderAdminUsers(usersData.users||[]);
+  setDirectoryStatus('adminUsersStatus',(usersData.users||[]).length?((usersData.users||[]).length+' conta(s) encontrada(s).'):'Nenhuma conta cadastrada no PostgreSQL.');
+  renderSectors(sectorsData.sectors||[]);
+ }catch(error){
+  renderAdminUsers([],error.message||'Não foi possível listar as contas.');
+  setDirectoryStatus('adminUsersStatus',error.message||'Não foi possível listar as contas.');
+  if($('adminAccountCount'))$('adminAccountCount').textContent='—';
+ }
+}
+async function loadSectorsPage(){
+ if(!adminAuth||!accessPassword){
+  setDirectoryStatus('sectorsStatus','Entre na Administração para consultar os setores.');
+  renderSectors([],'Entre na Administração para carregar os setores gravados.');
+  return;
+ }
+ setDirectoryStatus('sectorsStatus','Consultando setores gravados…');
+ try{
+  const [usersData,sectorsData]=await Promise.all([adminRequest('/api/admin/users'),adminRequest('/api/admin/sectors')]);
+  adminDirectoryUsers=usersData.users||[];
+  renderSectors(sectorsData.sectors||[]);
+  setDirectoryStatus('sectorsStatus',(sectorsData.sectors||[]).length?((sectorsData.sectors||[]).length+' setor(es) gravado(s).'):'Nenhum setor cadastrado. A lista permanece vazia até existir um setor real.');
+ }catch(error){
+  renderSectors([],error.message||'Não foi possível listar os setores.');
+  setDirectoryStatus('sectorsStatus',error.message||'Não foi possível listar os setores.');
+ }
+}
+$('refreshAdminUsers')?.addEventListener('click',()=>loadAdminDirectory().catch(()=>{}));
+$('refreshSectors')?.addEventListener('click',()=>loadSectorsPage().catch(()=>{}));
+$('sectorCreateForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ const button=$('sectorCreateButton');button.disabled=true;
+ try{
+  await adminRequest('/api/admin/sectors',{method:'POST',body:JSON.stringify({name:$('sectorName').value.trim(),description:$('sectorDescription').value.trim()})});
+  $('sectorCreateForm').reset();
+  await loadSectorsPage();
+  toast('Setor gravado.');
+ }catch(error){setDirectoryStatus('sectorsStatus',error.message||'Não foi possível gravar o setor.')}
+ finally{button.disabled=false}
+});
+$('sectorsList')?.addEventListener('click',async event=>{
+ const removeSector=event.target.closest('[data-delete-sector]');
+ const removeMember=event.target.closest('[data-remove-member]');
+ try{
+  if(removeSector){
+   await adminRequest('/api/admin/sectors?id='+encodeURIComponent(removeSector.dataset.deleteSector),{method:'DELETE'});
+   await loadSectorsPage();toast('Setor removido.');
+  }else if(removeMember){
+   await adminRequest('/api/admin/sector-members?sector_id='+encodeURIComponent(removeMember.dataset.removeMember)+'&user_id='+encodeURIComponent(removeMember.dataset.userId),{method:'DELETE'});
+   await loadSectorsPage();toast('Conta desvinculada do setor.');
+  }
+ }catch(error){setDirectoryStatus('sectorsStatus',error.message||'Não foi possível atualizar o setor.')}
+});
+$('sectorsList')?.addEventListener('submit',async event=>{
+ const form=event.target.closest('form[data-sector-id]');if(!form)return;
+ event.preventDefault();
+ const userId=form.querySelector('select')?.value;
+ if(!userId){setDirectoryStatus('sectorsStatus','Escolha uma conta existente para vincular.');return}
+ try{
+  await adminRequest('/api/admin/sector-members',{method:'POST',body:JSON.stringify({sector_id:form.dataset.sectorId,user_id:userId})});
+  await loadSectorsPage();toast('Conta vinculada ao setor.');
+ }catch(error){setDirectoryStatus('sectorsStatus',error.message||'Não foi possível vincular a conta.')}
+});
 
 $('downloadDatabaseBackup').addEventListener('click',async()=>{
  const button=$('downloadDatabaseBackup'),status=$('databaseBackupStatus');
@@ -2526,6 +2701,13 @@ $('logoutButton').addEventListener('click',()=>{
  $('globalSearch').value='';$('globalSearchResults').hidden=true;$('notificationsPanel').hidden=true;$('notificationsButton').setAttribute('aria-expanded','false');
  dashboardServiceStates={};renderNotifications();
  dashboardSetStatus('Entre na Administração para carregar os indicadores privados.');
+ renderAdminUsers([],'Entre como administrador para consultar as contas.');
+ renderSectors([],'Entre na Administração para carregar os setores gravados.');
+ setDirectoryStatus('adminUsersStatus','Entre como administrador para consultar as contas.');
+ setDirectoryStatus('sectorsStatus','Entre na Administração para consultar os setores.');
+ setDirectoryStatus('adminSectorsStatus','Nenhum setor carregado nesta sessão.');
+ if($('adminAccountCount'))$('adminAccountCount').textContent='—';
+ if($('adminSectorCount'))$('adminSectorCount').textContent='—';
  ['dashboardKpiConversations','dashboardKpiProjects','dashboardKpiMemories','dashboardKpiAgents','dashboardKpiUsage'].forEach(id=>dashboardSetMetric(id,'Privado','Autenticação necessária'));
  dashboardRenderConversations([]);dashboardRenderTasks([]);dashboardRenderModels([]);
  ['api','database','providers','agents'].forEach(name=>dashboardSetService(name,null,'Aguardando login'));
