@@ -287,6 +287,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:980px){.frieren-dashboard{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr)}.frieren-stage{min-height:680px}.frieren-console{padding:20px}}
 @media(max-width:760px){.frieren-dashboard{grid-template-columns:1fr;min-height:0}.frieren-stage{min-height:54dvh;max-height:560px}.frieren-stage #avatarMount{height:88%;max-height:520px}.stage-topline{top:14px;left:14px;right:14px;font-size:8px}.stage-caption{left:17px;bottom:16px}.frieren-console{padding:16px;gap:12px}.frieren-heading h2{font-size:36px}.frieren-status-grid{grid-template-columns:1fr 1fr}.outfit-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.frieren-voice-actions{display:grid;grid-template-columns:1fr 1fr}.frieren-voice-actions #voiceModeButton{grid-column:1/-1}.frieren-expression-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.frieren-model-block .frieren-3d-tools{grid-template-columns:1fr auto}.frieren-composer{margin-top:2px}.frieren-animation-row{grid-template-columns:minmax(0,1fr) auto auto}}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
+.account-panel{display:grid;gap:14px}.account-form{display:grid;gap:8px;max-width:420px}.account-form[hidden],#accountLogoutButton[hidden]{display:none!important}.account-form label{font-size:12px}.account-form input{min-height:44px;border-radius:12px;border:1px solid rgba(200,176,241,.3);background:#090811;color:#fff;padding:10px 12px}
 
 </style>
   <link rel="stylesheet" href="/alex-core-redesign.css?v=17">
@@ -595,6 +596,30 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </article>
   <article class="dashboard-panel settings-preference"><div><h3>Aparência</h3><p>O tema escuro é o padrão. Você pode alternar para o tema claro; a escolha fica neste navegador.</p></div><div class="theme-preference-actions"><button class="btn" id="themePreferenceToggle" type="button" aria-pressed="true">Usar tema claro</button></div></article>
   <article class="dashboard-panel settings-preference"><div><h3>Privacidade e segurança</h3><p>Credenciais permanecem no servidor. Dados privados e métricas só aparecem após autenticação administrativa.</p></div><span class="dashboard-muted-label">Proteção ativa</span></article>
+  <article class="dashboard-panel settings-preference account-panel" id="accountPanel">
+   <div>
+    <h3>Conta pessoal</h3>
+    <p>Entre ou crie uma conta para ver somente as suas conversas, memórias e histórico. A senha não fica salva no navegador.</p>
+    <p id="accountStatus" class="auth-feedback" role="status" aria-live="polite">Nenhuma conta conectada neste navegador.</p>
+   </div>
+   <form id="accountLoginForm" class="account-form">
+    <label for="accountUsername">Usuário</label>
+    <input id="accountUsername" name="username" autocomplete="username" minlength="3" maxlength="32" required>
+    <label for="accountPassword">Senha</label>
+    <input id="accountPassword" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="256" required>
+    <button class="btn primary" id="accountLoginButton" type="submit">Entrar na conta</button>
+   </form>
+   <form id="accountRegisterForm" class="account-form">
+    <label for="accountRegisterUsername">Novo usuário</label>
+    <input id="accountRegisterUsername" name="username" autocomplete="username" minlength="3" maxlength="32" required>
+    <label for="accountRegisterPassword">Senha da nova conta</label>
+    <input id="accountRegisterPassword" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required>
+    <label for="accountRegisterCode">Código de cadastro</label>
+    <input id="accountRegisterCode" name="registration_code" type="password" autocomplete="off" required>
+    <button class="btn" id="accountRegisterButton" type="submit">Criar conta</button>
+   </form>
+   <button class="btn" id="accountLogoutButton" type="button" hidden>Sair da conta</button>
+  </article>
  </div>
 </section>
 <section class="page" id="chat">
@@ -811,6 +836,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <button class="btn primary auth-submit" id="accessButton" type="submit">Entrar no painel <span>→</span></button>
    </form>
    <div id="accessFeedback" class="auth-feedback" role="status" aria-live="polite">A autenticação é validada diretamente pelo servidor.</div>
+   <button class="auth-back" type="button" data-page="settings">Entrar com conta pessoal</button>
    <button class="auth-back" type="button" data-page="chat">← Voltar ao chat</button>
   </div>
  </div>
@@ -1009,6 +1035,10 @@ $('persona').value=persona;if($('memoryNotes'))$('memoryNotes').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let pendingProtectedPage='';let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
+let userSession=(()=>{try{return sessionStorage.getItem('alex_user_session')||''}catch{return ''}})(),userAccount=null;
+function privateSessionReady(){return !!(userSession||(adminAuth&&accessPassword))}
+function privateAuthHeaders(){const headers={};if(accessPassword)headers['X-Alex-Session']=accessPassword;if(userSession)headers['X-Alex-User-Session']=userSession;return headers}
+function clearAccountLocalHistory(){history=[];conversationId='conv-'+Date.now().toString(36);historyByCharacter={};conversationIds={};persistLocalHistory();if(typeof renderHistory==='function')renderHistory()}
 const professionalDefaultCharacter={
  id:'alex-core-default',
  name:'ALEX CORE',
@@ -1360,7 +1390,7 @@ $('visionDownload').addEventListener('click',()=>{if(!visionImageData)return;con
 let memoryItems=[];
 const memoryEscape=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 async function memoryRequest(url,options={}){
- const response=await fetch(url,{credentials:'same-origin',...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
+ const response=await fetch(url,{credentials:'same-origin',...options,headers:{...privateAuthHeaders(),...(options.body?{'Content-Type':'application/json'}:{}),...(options.headers||{})}});
  const raw=await response.text();let data={};
  try{data=raw?JSON.parse(raw):{}}catch{throw new Error('O servidor retornou uma resposta inválida. Atualize a página e tente novamente.')}
  if(!response.ok)throw new Error(data.error||('Falha HTTP '+response.status));
@@ -1434,7 +1464,7 @@ function projectsRender(){
  });
 }
 async function projectsLoad(){
- if(!adminAuth||!accessPassword){projectsSetStatus('Entre na Administração para acessar seus projetos.',true);return}
+ if(!privateSessionReady()){projectsSetStatus('Entre na sua conta para acessar seus projetos.',true);return}
  projectsSetStatus('Consultando projetos salvos no PostgreSQL...');
  const query=new URLSearchParams({q:$('projectsSearch')?.value.trim()||'',status:$('projectsStatusFilter')?.value||''});
  try{
@@ -1512,7 +1542,7 @@ function filesRender(){
  });
 }
 async function filesLoad(){
- if(!adminAuth||!accessPassword){filesSetStatus('Entre na Administração para acessar seus arquivos.',true);return}
+ if(!privateSessionReady()){filesSetStatus('Entre na sua conta para acessar seus arquivos.',true);return}
  filesSetStatus('Consultando a biblioteca privada...');
  const query=new URLSearchParams({q:$('filesSearch')?.value.trim()||'',folder:$('filesFolderFilter')?.value.trim()||''});
  try{
@@ -1552,7 +1582,7 @@ $('filesList').addEventListener('click',async event=>{
   const item=privateFiles.find(row=>String(row.id)===download.dataset.fileDownload);if(!item)return;
   download.disabled=true;
   try{
-   const response=await fetch('/api/files/download?id='+encodeURIComponent(item.id),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+   const response=await fetch('/api/files/download?id='+encodeURIComponent(item.id),{headers:privateAuthHeaders(),cache:'no-store'});
    if(!response.ok){const error=await readApiJson(response,'Download privado',true);throw Error(error.error||'Download indisponível.')}
    const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
    link.href=url;link.download=item.file_name||'alex-core-file';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
@@ -1606,7 +1636,7 @@ function agendaRender(){
  });
 }
 async function agendaLoad(){
- if(!adminAuth||!accessPassword){agendaSetStatus('Entre na Administração para acessar sua agenda.',true);return}
+ if(!privateSessionReady()){agendaSetStatus('Entre na sua conta para acessar sua agenda.',true);return}
  agendaSetStatus('Consultando compromissos salvos no PostgreSQL...');
  const day=$('agendaDayFilter').value;
  let from='',to='';
@@ -1703,13 +1733,14 @@ $('agendaEnableAlerts').addEventListener('click',async()=>{
 function showPage(id){
  if(['companion','characters'].includes(id))id='chat';
  if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
- if((id==='agents'||id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if(id==='agents'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if((id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
- if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
- if(id==='projects'&&adminAuth)projectsLoad();
- if(id==='files'&&adminAuth)filesLoad();
- if(id==='agenda'&&adminAuth)agendaLoad();
+ if(id==='memory'&&privateSessionReady()&&$('memoryList')){$('memoryList').dataset.loaded='1';memoryLoad();}
+ if(id==='projects'&&privateSessionReady())projectsLoad();
+ if(id==='files'&&privateSessionReady())filesLoad();
+ if(id==='agenda'&&privateSessionReady())agendaLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
@@ -1775,7 +1806,7 @@ async function readApiJson(response,context='servidor',allowHttpError=false){
  return data;
 }
 async function adminRequest(path,options={}){
- const headers={'X-Alex-Session':accessPassword,'Accept':'application/json',...(options.headers||{})};
+ const headers={...privateAuthHeaders(),'Accept':'application/json',...(options.headers||{})};
  if(options.body&&!headers['Content-Type'])headers['Content-Type']='application/json';
  const response=await fetch(path,{...options,headers,cache:'no-store'});
  return await readApiJson(response,path);
@@ -2277,6 +2308,75 @@ $('accessForm').addEventListener('submit',async e=>{
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
 $('togglePassword').addEventListener('click',()=>{const field=$('accessPassword'),visible=field.type==='password';field.type=visible?'text':'password';$('togglePassword').textContent=visible?'Ocultar':'Mostrar';field.focus()});
+function setAccountStatus(message,isError=false){const node=$('accountStatus');if(!node)return;node.textContent=message;node.classList.toggle('error',!!isError)}
+function renderAccountState(){
+ const logged=!!(userSession&&userAccount);
+ if($('accountLogoutButton'))$('accountLogoutButton').hidden=!logged;
+ if($('accountLoginForm'))$('accountLoginForm').hidden=logged;
+ if($('accountRegisterForm'))$('accountRegisterForm').hidden=logged;
+ setAccountStatus(logged?('Conta conectada: '+userAccount.username+'. O histórico privado desta conta fica separado das outras.'):'Nenhuma conta conectada neste navegador.');
+}
+async function refreshAccountSession(){
+ if(!userSession){userAccount=null;renderAccountState();return null}
+ try{
+  const response=await fetch('/api/account/me',{headers:{'X-Alex-User-Session':userSession,'Accept':'application/json'},cache:'no-store'});
+  const data=await readApiJson(response,'Sessão da conta');
+  if(!response.ok||!data.user)throw Error(data.error||'Sessão da conta inválida.');
+  userAccount=data.user;renderAccountState();return userAccount;
+ }catch(error){
+  userSession='';userAccount=null;try{sessionStorage.removeItem('alex_user_session')}catch{}
+  renderAccountState();return null;
+ }
+}
+async function loadAccountConversations(){
+ if(!userSession)return;
+ const saved=await adminRequest('/api/conversations?character_id='+encodeURIComponent(activeCharacterId||'alex-core-default'));
+ const first=saved.conversations&&saved.conversations[0];
+ if(!first){clearAccountLocalHistory();return}
+ const latest=await adminRequest('/api/conversations?id='+encodeURIComponent(first.id));
+ if(latest.conversation){conversationId=latest.conversation.id;history=latest.conversation.messages||[];persistLocalHistory();if(typeof renderHistory==='function')renderHistory()}
+}
+$('accountRegisterForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('accountRegisterButton');button.disabled=true;
+ try{
+  const response=await fetch('/api/account/register',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username:$('accountRegisterUsername').value.trim(),password:$('accountRegisterPassword').value,registration_code:$('accountRegisterCode').value})});
+  const data=await readApiJson(response,'Cadastro');
+  if(!response.ok)throw Error(data.error||'Não foi possível criar a conta.');
+  $('accountUsername').value=$('accountRegisterUsername').value.trim();
+  $('accountPassword').value=$('accountRegisterPassword').value;
+  $('accountRegisterForm').reset();
+  setAccountStatus('Conta criada. Entre com o usuário e a senha.');
+  toast('Conta criada. Agora entre para abrir o histórico privado.');
+ }catch(error){setAccountStatus(error.message,true)}
+ finally{button.disabled=false}
+});
+$('accountLoginForm')?.addEventListener('submit',async event=>{
+ event.preventDefault();
+ const button=$('accountLoginButton');button.disabled=true;
+ try{
+  const response=await fetch('/api/account/login',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/json'},body:JSON.stringify({username:$('accountUsername').value.trim(),password:$('accountPassword').value})});
+  const data=await readApiJson(response,'Login');
+  if(!response.ok||!data.token)throw Error(data.error||'Não foi possível entrar.');
+  userSession=data.token;userAccount=data.user;
+  try{sessionStorage.setItem('alex_user_session',userSession)}catch{}
+  $('accountPassword').value='';
+  clearAccountLocalHistory();
+  renderAccountState();
+  await loadAccountConversations();
+  if($('memoryList'))$('memoryList').dataset.loaded='';
+  const destination=pendingProtectedPage;pendingProtectedPage='';
+  if(destination)showPage(destination);
+  toast('Conta conectada.');
+ }catch(error){setAccountStatus(error.message,true)}
+ finally{button.disabled=false}
+});
+$('accountLogoutButton')?.addEventListener('click',async()=>{
+ try{if(userSession)await fetch('/api/account/logout',{method:'POST',headers:{'X-Alex-User-Session':userSession,'Accept':'application/json'}})}catch{}
+ userSession='';userAccount=null;try{sessionStorage.removeItem('alex_user_session')}catch{}
+ clearAccountLocalHistory();renderAccountState();toast('Conta desconectada.');
+});
+refreshAccountSession().catch(()=>{});
 
 $('downloadDatabaseBackup').addEventListener('click',async()=>{
  const button=$('downloadDatabaseBackup'),status=$('databaseBackupStatus');
@@ -2369,12 +2469,12 @@ async function talk(message,target='chat'){
   if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
    try{const sr=await fetch('/api/search?q='+encodeURIComponent(text),{headers:{'Accept':'application/json'},cache:'no-store'});const sd=await readApiJson(sr,'Pesquisa online');research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
-  const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
+  const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
   const data=await readApiJson(response,'Conversa com o ALEX CORE');
   const answer=String(data.reply||'O provedor não retornou texto.');
   const visibleAnswer=formatChatDisplay(answer,data,text);
   history.push({role:'assistant',content:visibleAnswer});history=history.slice(-80);persistLocalHistory();
-  if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'alex-core-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
+  if(privateSessionReady())adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'alex-core-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
   if(target==='chat'){pending.textContent=visibleAnswer}
   else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila')}
    if(voiceOn)speak(answer)
