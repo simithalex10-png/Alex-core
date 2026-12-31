@@ -134,6 +134,7 @@ API_ROUTE_METHODS = {
     "/api/admin/adult/chat": {"POST"},
     "/api/omnibrain/models": {"GET"},
     "/api/omnibrain/knowledge": {"GET", "POST"},
+    "/api/knowledge/source": {"GET"},
     "/api/omnibrain/research": {"POST"},
     "/api/omnibrain/evolution": {"POST"},
     "/api/provider-routing": {"GET"},
@@ -1550,6 +1551,94 @@ def db_get_file(file_id):
         return cur.fetchone()
 
 
+def db_get_file_extraction(file_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, file_name, extracted_text, extraction_status, extraction_detail
+            FROM alex_files WHERE id=%s AND owner_id=%s""", (file_id, current_data_owner()))
+        return cur.fetchone()
+
+
+def db_get_citation_source(citation_id):
+    """Devolve o trecho real de uma citação desta conta. Sem texto inventado."""
+    raw = str(citation_id or "").strip()[:120]
+    if not raw:
+        return None
+    ensure_db_schema()
+    owner = current_data_owner()
+    kind = "documento"
+    lookup = raw
+    if raw.startswith("doc-"):
+        lookup = raw[4:] or raw
+    elif raw.startswith("memoria-"):
+        lookup = raw[8:] or raw
+        kind = "memoria"
+    elif raw.startswith("nota-"):
+        return None
+    with db_connect() as conn, conn.cursor() as cur:
+        if kind == "memoria":
+            cur.execute(
+                "SELECT id, category, content FROM alex_memories WHERE owner_id=%s AND id=%s",
+                (owner, lookup),
+            )
+            row = cur.fetchone()
+            if not row and lookup != raw:
+                cur.execute(
+                    "SELECT id, category, content FROM alex_memories WHERE owner_id=%s AND id=%s",
+                    (owner, raw),
+                )
+                row = cur.fetchone()
+            if not row:
+                return None
+            content = str(row.get("content") or "").strip()
+            if not content:
+                return None
+            return {
+                "id": chat_quality.citation_id("memoria", row["id"]),
+                "kind": "memoria",
+                "title": str(row.get("category") or "memoria")[:160],
+                "source": "memoria persistente",
+                "excerpt": content[:500],
+                "content": content[:4000],
+            }
+        cur.execute(
+            """SELECT id, title, content, source FROM alex_knowledge_documents
+               WHERE owner_id=%s AND (id=%s OR id=%s)""",
+            (owner, lookup, raw),
+        )
+        row = cur.fetchone()
+        if row:
+            content = str(row.get("content") or "").strip()
+            if not content:
+                return None
+            return {
+                "id": chat_quality.citation_id("documento", row["id"]),
+                "kind": "documento",
+                "title": str(row.get("title") or "Documento sem título")[:160],
+                "source": str(row.get("source") or "base de conhecimento")[:300],
+                "excerpt": content[:500],
+                "content": content[:4000],
+            }
+        cur.execute(
+            """SELECT id, file_name, extracted_text, extraction_status
+               FROM alex_files WHERE owner_id=%s AND (id=%s OR id=%s)""",
+            (owner, lookup, raw),
+        )
+        row = cur.fetchone()
+        if not row:
+            return None
+        content = str(row.get("extracted_text") or "").strip()
+        return {
+            "id": chat_quality.citation_id("documento", row["id"]),
+            "kind": "documento",
+            "title": str(row.get("file_name") or "Arquivo")[:160],
+            "source": "file:" + str(row["id"]),
+            "excerpt": content[:500],
+            "content": content[:4000],
+            "extraction_status": str(row.get("extraction_status") or ""),
+        }
+
+
 def db_delete_file(file_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
@@ -2151,7 +2240,24 @@ def db_save_conversation(item):
     clean = []
     for message in messages[-80:]:
         if isinstance(message, dict) and message.get("role") in ("user", "assistant") and isinstance(message.get("content"), str):
-            clean.append({"role": message["role"], "content": message["content"][:5000]})
+            clean_message = {"role": message["role"], "content": message["content"][:5000]}
+            if message["role"] == "assistant" and isinstance(message.get("citations"), list):
+                citations = []
+                for citation in message["citations"][:12]:
+                    if not isinstance(citation, dict):
+                        continue
+                    citation_id = str(citation.get("id") or "").strip()[:100]
+                    if not citation_id:
+                        continue
+                    citations.append({
+                        "id": citation_id,
+                        "kind": str(citation.get("kind") or "")[:40],
+                        "title": str(citation.get("title") or "")[:160],
+                        "excerpt": str(citation.get("excerpt") or "")[:500],
+                    })
+                if citations:
+                    clean_message["citations"] = citations
+            clean.append(clean_message)
     title = str(item.get("title") or next((m["content"][:80] for m in clean if m["role"] == "user"), "Nova conversa"))[:100]
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""INSERT INTO alex_conversations(id, owner_id, character_id, title, messages)
@@ -2898,6 +3004,31 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print("[ALEX KB] Listagem falhou: " + type(exc).__name__)
                 self.send_json(503, {"error": "A base de conhecimento está indisponível."})
+            return
+        if path == "/api/knowledge/source":
+            if not self.require_data_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            citation_id = query.get("id", [""])[0][:120]
+            if not citation_id:
+                self.send_json(400, {"error": "Informe o identificador da fonte."})
+                return
+            if not os.environ.get("DATABASE_URL", "").strip():
+                self.send_json(503, {"error": "A base de conhecimento ainda não está disponível. Verifique DATABASE_URL."})
+                return
+            try:
+                source = db_get_citation_source(citation_id)
+            except Exception as exc:
+                print("[ALEX CORE] Fonte citada indisponível: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível abrir o trecho citado."})
+                return
+            if not source:
+                self.send_json(404, {"error": "O trecho desta fonte não está disponível nesta conta."})
+                return
+            if not str(source.get("excerpt") or source.get("content") or "").strip():
+                self.send_json(404, {"error": "O arquivo existe nesta conta, mas o texto ainda não foi extraído."})
+                return
+            self.send_json(200, {"source": source})
             return
         if path == "/api/creative/assets":
             if not self.require_access():
@@ -4555,7 +4686,17 @@ class Handler(BaseHTTPRequestHandler):
                     print("[ALEX FILES] Upload falhou: " + type(exc).__name__, flush=True)
                     self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
                     return
-                self.send_json(201, {"ok": True, "id": file_id})
+                extraction = {}
+                try:
+                    extraction = db_get_file_extraction(file_id) or {}
+                except Exception as extraction_error:
+                    print("[ALEX FILES] Extração do upload indisponível: " + type(extraction_error).__name__)
+                self.send_json(201, {
+                    "ok": True,
+                    "id": file_id,
+                    "extraction_status": extraction.get("extraction_status") or "",
+                    "extracted": bool(str(extraction.get("extracted_text") or "").strip()),
+                })
                 return
             if request_path == "/api/knowledge":
                 encoded = str(data.get("content_base64") or "")
@@ -4731,6 +4872,44 @@ class Handler(BaseHTTPRequestHandler):
                     retrieved_docs = search_knowledge_documents(message)
                 except Exception as rag_error:
                     print("[ALEX CORE] RAG indisponível: " + type(rag_error).__name__ + ": " + str(rag_error)[:160])
+            attachment_ids = data.get("attachment_ids") or []
+            if attachment_ids:
+                if not isinstance(attachment_ids, list):
+                    self.send_json(400, {"error": "Os anexos devem ser uma lista de identificadores."})
+                    return
+                if not (chat_account or self.authorized()):
+                    self.send_json(401, {"error": "Entre na sua conta ou na Administração para anexar um arquivo."})
+                    return
+                if not os.environ.get("DATABASE_URL", "").strip():
+                    self.send_json(503, {"error": "Não foi possível ler o arquivo anexado. Verifique DATABASE_URL."})
+                    return
+                for raw_attachment in attachment_ids[:3]:
+                    file_id = str(raw_attachment or "").strip()[:100]
+                    if not file_id:
+                        continue
+                    try:
+                        attached = db_get_file_extraction(file_id)
+                    except Exception as attach_error:
+                        print("[ALEX CORE] Anexo indisponível: " + type(attach_error).__name__)
+                        self.send_json(503, {"error": "Não foi possível ler o arquivo anexado."})
+                        return
+                    if not attached:
+                        self.send_json(404, {"error": "Arquivo anexado não encontrado nesta conta."})
+                        return
+                    extracted = str(attached.get("extracted_text") or "").strip()
+                    if extracted:
+                        retrieved_docs.append({
+                            "id": attached["id"],
+                            "title": attached.get("file_name") or "Arquivo anexado",
+                            "content": extracted[:3000],
+                            "source": "file:" + str(attached["id"]),
+                        })
+                    else:
+                        extra_blocks.append(
+                            "Arquivo anexado nesta conversa sem texto extraído: "
+                            + str(attached.get("file_name") or file_id)[:160]
+                            + ". Não invente o conteúdo desse arquivo."
+                        )
             citations = chat_quality.build_citations(retrieved_docs, notes, ranked_memories)
             system = chat_quality.build_system_prompt(
                 identity=IDENTITY,

@@ -23,7 +23,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("[fonte:", html)
         self.assertIn("Citações:", html)
         self.assertIn("Sem fonte recuperada: não apresento procedimento oficial sem documento.", html)
-        self.assertIn("pending.textContent=visibleAnswer", html)
+        self.assertIn("fillChatMessage(pending,visibleAnswer,'ai',{citations})", html)
 
     def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
@@ -64,7 +64,7 @@ class UIContractTests(unittest.TestCase):
     def test_current_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=20", html)
+        self.assertIn("/alex-core-redesign.css?v=21", html)
         self.assertNotIn("dashboard-service-strip", html)
         self.assertIn('class="mobile-brand"', html)
         self.assertIn("ALEX CORE · Reference fidelity pass · navy / orange", css)
@@ -332,6 +332,19 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("/api/account/login", html)
         self.assertIn('data-theme="dark"', html)
 
+    def test_premium_chat_uses_real_history_clickable_sources_copy_and_attach(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('id="chatHistoryList"', html)
+        self.assertIn('id="chatAttachButton"', html)
+        self.assertIn("Anexar arquivo", html)
+        self.assertIn("Copiar resposta", html)
+        self.assertIn("function openChatSource", html)
+        self.assertIn("/api/knowledge/source?id=", html)
+        self.assertIn('"/api/knowledge/source"', server)
+        self.assertIn("Nenhuma conversa de demonstração é exibida.", html)
+        self.assertIn("[fonte:", html)
+        self.assertIn("Sem fonte recuperada: não apresento procedimento oficial sem documento.", html)
 
 
 if __name__ == "__main__":
