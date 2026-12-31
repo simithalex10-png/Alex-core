@@ -187,10 +187,16 @@ def prepare_backup_archive(database_url, server_version_num, *, which=None, run=
         restore_guide = (
             "ALEX CORE · RESTAURAÇÃO DO BACKUP\n\n"
             "O arquivo database.dump é um arquivo custom do PostgreSQL.\n"
-            "Restaure somente em um banco de destino novo ou vazio:\n\n"
-            'pg_restore --no-owner --no-acl --dbname="$TARGET_DATABASE_URL" database.dump\n\n'
-            "Não execute em um banco com dados que deseja preservar: a restauração pode criar objetos com os mesmos nomes.\n"
+            "Restaure somente em um banco de destino separado e vazio, com o script protegido:\n\n"
+            "BACKUP_FILE=database.dump \\\n"
+            "SOURCE_DATABASE_URL=... \\\n"
+            "TARGET_DATABASE_URL=... \\\n"
+            "RESTORE_CONFIRM=RESTORE_TO_SEPARATE_EMPTY_DATABASE \\\n"
+            "bash scripts/restore_postgres.sh\n\n"
+            "O script confere o checksum, recusa origem e destino iguais, recusa destino com objetos e não usa --clean nem --create.\n"
+            "Não execute pg_restore diretamente sobre um banco com dados que deseja preservar.\n"
             "Confira manifest.json e database.dump.sha256 antes de restaurar.\n"
+            "Nunca coloque URLs de conexão em issues, commits ou chat.\n"
         )
         with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_STORED) as archive:
             archive.write(dump_path, "database.dump")
