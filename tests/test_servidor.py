@@ -1131,7 +1131,7 @@ class CoreApiTests(unittest.TestCase):
                 self.assertEqual(response.status, 200)
                 self.assertEqual(response.read(), wav)
                 self.assertEqual(response.headers.get("Content-Type"), "audio/wav")
-                self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+                self.assertEqual(response.headers.get("Cache-Control"), "private, no-store")
         synthesize.assert_called_once_with("Olá, Alex.", voice="Achernar")
 
     def test_voice_synthesis_route_reports_missing_gemini_access_as_json(self):
