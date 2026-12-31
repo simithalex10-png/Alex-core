@@ -9,6 +9,20 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: alex
+          POSTGRES_PASSWORD: alex
+          POSTGRES_DB: alex_core_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -19,8 +33,10 @@ jobs:
       - name: Install Tesseract OCR for image extraction tests
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-por tesseract-ocr-eng
       - name: Validate Python
-        run: python -m py_compile servidor.py gemini_provider.py chat_quality.py character_core.py frieren_persona.py rpg_runtime.py frieren_actions.py creative_assets.py image_engine.py creative_core.py creative_orchestrator.py creator_core.py model_hub.py research_core.py evolution_core.py knowledge_core.py agent_core.py agent_store.py agent_coding.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py visual_memory.py cinematic_core.py creative_agents.py video_engine.py asset_storage.py gpu_jobs.py gpu_pool.py gpu_worker.py database_backup.py scripts/run_with_pg_env.py
+        run: python -m py_compile servidor.py user_accounts.py chat_quality.py gemini_provider.py character_core.py frieren_persona.py rpg_runtime.py frieren_actions.py creative_assets.py image_engine.py creative_core.py creative_orchestrator.py creator_core.py model_hub.py research_core.py evolution_core.py knowledge_core.py agent_core.py agent_store.py agent_coding.py agent_tools.py agent_engine.py agent_worker.py agent_collaboration.py agent_orchestrator.py agent_autonomy.py visual_memory.py cinematic_core.py creative_agents.py video_engine.py asset_storage.py gpu_jobs.py gpu_pool.py gpu_worker.py database_backup.py scripts/run_with_pg_env.py
       - name: Run backend tests
+        env:
+          ALEX_TEST_DATABASE_URL: postgresql://alex:alex@127.0.0.1:5432/alex_core_test
         run: python -m unittest discover -s tests -v
       - uses: actions/setup-node@v4
         with:
