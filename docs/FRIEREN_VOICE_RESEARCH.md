@@ -58,15 +58,15 @@ Esta pesquisa não é uma análise espectrográfica de todos os episódios. Não
 
 ## Síntese neural padrão no ALEX CORE
 
-A leitura de respostas usa `/api/voice/synthesize` e o Gemini 3.8 Flash TTS no Vertex AI. O padrão é Achernar, uma voz predefinida feminina descrita pelo Google como suave. O texto recebe uma direção curta de estilo em português brasileiro para favorecer cadência conversacional, articulação clara, calor discreto e variação natural de entonação.
+A leitura de respostas usa `/api/voice/synthesize` e o Gemini 3.8 Flash TTS pela Gemini API Interactions (`v1beta`). O padrão é Achernar, uma voz predefinida feminina descrita pelo Google como suave. O texto recebe uma direção curta de estilo em português brasileiro para favorecer cadência conversacional, articulação clara, calor discreto e variação natural de entonação.
 
-O servidor só consegue gerar áudio neural quando tem credenciais Google Cloud válidas. Sem elas, a interface usa a voz pt-BR disponível no navegador como alternativa, aguardando o carregamento da lista de vozes antes de selecionar uma opção. A alternativa do navegador pode variar entre iPhone, Safari, Android e desktop.
+A síntese padrão usa a mesma chave Gemini do chat (`GEMINI_API_KEY` ou a variável legada `Key.grmini`) e não exige service account nem projeto Google Cloud. O modelo pode exigir acesso habilitado, verificação da conta e cobrança ativa; respostas 403/429 são convertidas em mensagens claras. Se o provedor não liberar a síntese, a interface usa a voz pt-BR disponível no navegador como alternativa, aguardando o carregamento da lista de vozes antes de selecionar uma opção. A alternativa do navegador pode variar entre iPhone, Safari, Android e desktop.
 
 ### Voz personalizada original
 
 O repositório inclui `create_frieren_voice.py`, que solicita ao Gemini Voice Design uma identidade feminina original em português brasileiro, com registro médio, timbre macio e natural, sotaque neutro do Sudeste e interpretação conversacional. A criação é uma operação cobrada pelo Google e **não é executada automaticamente**.
 
-Para criar a voz, configure localmente ou no ambiente de execução `GOOGLE_CLOUD_PROJECT`, `GOOGLE_SERVICE_ACCOUNT_JSON` e `FRIEREN_TTS_LOCATION=global`, confira a tabela de preços do Google e execute explicitamente:
+O Voice Design personalizado continua sendo uma operação separada, potencialmente cobrada e baseada em Vertex AI. Para criá-la, configure localmente `GOOGLE_CLOUD_PROJECT`, `GOOGLE_SERVICE_ACCOUNT_JSON` e `FRIEREN_TTS_LOCATION=global`, confira a tabela de preços do Google e execute explicitamente:
 
 ```bash
 python create_frieren_voice.py --confirm-billed-operation
