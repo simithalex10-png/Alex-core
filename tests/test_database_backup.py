@@ -36,6 +36,18 @@ class DatabaseBackupTests(unittest.TestCase):
             })()
         raise AssertionError("Unexpected command: " + repr(command))
 
+    def test_client_tool_status_reports_versions_without_exposing_connection_data(self):
+        def fake_run(command, **kwargs):
+            return type("Result", (), {
+                "returncode": 0,
+                "stdout": os.path.basename(command[0]) + " (PostgreSQL) 18.1",
+                "stderr": "",
+            })()
+        status = database_backup.client_tool_status(which=self.fake_which, run=fake_run)
+        self.assertEqual(status["pg_dump"], "pg_dump (PostgreSQL) 18.1")
+        self.assertEqual(status["pg_restore"], "pg_restore (PostgreSQL) 18.1")
+        self.assertNotIn("DATABASE_URL", status)
+
     def test_backup_archive_contains_dump_manifest_checksum_and_restore_guide(self):
         temp_dir, archive_path, manifest = database_backup.prepare_backup_archive(
             "postgresql://backup-user:secret@db.example.test:5432/alex_core_memory?sslmode=require",
