@@ -83,6 +83,13 @@ def _credentials():
         from google.oauth2 import service_account
 
         raw = os.environ.get("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+        adc_path = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS", "").strip()
+        project_env = os.environ.get("GOOGLE_CLOUD_PROJECT", "").strip()
+        if not raw and not adc_path and not project_env:
+            raise SpeechSynthesisError(
+                "Gemini 3.8 Flash TTS não está configurado: informe GOOGLE_CLOUD_PROJECT e credenciais Google Cloud.",
+                503,
+            )
         if raw:
             info = json.loads(raw)
             if not isinstance(info, dict) or info.get("type") != "service_account":
