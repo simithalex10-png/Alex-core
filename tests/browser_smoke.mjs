@@ -30,7 +30,13 @@ try {
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
       await nav.click();
-      await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+      if (tab === "agents") {
+        await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
+        assert.equal(await mobile.locator("#agents.page.active").count(), 0,
+          "Agents workspace must require administrative authentication");
+      } else {
+        await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+      }
     }
     await checkResponsive(mobile, "mobile page " + tab);
   }
