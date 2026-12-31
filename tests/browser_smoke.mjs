@@ -82,6 +82,67 @@ try {
   assert.equal(await mobile.locator("#admin.page.active").count(), 0,
     "admin dashboard must remain locked before authentication");
 
+  const json = value => ({status:200,contentType:"application/json",body:JSON.stringify(value)});
+  await mobile.route("**/api/status", route => route.fulfill(json({
+    session_token:"ci-dashboard-session",database:true,database_configured:true,ollama:false,models:[],
+    providers:[{id:"gemini",label:"Google Gemini",configured:true}]
+  })));
+  await mobile.route("**/api/characters", async route => {
+    if (route.request().method() === "POST") return route.fulfill(json({id:"alex-core-default"}));
+    return route.fulfill(json({characters:[]}));
+  });
+  await mobile.route("**/api/conversations**", async route => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has("id")) return route.fulfill(json({conversation:{
+      id:"conv-1",character_id:"alex-core-default",title:"Conversa de teste",
+      messages:[{role:"user",content:"Pergunta anterior."},{role:"assistant",content:"Resposta do histórico simulado."}]
+    }}));
+    if (route.request().method() === "POST") return route.fulfill(json({id:"conv-1"}));
+    return route.fulfill(json({conversations:[{id:"conv-1",title:"Conversa de teste",updated_at:"2026-12-30T12:00:00Z"}]}));
+  });
+  await mobile.route("**/api/projects**", route => route.fulfill(json({projects:[{id:"project-1",name:"Projeto teste",status:"active"}]})));
+  await mobile.route("**/api/memory**", route => route.fulfill(json({memories:[
+    {id:"m1",character_id:"alex-core-default",content:"Memória um",category:"notes",importance:3,is_permanent:true,updated_at:"2026-12-30T12:00:00Z"},
+    {id:"m2",character_id:"alex-core-default",content:"Memória dois",category:"notes",importance:4,is_permanent:true,updated_at:"2026-12-30T12:00:00Z"}
+  ]})));
+  await mobile.route("**/api/agents/tasks**", route => route.fulfill(json({tasks:[
+    {id:"task-1",agent_id:"developer",title:"Tarefa real de teste",status:"running",progress:55,updated_at:"2026-12-30T12:00:00Z",steps_total:2,steps_done:1}
+  ]})));
+  await mobile.route("**/api/agents/worker", route => route.fulfill(json({running:true,paused:false,worker_count:1,workers:[],max_concurrency:1})));
+  await mobile.route("**/api/agents/tools", route => route.fulfill(json({tools:[]})));
+  await mobile.route("**/api/agents/messages", route => route.fulfill(json({messages:[]})));
+  await mobile.route("**/api/agents", route => route.fulfill(json({agents:[]})));
+  await mobile.route("**/api/provider-telemetry**", route => route.fulfill(json({items:[
+    {provider:"Gemini",model:"gemini-3.8-flash",input_tokens:300,output_tokens:200,result:"success"},
+    {provider:"OpenAI",model:"gpt-6",input_tokens:500,output_tokens:200,result:"success"}
+  ]})));
+  await mobile.route("**/api/provider-routing", route => route.fulfill(json({providers:[]})));
+
+  await mobile.locator("#accessPassword").fill("ci-test-password");
+  await mobile.locator("#accessForm button[type=submit]").click();
+  await mobile.locator("#admin.page.active").waitFor({state:"visible"});
+  await mobile.locator('.nav button[data-page="dashboard"]').click();
+  await mobile.waitForFunction(() => document.querySelector("#dashboardKpiConversations")?.textContent === "1");
+  assert.equal(await mobile.locator("#dashboardKpiProjects").textContent(), "1",
+    "dashboard must display project count from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardKpiMemories").textContent(), "2",
+    "dashboard must display memory count from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardKpiAgents").textContent(), "1",
+    "dashboard must display the real worker count");
+  assert.notEqual(await mobile.locator("#dashboardKpiUsage").textContent(), "—",
+    "dashboard must calculate token usage from provider telemetry");
+  assert.equal(await mobile.locator("#dashboardServiceSummary").textContent(), "5/5 serviços disponíveis",
+    "dashboard must derive service health from API responses");
+  assert.equal(await mobile.locator("#dashboardConversationList").getByText("Conversa de teste").count(), 1,
+    "dashboard must render recent persisted conversations");
+  assert.equal(await mobile.locator("#dashboardAgentList").getByText("Tarefa real de teste").count(), 1,
+    "dashboard must render real agent tasks");
+  assert.equal(await mobile.locator("#dashboardModelList").getByText(/gemini-3.8-flash/).count(), 1,
+    "dashboard must render provider model telemetry");
+  await mobile.locator('[data-dashboard-conversation="conv-1"]').click();
+  await mobile.locator("#chat.page.active").waitFor({state:"visible"});
+  await mobile.locator("#messages").getByText("Resposta do histórico simulado.").waitFor({state:"visible"});
+
   assert.deepEqual(errors, [], "mobile browser must not emit uncaught JavaScript errors");
 
   const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 } });
