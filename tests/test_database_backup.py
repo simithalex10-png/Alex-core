@@ -22,6 +22,8 @@ class DatabaseBackupTests(unittest.TestCase):
                 "stderr": "",
             })()
         if tool == "pg_dump":
+            self.dump_command = command
+            self.dump_environment = kwargs.get("env", {})
             dump_path = command[command.index("--file") + 1]
             with open(dump_path, "wb") as output:
                 output.write(b"verified-postgresql-custom-archive")
@@ -36,7 +38,7 @@ class DatabaseBackupTests(unittest.TestCase):
 
     def test_backup_archive_contains_dump_manifest_checksum_and_restore_guide(self):
         temp_dir, archive_path, manifest = database_backup.prepare_backup_archive(
-            "postgresql://backup-user:secret@db.example.test:5432/alex_core_memory",
+            "postgresql://backup-user:secret@db.example.test:5432/alex_core_memory?sslmode=require",
             180000,
             which=self.fake_which,
             run=self.fake_run,
@@ -45,6 +47,10 @@ class DatabaseBackupTests(unittest.TestCase):
             self.assertTrue(manifest["verified"])
             self.assertEqual(manifest["database_name"], "alex_core_memory")
             self.assertEqual(manifest["server_version"], "18.0")
+            self.assertNotIn("secret", " ".join(self.dump_command), "database password must not appear in process arguments")
+            self.assertEqual(self.dump_environment["PGPASSWORD"], "secret")
+            self.assertEqual(self.dump_environment["PGDATABASE"], "alex_core_memory")
+            self.assertEqual(self.dump_environment["PGSSLMODE"], "require")
             with zipfile.ZipFile(archive_path) as archive:
                 self.assertEqual(
                     set(archive.namelist()),
