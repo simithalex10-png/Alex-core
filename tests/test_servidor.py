@@ -104,10 +104,12 @@ class CoreApiTests(unittest.TestCase):
         self.assertNotIn("provider_connected", body)
 
     def test_live_voice_session_is_rate_limited_before_provider_call(self):
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
         with patch.object(servidor.Handler, "allow_chat_request", return_value=False), patch(
             "live_voice.create_live_session"
         ) as create_session:
-            status, body = self.request("/api/live/session", {"voice": "Aoede"})
+            status, body = self.request(
+                "/api/live/session", {"voice": "Aoede"}, {"X-Alex-Session": token})
         self.assertEqual(status, 429)
         self.assertIn("error", body)
         create_session.assert_not_called()

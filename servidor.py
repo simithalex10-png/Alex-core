@@ -88,6 +88,12 @@ CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
 CHAT_RATE_LOCK = threading.Lock()
+LIVE_SESSION_RATE_LIMIT = 4
+LIVE_SESSION_RATE_BUCKETS = {}
+LIVE_SESSION_RATE_LOCK = threading.Lock()
+WORKER_RATE_LIMIT = 30
+WORKER_RATE_BUCKETS = {}
+WORKER_RATE_LOCK = threading.Lock()
 AUTH_FAILURES = {}
 AUTH_LOCK = threading.Lock()
 AUTH_FAILURE_WINDOW = 900
@@ -1162,6 +1168,53 @@ def client_ip_for_request(handler):
         return str(handler.client_address[0])
 
 
+def constant_time_secret_equals(supplied, expected):
+    """Compare secrets without raising on length mismatch and without leaking via early return."""
+    supplied_bytes = str(supplied or "").encode("utf-8")
+    expected_bytes = str(expected or "").encode("utf-8")
+    if not expected_bytes:
+        return False
+    if len(supplied_bytes) != len(expected_bytes):
+        hmac.compare_digest(expected_bytes, expected_bytes)
+        return False
+    return hmac.compare_digest(supplied_bytes, expected_bytes)
+
+
+def request_is_https(handler):
+    proto = str(handler.headers.get("X-Forwarded-Proto", "")).split(",")[0].strip().lower()
+    return proto == "https"
+
+
+def origin_matches_request_host(handler):
+    """Reject cross-site form posts when the browser sends Origin or Referer."""
+    host = str(handler.headers.get("Host", "")).strip().lower()
+    if not host:
+        return False
+    origin = str(handler.headers.get("Origin", "")).strip()
+    referer = str(handler.headers.get("Referer", "")).strip()
+    candidate = origin or referer
+    if not candidate:
+        return True
+    parsed = urllib.parse.urlsplit(candidate)
+    return parsed.scheme in ("http", "https") and parsed.netloc.lower() == host
+
+
+def consume_rate_bucket(lock, buckets, client_ip, limit, window=CHAT_RATE_WINDOW):
+    now = time.monotonic()
+    with lock:
+        started, count = buckets.get(client_ip, (now, 0))
+        if now - started >= window:
+            started, count = now, 0
+        if count >= limit:
+            return False
+        buckets[client_ip] = (started, count + 1)
+        if len(buckets) > 5000:
+            expired = [ip for ip, (stamp, _) in buckets.items() if now - stamp >= window]
+            for ip in expired:
+                buckets.pop(ip, None)
+    return True
+
+
 def auth_lockout_remaining(client_ip, now=None):
     """Return the remaining progressive lockout in seconds for an IP."""
     current = time.monotonic() if now is None else float(now)
@@ -1240,6 +1293,27 @@ class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
         self.request_id = uuid.uuid4().hex
+
+    def end_headers(self):
+        present = set()
+        for raw in self._headers_buffer or []:
+            line = raw.decode("latin-1") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            name = line.split(":", 1)[0].strip().lower()
+            if name:
+                present.add(name)
+        defaults = (
+            ("X-Content-Type-Options", "nosniff"),
+            ("X-Frame-Options", "DENY"),
+            ("Referrer-Policy", "strict-origin-when-cross-origin"),
+            ("Permissions-Policy", "camera=(), geolocation=(), payment=(), microphone=(self)"),
+            ("X-Permitted-Cross-Domain-Policies", "none"),
+        )
+        for name, value in defaults:
+            if name.lower() not in present:
+                self.send_header(name, value)
+        if request_is_https(self) and "strict-transport-security" not in present:
+            self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        super().end_headers()
 
     def log_message(self, fmt, *args):
         try:
@@ -2039,7 +2113,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-cache" if target.name in ("index.html", "sw.js") else "public, max-age=3600")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
-        self.send_header("Content-Security-Policy", "default-src 'self'; frame-src https://sketchfab.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' blob: https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
+        if target.suffix.lower() == ".svg":
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; script-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'self'; frame-src https://sketchfab.com; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; connect-src 'self' blob: https://cdn.jsdelivr.net https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com; manifest-src 'self'; base-uri 'self'; frame-ancestors 'none'")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(content)
@@ -2071,6 +2148,16 @@ class Handler(BaseHTTPRequestHandler):
                 for ip in expired:
                     CHAT_RATE_BUCKETS.pop(ip, None)
         return True
+
+    def allow_live_session_request(self):
+        return consume_rate_bucket(
+            LIVE_SESSION_RATE_LOCK, LIVE_SESSION_RATE_BUCKETS,
+            client_ip_for_request(self), LIVE_SESSION_RATE_LIMIT)
+
+    def allow_worker_request(self):
+        return consume_rate_bucket(
+            WORKER_RATE_LOCK, WORKER_RATE_BUCKETS,
+            client_ip_for_request(self), WORKER_RATE_LIMIT)
 
 
     def do_DELETE(self):
@@ -2168,6 +2255,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
         if request_path == "/api/private-character-editor":
+            if not origin_matches_request_host(self):
+                self.send_json(403, {"error": "Origem da solicitação não autorizada."})
+                return
+            if not self.allow_chat_request():
+                self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde um minuto."})
+                return
+            client_ip = client_ip_for_request(self)
+            blocked = auth_lockout_remaining(client_ip)
+            if blocked:
+                record_security_audit("admin_api_access", "throttled", client_ip, request_path, self.command)
+                self.send_json(429, {"error": "Muitas tentativas de autenticação. Aguarde antes de tentar novamente.",
+                                     "retry_after_seconds": blocked})
+                return
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
             if content_type != "application/x-www-form-urlencoded":
                 self.send_json(415, {"error": "Formato de autenticação inválido."})
@@ -2188,8 +2288,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(503, {"error": "A autenticação administrativa não está configurada."})
                     return
                 if not validate_admin_session_token(token, expected):
+                    record_auth_attempt(client_ip, False)
+                    record_security_audit("admin_api_access", "denied", client_ip, request_path, self.command)
                     self.send_json(401, {"error": "Sessão administrativa inválida ou expirada."})
                     return
+                record_auth_attempt(client_ip, True)
+                record_security_audit("admin_api_access", "allowed", client_ip, request_path, self.command)
                 content = (ROOT / "private-character-editor-app.html").read_bytes()
             except (UnicodeDecodeError, OSError):
                 self.send_json(404, {"error": "Editor privado indisponível."})
@@ -2209,13 +2313,19 @@ class Handler(BaseHTTPRequestHandler):
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
+        if request_path not in ("/api/chat", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
             return
         if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
             self.send_json(429, {"error": "Muitas mensagens em pouco tempo. Aguarde um minuto antes de tentar novamente."})
+            return
+        if request_path == "/api/live/session" and not self.allow_live_session_request():
+            self.send_json(429, {"error": "Limite de sessões de voz ao vivo atingido. Aguarde um minuto."})
+            return
+        if (worker_route or mcp_route) and not self.allow_worker_request():
+            self.send_json(429, {"error": "Limite de solicitações do conector atingido. Aguarde um minuto."})
             return
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if content_type and content_type != "application/json":
@@ -2265,7 +2375,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not expected_worker_token:
                     self.send_json(503, {"error": "Worker GPU ainda não foi habilitado pelo administrador."})
                     return
-                if not hmac.compare_digest(supplied_worker_token.encode("utf-8"), expected_worker_token.encode("utf-8")):
+                if not constant_time_secret_equals(supplied_worker_token, expected_worker_token):
                     self.send_json(401, {"error": "Credencial de worker inválida."})
                     return
                 try:

@@ -27,6 +27,16 @@ A trilha é acessível somente por ferramentas administrativas com acesso ao Pos
 
 `POST /api/voice/synthesize` permanece acessível sem sessão administrativa para que a experiência pública da companheira não seja bloqueada por login. A rota continua sob o rate limit de requisições do servidor. O TTS neural só funciona quando as credenciais do provedor estiverem configuradas; a criação de voz personalizada não é executada automaticamente e pode gerar cobrança.
 
+`POST /api/live/session` exige sessão administrativa (`X-Alex-Session`) pelo mesmo `require_access` das demais rotas privadas. Pedidos sem sessão recebem 401 e não disparam `create_live_session`, portanto não recebem `authToken` do provedor. A rota mantém o limite próprio mais baixo por IP, além do limite geral.
+
+## Cabeçalhos e conectores
+
+- Todas as respostas HTTP recebem `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy` e `Permissions-Policy`.
+- `Strict-Transport-Security` é enviado quando o proxy informa `X-Forwarded-Proto: https`.
+- Arquivos SVG públicos usam CSP sem execução de script.
+- `POST /mcp` e as rotas `/api/creative/gpu/worker/*` passam por limite de taxa por IP.
+- `POST /api/private-character-editor` rejeita `Origin`/`Referer` de outro host, aplica o limite de requisições e o bloqueio progressivo após tokens inválidos.
+
 ## Validação
 
 Os testes verificam:
@@ -35,6 +45,7 @@ Os testes verificam:
 - remoção de query strings da auditoria;
 - allowlist de eventos, resultados e métodos;
 - ausência de IP, tokens e conteúdo no fallback de log;
-- preservação do acesso público ao TTS com rate limit.
+- preservação do acesso público ao TTS com rate limit;
+- cabeçalhos de segurança, CSP de SVG, autenticação e limite de sessão ao vivo, limite dos conectores e origem do editor privado.
 
 A criação da tabela é aditiva e não altera registros existentes. Nenhum dado de produção foi migrado ou removido nesta implementação.
