@@ -149,3 +149,65 @@ Nenhum desses critérios de isolamento entre duas contas foi satisfeito nesta va
 - Não houve SQL em produção.
 - A busca local no Lite do DuckDuckGo funcionou neste ambiente; isso não prova que o IP do Render obterá o mesmo resultado depois do deploy.
 - A qualidade do assistente foi medida com três perguntas reais em produção, não com uma bateria completa.
+
+## 9. Rechecagem em 2026-12-31 09:38 UTC
+
+### 9.1 Por que a produção não serve o SHA da `main`
+
+Na rechecagem das 09:38 UTC, `main` estava em `727180ff5078c068d88f2746cf99649e8ad596f4` (merge do PR #158). O workflow `Validate ALEX CORE` do merge anterior `15ee95a` concluiu com sucesso. Depois disso a `main` avançou para `3fbf8d8` com o PR #160. A produção precisa publicar o SHA atual da `main`, não um commit intermediário.
+
+A produção `https://alex-core-ve51.onrender.com` continuou no código anterior:
+
+- HTML ainda contém `Conversa com a Frieren` e `<section class="page active" id="companion">`.
+- `GET /api/search?q=Render%20PostgreSQL` respondeu HTTP 502.
+- `GET /api/account/me` respondeu HTTP 404, o que é esperado porque o PR #155 não está na `main`.
+- `GET /health` respondeu HTTP 200.
+
+O que o repositório mostra:
+
+- `render.yaml` aponta o serviço `alex-core`, branch implícita do Blueprint, `autoDeployTrigger: commit`, `healthCheckPath: /health`.
+- Os deployments do GitHub para esse SHA são só `github-pages`. Não há deployment Render registrado.
+- O status combinado do commit `727180f` não trouxe status do Render.
+- A listagem de webhooks do repositório foi recusada com HTTP 403 para esta integração. Não foi possível confirmar se o hook do Render existe ou se a última entrega falhou.
+- Não há `RENDER_API_KEY` nem deploy hook neste ambiente. O painel Render não foi aberto.
+
+Conclusão: o build da `main` no GitHub Actions não é o bloqueio observado. A produção não recebeu os merges `#157` e `#158`. Isso é compatível com a issue #113: o gatilho GitHub → Render não está publicando, mesmo com `autoDeployTrigger: commit` no Blueprint. Não dá para distinguir daqui entre auto-deploy desligado no painel, webhook desconectado, branch errada no serviço ou build falho sem registro no GitHub. O `render.yaml` sozinho não prova o estado do serviço live.
+
+Ação necessária no painel, por quem tem acesso à conta Render:
+
+1. Abrir o serviço web `alex-core` (URL `alex-core-ve51`) em https://dashboard.render.com.
+2. Em **Events**, conferir se existe deploy para `727180f` ou para `15ee95a`. Se não existir nenhum evento depois de 31/12/2026 09:32 UTC, o push da `main` não chegou ao Render.
+3. Em **Settings → Build & Deploy**, confirmar:
+   - repositório `simithalex10-png/Alex-core`;
+   - branch `main`;
+   - **Auto-Deploy = Yes**;
+   - se o Auto-Deploy estiver **Off**, ligar.
+4. Em GitHub, no repositório `simithalex10-png/Alex-core`: **Settings → Webhooks** e **Settings → GitHub Apps → Render**. O app precisa ter acesso a este repositório, e a última entrega do webhook precisa ser HTTP 2xx.
+5. Como o auto-deploy não publicou os merges recentes, usar **Manual Deploy → Deploy latest commit** no mesmo serviço e esperar o estado `live` no SHA atual da `main`.
+6. Depois do deploy, conferir `/health`, o HTML (`Conversa com o ALEX CORE`, sem `#companion` ativo) e `/api/search`.
+
+Nenhuma variável nova é necessária para publicar o código atual. `ALEX_ACCESS_PASSWORD_HASH` e `ALEX_SESSION_SIGNING_KEY` já são exigidas pelo serviço em execução, porque `/health` responde e o login administrativo já existia.
+
+### 9.2 Pesquisa 502
+
+A correção do PR #157 está na `main`, mas a produção ainda executa o parser antigo, então o 502 público continua até o deploy.
+
+Nesta rechecagem, o DuckDuckGo passou a devolver HTTP 202 e `anomaly.js` também no endpoint Lite, e o HTML clássico só respondeu com resultados quando o `User-Agent` parecia um navegador. Pouco depois, os dois endpoints DuckDuckGo passaram a recusar também esse agente. `search_web` agora:
+
+- envia cabeçalhos de navegador;
+- tenta o HTML clássico, depois o Lite;
+- trata HTTP 202 e página de desafio como falha e segue para o próximo endpoint;
+- usa o HTML do Bing como fallback e decodifica o parâmetro `u=a1...` para a URL real.
+
+Teste local depois dessa mudança: `GET /api/search?q=Render%20PostgreSQL` no servidor local devolveu resultados reais. Isso ainda precisa ser repetido em produção depois do deploy. O IP do Render pode receber bloqueio diferente.
+
+### 9.3 Isolamento do PR #155
+
+O PR #155 continua aberto, em draft, no commit `1bbd2c1d64131e5c6e2e5625cf162203b685e3ee`. A revalidação encontrou o mesmo bloqueio:
+
+- `user_accounts.py` define `_HASher` e chama `_Hasher.hash` / `_Hasher.verify`. Cadastro e login quebram com `NameError`.
+- As rotas `/api/account/*` existem só nessa branch. A `main` não as expõe.
+- A persistência da `main` continua com `owner_id = 'owner'` em 39 pontos de `servidor.py`.
+- O frontend da `main` não envia `X-Alex-User-Session`.
+
+O PR #155 **não deve ser mesclado**. Isolamento entre duas contas ainda não foi demonstrado.
