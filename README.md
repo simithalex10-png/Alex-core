@@ -144,11 +144,14 @@ Depois de baixar o modelo, o chat local pode funcionar sem internet. O desempenh
 
 O upload autenticado em `POST /api/files` continua gravando o arquivo original. Depois do armazenamento, o servidor tenta extrair texto real de TXT, Markdown, JSON, CSV, PDF, DOCX, XLSX, PPTX e ZIP com esses formatos internos. Imagens PNG/JPEG/WebP só entram na busca quando o Tesseract OCR está instalado no servidor; sem OCR o arquivo permanece salvo e a extração fica marcada como indisponível. Formatos Office legados `.doc`, `.xls` e `.ppt` são armazenados, mas não geram texto inventado. A pesquisa da biblioteca (`GET /api/files?q=`) passa a considerar o texto extraído, além do nome e da pasta. `GET /api/omnibrain/knowledge?q=` ranqueia documentos indexados e o texto extraído dos arquivos.
 
+A página **Base de conhecimento** usa `GET/POST/DELETE /api/knowledge`. Aceita PDF, DOCX, XLSX, CSV, PPTX e imagens PNG/JPEG/WebP, extrai o texto real, guarda versões e detecta conflitos somente quando os textos extraídos divergem. Sem documentos gravados, a biblioteca permanece vazia. Documentos sem setor ficam visíveis a sessões autenticadas; documentos com setor só aparecem para membros reais desse setor e para a Administração.
+
 ## Arquivos
 
 - `index.html`: interface e lógica do navegador.
 - `servidor.py`: API HTTP, autenticação Argon2id, sessões assinadas e roteamento dos modelos.
-- `knowledge_core.py`: extração real de texto, normalização e ranqueamento lexical.
+- `knowledge_core.py`: extração real de texto, normalização, ranqueamento lexical e detecção de conflito.
+- `knowledge_library.py`: biblioteca da base de conhecimento, versões e acesso por setor.
 - `alex-avatar.svg`: avatar vetorial.
 - `app.webmanifest` e `sw.js`: instalação PWA e cache da interface.
 - `render.yaml`: definição do serviço Render.

@@ -2560,7 +2560,7 @@ body:before{display:none!important}
   box-shadow:0 8px 18px rgba(238,77,45,.22)!important;
 }
 .brand strong,.top h1,.dashboard-welcome h2,.dashboard-panel h3,.coming-soon h2,
-.projects-toolbar h2,.memory-toolbar h2,.files-toolbar h2,.agenda-toolbar h2,
+.projects-toolbar h2,.memory-toolbar h2,.files-toolbar h2,.agenda-toolbar h2,.knowledge-workspace .files-toolbar h2,
 .settings-preference h3,.auth-card h2,.auth-art h2,.admin-section-title h3,
 .projects-editor-heading h3,.memory-editor-heading h3,.agenda-editor-heading h3,
 .projects-item h3,.agenda-item h3,.panel h2,.panel h3{
