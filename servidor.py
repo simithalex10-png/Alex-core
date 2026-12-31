@@ -2957,6 +2957,9 @@ def main():
 
     signal.signal(signal.SIGTERM, shutdown)
     signal.signal(signal.SIGINT, shutdown)
+    backup_tools = database_backup.client_tool_status()
+    print("[ALEX BACKUP] pg_dump=" + str(backup_tools.get("pg_dump") or "indisponível") +
+          "; pg_restore=" + str(backup_tools.get("pg_restore") or "indisponível"), flush=True)
     print("ALEX CORE iniciado em " + host + ":" + str(port))
     try:
         server.serve_forever()
