@@ -508,6 +508,9 @@ def ensure_db_schema():
                 content BYTEA NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 PRIMARY KEY(owner_id, id)
             )""",
+            "ALTER TABLE alex_files ADD COLUMN IF NOT EXISTS extracted_text TEXT NULL",
+            "ALTER TABLE alex_files ADD COLUMN IF NOT EXISTS extraction_status TEXT NOT NULL DEFAULT 'pending'",
+            "ALTER TABLE alex_files ADD COLUMN IF NOT EXISTS extraction_detail TEXT NOT NULL DEFAULT ''",
             "CREATE INDEX IF NOT EXISTS alex_files_recent ON alex_files(owner_id, folder, created_at DESC)",
             """CREATE TABLE IF NOT EXISTS alex_agenda_items (
                 id TEXT NOT NULL, owner_id TEXT NOT NULL, title TEXT NOT NULL,
@@ -550,7 +553,29 @@ def search_knowledge_documents(query, limit=8):
         cur.execute("""SELECT id, title, content, source, created_at, updated_at
             FROM alex_knowledge_documents WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 500""", ("owner",))
         rows = cur.fetchall()
-    ranked = knowledge_core.rank_documents(query, rows, limit)
+    combined = list(rows)
+    seen = {knowledge_core.normalize_document(row["content"])["digest"] for row in rows if str(row.get("content") or "").strip()}
+    try:
+        backfill_pending_file_extractions(limit=3)
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT id, file_name, extracted_text, extraction_status, created_at
+                FROM alex_files WHERE owner_id=%s AND COALESCE(extracted_text,'') <> ''
+                ORDER BY created_at DESC LIMIT 500""", ("owner",))
+            for item in cur.fetchall():
+                try:
+                    digest = knowledge_core.normalize_document(item["extracted_text"])["digest"]
+                except ValueError:
+                    continue
+                if digest in seen:
+                    continue
+                seen.add(digest)
+                combined.append({
+                    "id": item["id"], "title": item["file_name"], "content": item["extracted_text"],
+                    "source": "file:" + item["id"], "updated_at": item["created_at"],
+                })
+    except Exception as exc:
+        print("[ALEX CORE] Arquivos extraídos indisponíveis na pesquisa: " + type(exc).__name__)
+    ranked = knowledge_core.rank_documents(query, combined, limit)
     return [{"id": row["id"], "title": row["title"], "content": row["content"][:3000],
              "source": row["source"], "updated_at": row["updated_at"]} for row in ranked]
 
@@ -878,26 +903,68 @@ def db_save_file(file_name, mime_type, folder, content):
                 VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                 (file_id, "owner", file_name, mime_type, folder, len(raw), digest,
                  stored["backend"], stored["object_key"], stored["content"]))
-            return cur.fetchone()["id"]
+            saved_id = cur.fetchone()["id"]
     except Exception:
         try:
             asset_storage.delete(stored["backend"], stored["object_key"])
         except Exception:
             pass
         raise
+    persist_file_extraction(saved_id, file_name, mime_type, raw)
+    return saved_id
+
+
+def persist_file_extraction(file_id, file_name, mime_type, raw):
+    """Indexa somente texto realmente extraído. Falha de extração não apaga o arquivo."""
+    result = knowledge_core.extract_document(file_name, mime_type, raw)
+    extracted = result["text"] if result.get("status") == "extracted" else ""
+    try:
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""UPDATE alex_files
+                SET extracted_text=%s, extraction_status=%s, extraction_detail=%s
+                WHERE id=%s AND owner_id=%s""",
+                (extracted or None, result.get("status") or "failed", str(result.get("detail") or "")[:300],
+                 file_id, "owner"))
+        if extracted:
+            save_knowledge_document(file_name, extracted, "file:" + str(file_id))
+    except Exception as exc:
+        print("[ALEX FILES] Extração persistida com falha: " + type(exc).__name__)
+    return result
+
+
+def backfill_pending_file_extractions(limit=3):
+    """Reprocessa arquivos antigos ainda sem extração, sem apagar o original."""
+    ensure_db_schema()
+    limit = max(1, min(10, int(limit)))
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,file_name,mime_type,storage_backend,object_key,content
+            FROM alex_files WHERE owner_id=%s AND COALESCE(extraction_status,'pending')='pending'
+            ORDER BY created_at DESC LIMIT %s""", ("owner", limit))
+        pending = cur.fetchall()
+    for item in pending:
+        try:
+            raw = asset_storage.get(item["storage_backend"], item["object_key"], item["content"])
+            persist_file_extraction(item["id"], item["file_name"], item["mime_type"], raw)
+        except Exception as exc:
+            print("[ALEX FILES] Reindexação pendente falhou: " + type(exc).__name__)
 
 
 def db_list_files(search="", folder=""):
     ensure_db_schema()
     search = str(search or "").strip()[:120]
     folder = str(folder or "").strip()[:60]
+    try:
+        backfill_pending_file_extractions(limit=3)
+    except Exception as exc:
+        print("[ALEX FILES] Backfill de extração indisponível: " + type(exc).__name__)
     with db_connect() as conn, conn.cursor() as cur:
-        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,storage_backend,created_at
+        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,storage_backend,created_at,
+                extraction_status,extraction_detail
             FROM alex_files WHERE owner_id=%s
-            AND (%s='' OR file_name ILIKE %s OR folder ILIKE %s)
+            AND (%s='' OR file_name ILIKE %s OR folder ILIKE %s OR COALESCE(extracted_text,'') ILIKE %s)
             AND (%s='' OR folder=%s)
             ORDER BY created_at DESC LIMIT 200""",
-            ("owner", search, "%" + search + "%", "%" + search + "%", folder, folder))
+            ("owner", search, "%" + search + "%", "%" + search + "%", "%" + search + "%", folder, folder))
         return cur.fetchall()
 
 
