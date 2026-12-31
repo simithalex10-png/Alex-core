@@ -51,6 +51,13 @@ try {
           tab + " workspace must require administrative authentication");
       } else {
         await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
+        if (tab === "diagnostics") {
+          await mobile.locator("#diagnosticsSteps .diagnostics-step").first().waitFor({ state: "visible" });
+          assert.equal(await mobile.locator("#diagnosticsSteps .diagnostics-step").count(), 10,
+            "diagnostics must render the 10 operational steps");
+          assert.equal(await mobile.getByText("1.846").count(), 0,
+            "diagnostics must not invent mockup figures");
+        }
       }
     }
     await checkResponsive(mobile, "mobile page " + tab);

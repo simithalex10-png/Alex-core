@@ -166,6 +166,7 @@ API_ROUTE_METHODS = {
     "/api/account/register": {"POST"},
     "/api/account/login": {"POST"},
     "/api/account/logout": {"POST"},
+    "/api/diagnostics": {"GET"},
 }
 
 
@@ -630,6 +631,303 @@ def list_provider_telemetry(limit=20):
             http_status, input_tokens, output_tokens, error_category
             FROM alex_provider_telemetry ORDER BY occurred_at DESC LIMIT %s""", (limit,))
         return cur.fetchall()
+
+
+DIAGNOSIS_CHARACTER_ID = "alex-core-default"
+DIAGNOSIS_STEP_TITLES = (
+    (1, "nucleo", "Núcleo da aplicação"),
+    (2, "sessao", "Sessão e isolamento"),
+    (3, "postgresql", "PostgreSQL"),
+    (4, "conversas", "Conversas"),
+    (5, "projetos", "Projetos"),
+    (6, "memoria", "Memória"),
+    (7, "arquivos", "Arquivos"),
+    (8, "agenda", "Agenda"),
+    (9, "agentes", "Agentes e worker"),
+    (10, "provedores", "Provedores de IA"),
+)
+
+
+def _diagnosis_label(value, fallback="Registro"):
+    text = str(value or "").strip()
+    return text[:80] if text else fallback
+
+
+def _diagnosis_step(number, key, title, status, summary, records=None, count=None, empty=False):
+    payload = {
+        "number": number,
+        "id": key,
+        "title": title,
+        "status": status,
+        "summary": summary,
+        "empty": bool(empty),
+        "records": list(records or []),
+    }
+    if count is not None:
+        payload["count"] = int(count)
+    return payload
+
+
+def _diagnosis_auth_required(number, key, title):
+    return _diagnosis_step(
+        number, key, title, "auth_required",
+        "Entre na Administração ou na sua conta para consultar este passo.",
+        empty=True,
+    )
+
+
+def _diagnosis_unavailable(number, key, title, summary):
+    return _diagnosis_step(number, key, title, "unavailable", summary, empty=True)
+
+
+def _diagnosis_error(number, key, title, summary):
+    return _diagnosis_step(number, key, title, "error", summary, empty=True)
+
+
+def _probe_database():
+    configured = bool(os.environ.get("DATABASE_URL", "").strip())
+    if not configured:
+        return False, False
+    try:
+        ensure_db_schema()
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT 1")
+            return True, cur.fetchone() is not None
+    except Exception as db_error:
+        print("[ALEX CORE] Verificação PostgreSQL falhou: " + type(db_error).__name__)
+        return True, False
+
+
+def build_operational_diagnosis(session):
+    """Monta o diagnóstico em 10 passos só com dados reais já existentes."""
+    session = session or {}
+    kind = str(session.get("kind") or "anonymous")
+    authenticated = kind in ("admin", "account")
+    admin = kind == "admin"
+    steps = []
+
+    steps.append(_diagnosis_step(
+        1, "nucleo", "Núcleo da aplicação", "ok",
+        "O processo HTTP respondeu. Serviço: ALEX CORE.",
+        records=[{"label": "GET /health", "detail": "status ok"}],
+    ))
+
+    if not authenticated:
+        steps.append(_diagnosis_auth_required(2, "sessao", "Sessão e isolamento"))
+    elif kind == "account":
+        username = _diagnosis_label(session.get("username"), "conta")
+        steps.append(_diagnosis_step(
+            2, "sessao", "Sessão e isolamento", "ok",
+            "Conta autenticada: " + username + ". Os dados privados ficam no escopo desta conta.",
+            records=[{"label": username, "detail": "X-Alex-User-Session"}],
+        ))
+    else:
+        steps.append(_diagnosis_step(
+            2, "sessao", "Sessão e isolamento", "ok",
+            "Sessão administrativa ativa. Os dados privados usam o escopo do proprietário.",
+            records=[{"label": "Administração", "detail": "X-Alex-Session"}],
+        ))
+
+    database_configured, database_connected = (False, False)
+    if authenticated:
+        database_configured, database_connected = _probe_database()
+        if not database_configured:
+            steps.append(_diagnosis_unavailable(
+                3, "postgresql", "PostgreSQL",
+                "DATABASE_URL não está configurada neste processo.",
+            ))
+        elif database_connected:
+            steps.append(_diagnosis_step(
+                3, "postgresql", "PostgreSQL", "ok",
+                "O banco respondeu à verificação SELECT 1.",
+                records=[{"label": "PostgreSQL", "detail": "conectado"}],
+            ))
+        else:
+            steps.append(_diagnosis_error(
+                3, "postgresql", "PostgreSQL",
+                "DATABASE_URL está configurada, mas o banco não respondeu.",
+            ))
+    else:
+        steps.append(_diagnosis_auth_required(3, "postgresql", "PostgreSQL"))
+
+    data_ready = authenticated and database_connected
+
+    def fill_list_step(number, key, title, loader, label_of, empty_summary, limit_note):
+        if not authenticated:
+            return _diagnosis_auth_required(number, key, title)
+        if not data_ready:
+            return _diagnosis_unavailable(
+                number, key, title,
+                "Sem PostgreSQL conectado não há registros reais para este passo.",
+            )
+        try:
+            items = list(loader() or [])
+        except Exception as exc:
+            print("[ALEX CORE] Diagnóstico " + key + " falhou: " + type(exc).__name__)
+            return _diagnosis_error(number, key, title, "Não foi possível ler os registros deste passo.")
+        if not items:
+            return _diagnosis_step(number, key, title, "empty", empty_summary, count=0, empty=True)
+        records = [{"label": label_of(item)} for item in items[:8]]
+        summary = str(len(items)) + " registro(s) reais. " + limit_note
+        return _diagnosis_step(number, key, title, "ok", summary, records=records, count=len(items))
+
+    steps.append(fill_list_step(
+        4, "conversas", "Conversas",
+        lambda: db_list_conversations(DIAGNOSIS_CHARACTER_ID),
+        lambda item: _diagnosis_label(item.get("title"), "Conversa"),
+        "Nenhuma conversa persistida para o personagem padrão.",
+        "A listagem cobre as 50 conversas mais recentes.",
+    ))
+    steps.append(fill_list_step(
+        5, "projetos", "Projetos",
+        db_list_projects,
+        lambda item: _diagnosis_label(item.get("name"), "Projeto"),
+        "Nenhum projeto persistido neste escopo.",
+        "A listagem cobre até 200 projetos.",
+    ))
+    steps.append(fill_list_step(
+        6, "memoria", "Memória",
+        lambda: db_list_memories(DIAGNOSIS_CHARACTER_ID),
+        lambda item: _diagnosis_label(item.get("content"), "Memória"),
+        "Nenhuma memória ativa para o personagem padrão.",
+        "A listagem cobre até 100 memórias ativas.",
+    ))
+    steps.append(fill_list_step(
+        7, "arquivos", "Arquivos",
+        db_list_files,
+        lambda item: _diagnosis_label(item.get("file_name"), "Arquivo"),
+        "Nenhum arquivo persistido neste escopo.",
+        "A listagem cobre até 200 arquivos.",
+    ))
+    steps.append(fill_list_step(
+        8, "agenda", "Agenda",
+        db_list_agenda,
+        lambda item: _diagnosis_label(item.get("title"), "Compromisso"),
+        "Nenhum compromisso persistido neste escopo.",
+        "A listagem cobre até 300 itens da agenda.",
+    ))
+
+    if not authenticated:
+        steps.append(_diagnosis_auth_required(9, "agentes", "Agentes e worker"))
+    elif not admin:
+        steps.append(_diagnosis_unavailable(
+            9, "agentes", "Agentes e worker",
+            "Agentes e o worker continuam no escopo administrativo. Esta conta não recebe esses registros.",
+        ))
+    elif not data_ready:
+        steps.append(_diagnosis_unavailable(
+            9, "agentes", "Agentes e worker",
+            "Sem PostgreSQL conectado não há heartbeat nem tarefas reais.",
+        ))
+    else:
+        try:
+            workers = agent_store.list_worker_heartbeats(stale_after_seconds=45, limit=20)
+            tasks = agent_store.list_tasks()
+            agents = agent_store.list_agents()
+            alive = [worker for worker in workers if worker.get("alive")]
+            records = []
+            for worker in workers[:5]:
+                records.append({
+                    "label": _diagnosis_label(worker.get("worker_id"), "worker"),
+                    "detail": "vivo" if worker.get("alive") else _diagnosis_label(worker.get("status"), "registrado"),
+                })
+            for task in tasks[:5]:
+                records.append({
+                    "label": _diagnosis_label(task.get("title"), "Tarefa"),
+                    "detail": _diagnosis_label(task.get("status"), "sem status"),
+                })
+            if not workers and not tasks and not agents:
+                steps.append(_diagnosis_step(
+                    9, "agentes", "Agentes e worker", "empty",
+                    "Nenhum agente, heartbeat ou tarefa persistidos.",
+                    count=0, empty=True,
+                ))
+            else:
+                summary = (
+                    str(len(agents)) + " agente(s), "
+                    + str(len(alive)) + " heartbeat(s) ativo(s), "
+                    + str(len(tasks)) + " tarefa(s) listada(s)."
+                )
+                steps.append(_diagnosis_step(
+                    9, "agentes", "Agentes e worker", "ok", summary,
+                    records=records, count=len(tasks),
+                ))
+        except Exception as exc:
+            print("[ALEX CORE] Diagnóstico de agentes falhou: " + type(exc).__name__)
+            steps.append(_diagnosis_error(
+                9, "agentes", "Agentes e worker",
+                "O armazenamento dos agentes está indisponível.",
+            ))
+
+    if not authenticated:
+        steps.append(_diagnosis_auth_required(10, "provedores", "Provedores de IA"))
+    elif not admin:
+        steps.append(_diagnosis_unavailable(
+            10, "provedores", "Provedores de IA",
+            "A configuração dos provedores e a telemetria exigem sessão administrativa.",
+        ))
+    else:
+        try:
+            models = []
+            local = False
+            try:
+                models = [item.get("name") for item in ollama_request("/api/tags", timeout=3).get("models", []) if item.get("name")]
+                local = True
+            except Exception:
+                models, local = [], False
+            providers = [{"id": "local", "label": "Ollama local", "configured": local}] + configured_providers()
+            configured = [item for item in providers if item.get("configured")]
+            records = [{
+                "label": _diagnosis_label(item.get("label") or item.get("id"), "Provedor"),
+                "detail": "chave ou runtime detectado" if item.get("configured") else "não configurado",
+            } for item in providers]
+            telemetry = []
+            telemetry_error = False
+            if database_connected:
+                try:
+                    telemetry = list(list_provider_telemetry(20) or [])
+                except Exception as exc:
+                    telemetry_error = True
+                    print("[ALEX CORE] Telemetria do diagnóstico indisponível: " + type(exc).__name__)
+            for row in telemetry[:5]:
+                records.append({
+                    "label": _diagnosis_label(row.get("provider"), "Provedor") + " · " + _diagnosis_label(row.get("model"), "modelo"),
+                    "detail": _diagnosis_label(row.get("result"), "resultado não informado"),
+                })
+            if not configured and not telemetry:
+                summary = "Nenhuma chave de provedor detectada e nenhuma chamada registrada."
+                if telemetry_error:
+                    summary = "Nenhuma chave de provedor detectada. A telemetria não pôde ser lida."
+                steps.append(_diagnosis_step(
+                    10, "provedores", "Provedores de IA", "empty", summary,
+                    records=records, count=0, empty=True,
+                ))
+            else:
+                summary = str(len(configured)) + " provedor(es) com chave ou runtime detectado."
+                if telemetry:
+                    summary += " " + str(len(telemetry)) + " chamada(s) recentes na telemetria."
+                elif database_connected and not telemetry_error:
+                    summary += " Nenhuma chamada registrada na telemetria."
+                elif not database_connected:
+                    summary += " Telemetria indisponível sem PostgreSQL conectado."
+                steps.append(_diagnosis_step(
+                    10, "provedores", "Provedores de IA", "ok", summary,
+                    records=records, count=len(configured),
+                ))
+        except Exception as exc:
+            print("[ALEX CORE] Diagnóstico de provedores falhou: " + type(exc).__name__)
+            steps.append(_diagnosis_error(
+                10, "provedores", "Provedores de IA",
+                "Não foi possível ler a configuração dos provedores.",
+            ))
+
+    return {
+        "ok": True,
+        "steps": steps,
+        "step_count": len(steps),
+        "session": kind,
+        "invented": False,
+    }
 
 
 DATA_OWNER = contextvars.ContextVar("alex_data_owner", default="owner")
@@ -1817,6 +2115,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json(401, {"error": "Acesso protegido. Digite a senha privada configurada no servidor."})
         return False
 
+    def handle_diagnostics(self):
+        user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
+        session = {"kind": "anonymous"}
+        if user_token:
+            account = user_accounts.authenticate(user_token)
+            if not account:
+                self.send_json(401, {"error": "Sessão da conta inválida ou expirada."})
+                return
+            DATA_OWNER.set(account["id"])
+            session = {"kind": "account", "username": account.get("username") or ""}
+        else:
+            session_token = self.headers.get("X-Alex-Session", "")
+            signing_secret = admin_session_signing_secret()
+            if session_token and signing_secret and validate_admin_session_token(session_token, signing_secret):
+                DATA_OWNER.set("owner")
+                session = {"kind": "admin"}
+        self.send_json(200, build_operational_diagnosis(session))
+
     def require_data_access(self):
         """Aceita sessão de conta ou sessão administrativa e fixa o dono dos dados."""
         user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
@@ -1936,6 +2252,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/health":
             self.send_json(200, public_health_payload())
+            return
+        if path == "/api/diagnostics":
+            self.handle_diagnostics()
             return
         if path == "/api/admin/database/backup":
             self.handle_database_backup()
