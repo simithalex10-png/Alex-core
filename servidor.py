@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """ALEX CORE: servidor web leve com provedores online e Ollama local."""
 import hmac
+import base64
+import base64 as base64lib
 import hashlib
 import ipaddress
 import json
@@ -80,6 +82,7 @@ def resolve_static_asset(path):
 OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
 MAX_UPLOAD_BODY = 12_000_000
+MAX_FILE_BYTES = 8 * 1024 * 1024
 CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
@@ -344,7 +347,16 @@ def ensure_db_schema():
                 CHECK (status IN ('active', 'paused', 'completed', 'archived')),
                 CHECK (priority IN ('low', 'normal', 'high'))
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_projects_recent ON alex_projects(owner_id, updated_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_projects_recent ON alex_projects(owner_id, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_files (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL, folder TEXT NOT NULL DEFAULT 'Geral',
+                byte_size BIGINT NOT NULL, sha256 TEXT NOT NULL,
+                storage_backend TEXT NOT NULL DEFAULT 'postgres', object_key TEXT NULL,
+                content BYTEA NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, id)
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_files_recent ON alex_files(owner_id, folder, created_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -641,6 +653,110 @@ def db_delete_project(project_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM alex_projects WHERE id=%s AND owner_id=%s", (project_id, "owner"))
+        return cur.rowcount > 0
+
+
+FILE_MIME_BY_EXTENSION = {
+    ".pdf": {"application/pdf"},
+    ".txt": {"text/plain"},
+    ".md": {"text/markdown", "text/plain"},
+    ".csv": {"text/csv", "application/csv", "text/plain"},
+    ".json": {"application/json", "text/plain"},
+    ".doc": {"application/msword", "application/octet-stream"},
+    ".docx": {"application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/octet-stream"},
+    ".xls": {"application/vnd.ms-excel", "application/octet-stream"},
+    ".xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/octet-stream"},
+    ".ppt": {"application/vnd.ms-powerpoint", "application/octet-stream"},
+    ".pptx": {"application/vnd.openxmlformats-officedocument.presentationml.presentation", "application/octet-stream"},
+    ".zip": {"application/zip", "application/x-zip-compressed", "application/octet-stream"},
+    ".png": {"image/png"},
+    ".jpg": {"image/jpeg"},
+    ".jpeg": {"image/jpeg"},
+    ".webp": {"image/webp"},
+}
+
+
+def normalize_file_metadata(file_name, mime_type, folder="Geral", byte_size=0):
+    raw_name = str(file_name or "").replace("\\", "/").split("/")[-1].strip()
+    safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", raw_name)[:120].strip(" .")
+    if not safe_name:
+        raise ValueError("Informe um nome de arquivo válido.")
+    extension = Path(safe_name).suffix.lower()
+    allowed_mimes = FILE_MIME_BY_EXTENSION.get(extension)
+    mime_type = str(mime_type or "").split(";", 1)[0].strip().lower()
+    if not allowed_mimes or mime_type not in allowed_mimes:
+        raise ValueError("Formato não permitido. Envie PDF, documentos Office, CSV, TXT, ZIP ou imagens PNG/JPEG/WebP.")
+    if not isinstance(byte_size, int) or byte_size <= 0 or byte_size > MAX_FILE_BYTES:
+        raise ValueError("Cada arquivo deve ter entre 1 byte e 8 MB.")
+    safe_folder = re.sub(r"[^A-Za-z0-9 _-]", "_", str(folder or "Geral").strip())[:60].strip() or "Geral"
+    return safe_name, mime_type, safe_folder
+
+
+def db_save_file(file_name, mime_type, folder, content):
+    raw = bytes(content or b"")
+    file_name, mime_type, folder = normalize_file_metadata(file_name, mime_type, folder, len(raw))
+    ensure_db_schema()
+    backend = os.environ.get("ALEX_ASSET_STORAGE_BACKEND", "postgres").strip().lower()
+    if backend != "s3":
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""SELECT COALESCE(SUM(byte_size),0) AS total FROM alex_files
+                WHERE owner_id=%s AND storage_backend='postgres'""", ("owner",))
+            total = int(cur.fetchone()["total"])
+        if total + len(raw) > 128 * 1024 * 1024:
+            raise ValueError("Armazenamento PostgreSQL atingiu o limite seguro de 128 MB. Configure S3 compatível.")
+    file_id = str(uuid.uuid4())
+    digest = hashlib.sha256(raw).hexdigest()
+    stored = asset_storage.put(file_id, raw, mime_type, digest)
+    try:
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("""INSERT INTO alex_files
+                (id,owner_id,file_name,mime_type,folder,byte_size,sha256,storage_backend,object_key,content)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                (file_id, "owner", file_name, mime_type, folder, len(raw), digest,
+                 stored["backend"], stored["object_key"], stored["content"]))
+            return cur.fetchone()["id"]
+    except Exception:
+        try:
+            asset_storage.delete(stored["backend"], stored["object_key"])
+        except Exception:
+            pass
+        raise
+
+
+def db_list_files(search="", folder=""):
+    ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    folder = str(folder or "").strip()[:60]
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,storage_backend,created_at
+            FROM alex_files WHERE owner_id=%s
+            AND (%s='' OR file_name ILIKE %s OR folder ILIKE %s)
+            AND (%s='' OR folder=%s)
+            ORDER BY created_at DESC LIMIT 200""",
+            ("owner", search, "%" + search + "%", "%" + search + "%", folder, folder))
+        return cur.fetchall()
+
+
+def db_get_file(file_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,file_name,mime_type,folder,byte_size,sha256,
+            storage_backend,object_key,content,created_at
+            FROM alex_files WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+        return cur.fetchone()
+
+
+def db_delete_file(file_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT storage_backend,object_key FROM alex_files
+            WHERE id=%s AND owner_id=%s""", (file_id, "owner"))
+        item = cur.fetchone()
+    if not item:
+        return False
+    asset_storage.delete(item["storage_backend"], item["object_key"])
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_files WHERE id=%s AND owner_id=%s", (file_id, "owner"))
         return cur.rowcount > 0
 
 def db_list_characters():
@@ -1011,6 +1127,43 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 print("[ALEX LIVE] Catálogo de vozes indisponível: " + type(exc).__name__, flush=True)
                 self.send_json(200, {"voices": live_voice.FEMALE_CORE_VOICES, "provider": "Gemini Live", "fallback": True})
+            return
+        if path == "/api/files/download":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            file_id = query.get("id", [""])[0][:100]
+            if not file_id:
+                self.send_json(400, {"error": "Informe o identificador do arquivo."})
+                return
+            try:
+                item = db_get_file(file_id)
+                if not item:
+                    self.send_json(404, {"error": "Arquivo não encontrado."})
+                    return
+                raw = asset_storage.get(item["storage_backend"], item["object_key"], item["content"])
+                self.send_response(200)
+                self.send_header("Content-Type", item["mime_type"])
+                self.send_header("Content-Length", str(len(raw)))
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(item["file_name"], safe=""))
+                self.send_header("Cache-Control", "private, no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(raw)
+            except Exception as exc:
+                print("[ALEX FILES] Download falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível baixar o arquivo privado."})
+            return
+        if path == "/api/files":
+            if not self.require_access():
+                return
+            query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            try:
+                self.send_json(200, {"files": db_list_files(query.get("q", [""])[0], query.get("folder", [""])[0])})
+            except Exception as exc:
+                print("[ALEX FILES] Listagem falhou: " + type(exc).__name__)
+                self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
             return
         if path == "/api/creative/assets":
             if not self.require_access():
@@ -1596,7 +1749,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1613,6 +1766,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_memory(item_id)
             elif path == "/api/projects":
                 deleted = db_delete_project(item_id)
+            elif path == "/api/files":
+                deleted = db_delete_file(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
                     self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
@@ -1713,14 +1868,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
         if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
@@ -1735,7 +1890,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path == "/api/creative/assets" else MAX_BODY))
+        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/creative/assets", "/api/files") else MAX_BODY))
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
@@ -2335,6 +2490,22 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)[:200]})
                     return
                 self.send_json(201, {"ok": True, "id": project_id})
+                return
+            if request_path == "/api/files":
+                encoded = str(data.get("content_base64") or "")
+                if not encoded or len(encoded) > ((MAX_FILE_BYTES + 2) // 3) * 4 + 8:
+                    self.send_json(400, {"error": "O conteúdo do arquivo está vazio ou excede 8 MB."})
+                    return
+                try:
+                    raw_file = base64lib.b64decode(encoded, validate=True)
+                    if len(raw_file) > MAX_FILE_BYTES:
+                        raise ValueError("Cada arquivo pode ter no máximo 8 MB.")
+                    file_id = db_save_file(data.get("file_name", ""), data.get("mime_type", ""),
+                                           data.get("folder", "Geral"), raw_file)
+                except (ValueError, base64lib.binascii.Error) as exc:
+                    self.send_json(400, {"error": str(exc)[:200] or "Arquivo inválido."})
+                    return
+                self.send_json(201, {"ok": True, "id": file_id})
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(
