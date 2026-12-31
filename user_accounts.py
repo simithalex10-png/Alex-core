@@ -155,7 +155,8 @@ def authenticate(token):
 
 
 def revoke(token):
-    if not isinstance(token, str) or len(token) > 2048:
+    # Entradas vazias ou obviamente inválidas não devem exigir conexão ao banco.
+    if not isinstance(token, str) or not token or len(token) > 2048 or token.count(".") != 1:
         return False
     token_hash = hashlib.sha256(token.encode()).hexdigest()
     ensure_schema()
