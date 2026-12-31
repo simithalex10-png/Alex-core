@@ -12,10 +12,11 @@ DEFAULT_MODEL = "gemini-3.8-flash-tts"
 DEFAULT_FALLBACK_MODEL = "gemini-2.5-flash-preview-tts"
 FALLBACK_VOICE = "Achernar"
 SUPPORTED_PREBUILT_VOICES = (
-    "Achernar", "Achird", "Algenib", "Aoede", "Autonoe", "Callirrhoe",
-    "Despina", "Erinome", "Fenrir", "Gacrux", "Kore", "Leda",
-    "Orus", "Puck", "Schedar", "Sulafat", "Umbriel", "Vindemiatrix",
-    "Zephyr", "Zubenelgenubi",
+    "Achernar", "Achird", "Algenib", "Algieba", "Alnilam", "Aoede",
+    "Autonoe", "Callirrhoe", "Charon", "Despina", "Enceladus", "Erinome",
+    "Fenrir", "Gacrux", "Iapetus", "Kore", "Laomedeia", "Leda",
+    "Orus", "Puck", "Pulcherrima", "Rasalgethi", "Sadachbia", "Sadaltager",
+    "Schedar", "Sulafat", "Umbriel", "Vindemiatrix", "Zephyr", "Zubenelgenubi",
 )
 VOICE_STYLE = (
     "Natural, intimate Brazilian Portuguese conversation with relaxed medium pacing, clear articulation, "
