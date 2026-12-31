@@ -2,6 +2,7 @@
 """ALEX CORE: servidor web leve com provedores online e Ollama local."""
 import hmac
 import base64
+import base64 as base64lib
 import hashlib
 import ipaddress
 import json
@@ -2496,12 +2497,12 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": "O conteúdo do arquivo está vazio ou excede 8 MB."})
                     return
                 try:
-                    raw_file = base64.b64decode(encoded, validate=True)
+                    raw_file = base64lib.b64decode(encoded, validate=True)
                     if len(raw_file) > MAX_FILE_BYTES:
                         raise ValueError("Cada arquivo pode ter no máximo 8 MB.")
                     file_id = db_save_file(data.get("file_name", ""), data.get("mime_type", ""),
                                            data.get("folder", "Geral"), raw_file)
-                except (ValueError, base64.binascii.Error) as exc:
+                except (ValueError, base64lib.binascii.Error) as exc:
                     self.send_json(400, {"error": str(exc)[:200] or "Arquivo inválido."})
                     return
                 self.send_json(201, {"ok": True, "id": file_id})
