@@ -403,6 +403,16 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(max-width:430px){
  .nav button{font-size:10px!important;line-height:1.15}
 }
+.incidents-filters{grid-template-columns:minmax(180px,1fr) 180px 190px auto}
+.agenda-chip.status-open{color:#fdba74;background:rgba(249,115,22,.1)}
+.agenda-chip.status-investigating{color:#93c5fd;background:rgba(59,130,246,.12)}
+.agenda-chip.status-resolved{color:#86efac;background:rgba(34,197,94,.1)}
+.agenda-chip.status-closed{color:#cbd5e1;background:#202b39}
+.agenda-chip.severity-low{color:#cbd5e1}
+.agenda-chip.severity-medium{color:#fdba74}
+.agenda-chip.severity-high{color:#fca5a5;background:rgba(239,68,68,.1)}
+.agenda-chip.severity-critical{color:#fecaca;background:rgba(185,28,28,.28)}
+@media(max-width:760px){.incidents-filters{grid-template-columns:1fr 1fr}.incidents-filters input:first-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -562,7 +572,36 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="training-list" id="trainingList" aria-live="polite"><div class="training-empty"><strong>Nenhum treinamento registrado</strong><p>Cadastre um curso ou trilha para acompanhar progresso e conclusão. Nada é preenchido automaticamente.</p></div></div>
  </div>
 </section>
-<section class="page" id="incidents" aria-label="Ocorrências"><article class="dashboard-panel coming-soon"><span class="coming-icon">!</span><h2>Ocorrências</h2><p>Não há registro de ocorrências neste núcleo. A lista só aparecerá quando o backend passar a gravar esses eventos.</p><span class="coming-status">EM BREVE</span></article></section>
+<section class="page" id="incidents" aria-label="Ocorrências">
+ <div class="agenda-workspace incidents-workspace">
+  <div class="agenda-toolbar">
+   <div><span class="dashboard-section-kicker">OPERAÇÃO · REGISTROS</span><h2>Ocorrências</h2><p>Registre e acompanhe somente eventos reais persistidos no PostgreSQL.</p></div>
+   <div class="agenda-toolbar-actions"><button class="dashboard-primary" id="incidentsNewButton" type="button">＋ Nova ocorrência</button></div>
+  </div>
+  <div class="agenda-filters incidents-filters">
+   <input id="incidentsSearch" type="search" placeholder="Pesquisar ocorrências..." aria-label="Pesquisar ocorrências">
+   <select id="incidentsStatusFilter" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="open">Abertas</option><option value="investigating">Em análise</option><option value="resolved">Resolvidas</option><option value="closed">Encerradas</option></select>
+   <select id="incidentsSeverityFilter" aria-label="Filtrar por gravidade"><option value="">Todas as gravidades</option><option value="low">Baixa</option><option value="medium">Média</option><option value="high">Alta</option><option value="critical">Crítica</option></select>
+   <button class="memory-secondary" id="incidentsRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="agenda-status" id="incidentsStatus" role="status">Entre na sua conta para consultar as ocorrências salvas.</div>
+  <section class="agenda-editor" id="incidentsEditor" hidden aria-label="Editor de ocorrência">
+   <div class="agenda-editor-heading"><h3 id="incidentsEditorTitle">Nova ocorrência</h3><button class="memory-icon-button" id="incidentsEditorClose" type="button" aria-label="Fechar editor">×</button></div>
+   <form id="incidentsForm">
+    <input id="incidentsId" type="hidden">
+    <div class="agenda-form-grid">
+     <div class="wide"><label for="incidentsTitle">Título</label><input id="incidentsTitle" maxlength="140" required placeholder="Ex.: Falha no envio de arquivos"></div>
+     <div class="wide"><label for="incidentsDescription">Descrição</label><textarea id="incidentsDescription" rows="3" maxlength="2000" placeholder="O que aconteceu, impacto e contexto real..."></textarea></div>
+     <div><label for="incidentsOccurredInput">Quando ocorreu</label><input id="incidentsOccurredInput" type="datetime-local" required></div>
+     <div><label for="incidentsStatusInput">Status</label><select id="incidentsStatusInput"><option value="open">Aberta</option><option value="investigating">Em análise</option><option value="resolved">Resolvida</option><option value="closed">Encerrada</option></select></div>
+     <div><label for="incidentsSeverityInput">Gravidade</label><select id="incidentsSeverityInput"><option value="low">Baixa</option><option value="medium" selected>Média</option><option value="high">Alta</option><option value="critical">Crítica</option></select></div>
+    </div>
+    <div class="agenda-form-actions"><button class="memory-secondary" id="incidentsCancel" type="button">Cancelar</button><button class="dashboard-primary" id="incidentsSave" type="submit">Salvar ocorrência</button></div>
+   </form>
+  </section>
+  <div class="agenda-list" id="incidentsList" aria-live="polite"><div class="agenda-empty"><strong>Nenhuma ocorrência registrada</strong><p>Quando houver um evento real, registre-o aqui. Esta lista não usa dados de demonstração.</p></div></div>
+ </div>
+</section>
 <section class="page" id="indicators" aria-label="Indicadores">
  <div class="module-toolbar">
   <div><span class="dashboard-section-kicker">MÉTRICAS REAIS</span><h2>Indicadores</h2><p>Somente dados persistidos desta conta ou do núcleo administrativo. Valores sem fonte aparecem como —.</p></div>
@@ -1996,11 +2035,105 @@ $('agendaEnableAlerts').addEventListener('click',async()=>{
  try{const permission=await Notification.requestPermission();toast(permission==='granted'?'Alertas do navegador ativados.':'Permissão de notificações não concedida.');agendaCheckReminders()}
  catch(error){toast('Não foi possível ativar notificações neste navegador.')}
 });
+let incidentItems=[],incidentsSearchTimer=null;
+function incidentsSetStatus(message,isError=false){const el=$('incidentsStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
+function incidentsFormatDate(value){
+ const parsed=new Date(value);if(Number.isNaN(parsed.getTime()))return 'Data inválida';
+ return new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeStyle:'short'}).format(parsed);
+}
+function incidentsRender(){
+ const box=$('incidentsList');if(!box)return;box.replaceChildren();
+ if(!incidentItems.length){
+  const filtered=!!($('incidentsSearch').value.trim()||$('incidentsStatusFilter').value||$('incidentsSeverityFilter').value);
+  const empty=document.createElement('div');empty.className='agenda-empty';
+  const title=document.createElement('strong');title.textContent=filtered?'Nenhuma ocorrência encontrada':'Nenhuma ocorrência registrada';
+  const detail=document.createElement('p');detail.textContent=filtered?'Ajuste a pesquisa ou os filtros. Nenhum registro de demonstração é exibido.':'Quando houver um evento real, registre-o aqui. Esta lista não usa dados de demonstração.';
+  empty.append(title,detail);box.appendChild(empty);return
+ }
+ const statusLabel={open:'Aberta',investigating:'Em análise',resolved:'Resolvida',closed:'Encerrada'};
+ const severityLabel={low:'Baixa',medium:'Média',high:'Alta',critical:'Crítica'};
+ incidentItems.forEach(item=>{
+  const card=document.createElement('article');card.className='agenda-item';
+  const dateBox=document.createElement('div');dateBox.className='agenda-date-box';
+  const date=new Date(item.occurred_at);dateBox.textContent=Number.isNaN(date.getTime())?'--':new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short'}).format(date);
+  const main=document.createElement('div');main.className='agenda-item-main';
+  const title=document.createElement('h3');title.textContent=item.title||'Ocorrência sem título';
+  const description=document.createElement('p');description.textContent=item.description||'Sem descrição.';
+  const meta=document.createElement('div');meta.className='agenda-item-meta';
+  const time=document.createElement('span');time.textContent=incidentsFormatDate(item.occurred_at);
+  const status=document.createElement('span');status.className='agenda-chip status-'+item.status;status.textContent=statusLabel[item.status]||item.status;
+  const severity=document.createElement('span');severity.className='agenda-chip severity-'+item.severity;severity.textContent='Gravidade '+(severityLabel[item.severity]||item.severity);
+  meta.append(time,status,severity);main.append(title,description,meta);
+  const actions=document.createElement('div');actions.className='agenda-item-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='memory-secondary';edit.textContent='Editar';edit.dataset.incidentEdit=item.id;actions.appendChild(edit);
+  if(item.status==='open'||item.status==='investigating'){const resolve=document.createElement('button');resolve.type='button';resolve.className='memory-secondary';resolve.textContent='Resolver';resolve.dataset.incidentResolve=item.id;actions.appendChild(resolve)}
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.incidentDelete=item.id;actions.appendChild(del);
+  card.append(dateBox,main,actions);box.appendChild(card);
+ });
+}
+async function incidentsLoad(){
+ if(!privateSessionReady()){incidentItems=[];incidentsRender();incidentsSetStatus('Entre na sua conta para consultar as ocorrências salvas.',true);return}
+ incidentsSetStatus('Consultando ocorrências salvas no PostgreSQL...');
+ const query=new URLSearchParams({q:$('incidentsSearch').value.trim(),status:$('incidentsStatusFilter').value,severity:$('incidentsSeverityFilter').value});
+ try{
+  const data=await adminRequest('/api/incidents?'+query.toString());
+  incidentItems=Array.isArray(data.items)?data.items:[];
+  incidentsRender();
+  incidentsSetStatus(incidentItems.length?incidentItems.length+' ocorrência(s) encontrada(s).':'Nenhuma ocorrência registrada.');
+ }catch(error){incidentItems=[];incidentsRender();incidentsSetStatus(error.message||'Não foi possível carregar as ocorrências.',true)}
+}
+function incidentsEditorClose(){$('incidentsEditor').hidden=true;$('incidentsForm').reset();$('incidentsId').value=''}
+function incidentsEditorOpen(item=null){
+ $('incidentsEditor').hidden=false;$('incidentsEditorTitle').textContent=item?'Editar ocorrência':'Nova ocorrência';
+ $('incidentsId').value=item?.id||'';$('incidentsTitle').value=item?.title||'';
+ $('incidentsDescription').value=item?.description||'';
+ $('incidentsOccurredInput').value=item?agendaLocalInput(item.occurred_at):agendaLocalInput(new Date().toISOString());
+ $('incidentsStatusInput').value=item?.status||'open';$('incidentsSeverityInput').value=item?.severity||'medium';
+ $('incidentsTitle').focus();
+}
+async function incidentsSaveStatus(item,status){
+ const payload={id:item.id,title:item.title,description:item.description||'',severity:item.severity||'medium',status,occurred_at:item.occurred_at};
+ await adminRequest('/api/incidents',{method:'PUT',body:JSON.stringify(payload)});
+}
+$('incidentsNewButton').addEventListener('click',()=>incidentsEditorOpen());
+$('incidentsEditorClose').addEventListener('click',incidentsEditorClose);
+$('incidentsCancel').addEventListener('click',incidentsEditorClose);
+$('incidentsRefresh').addEventListener('click',incidentsLoad);
+$('incidentsSearch').addEventListener('input',()=>{clearTimeout(incidentsSearchTimer);incidentsSearchTimer=setTimeout(incidentsLoad,250)});
+$('incidentsStatusFilter').addEventListener('change',incidentsLoad);
+$('incidentsSeverityFilter').addEventListener('change',incidentsLoad);
+$('incidentsForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const id=$('incidentsId').value;
+ const payload={title:$('incidentsTitle').value.trim(),description:$('incidentsDescription').value.trim(),
+  occurred_at:new Date($('incidentsOccurredInput').value).toISOString(),
+  status:$('incidentsStatusInput').value,severity:$('incidentsSeverityInput').value};
+ const button=$('incidentsSave');button.disabled=true;button.textContent='Salvando...';
+ try{
+  if(id){payload.id=id;await adminRequest('/api/incidents',{method:'PUT',body:JSON.stringify(payload)})}
+  else await adminRequest('/api/incidents',{method:'POST',body:JSON.stringify(payload)});
+  incidentsEditorClose();incidentsSetStatus('Ocorrência salva.');await incidentsLoad();
+ }catch(error){incidentsSetStatus(error.message||'Não foi possível salvar a ocorrência.',true)}
+ finally{button.disabled=false;button.textContent='Salvar ocorrência'}
+});
+$('incidentsList').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-incident-edit]'),resolve=event.target.closest('[data-incident-resolve]'),del=event.target.closest('[data-incident-delete]');
+ if(edit){const item=incidentItems.find(row=>String(row.id)===edit.dataset.incidentEdit);if(item)incidentsEditorOpen(item);return}
+ if(resolve||del){
+  const id=(resolve||del).dataset.incidentResolve||(resolve||del).dataset.incidentDelete;
+  const item=incidentItems.find(row=>String(row.id)===id);if(!item)return;
+  if(del&&!confirm('Excluir permanentemente "'+item.title+'"?'))return;
+  const button=resolve||del;button.disabled=true;
+  try{if(resolve)await incidentsSaveStatus(item,'resolved');else await adminRequest('/api/incidents?id='+encodeURIComponent(item.id),{method:'DELETE'});incidentsSetStatus(resolve?'Ocorrência resolvida.':'Ocorrência excluída.');await incidentsLoad()}
+  catch(error){incidentsSetStatus(error.message||'Não foi possível atualizar a ocorrência.',true)}
+  finally{button.disabled=false}
+ }
+});
 function showPage(id){
  if(['companion','characters'].includes(id))id='chat';
- if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='training'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='training'&&id!=='incidents'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if(id==='agents'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
- if((id==='memory'||id==='projects'||id==='files'||id==='agenda'||id==='training')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
+ if((id==='memory'||id==='projects'||id==='files'||id==='agenda'||id==='training'||id==='incidents')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='diagnostics')diagnosticsLoad().catch(()=>{});
@@ -2011,6 +2144,7 @@ function showPage(id){
  if(id==='files'&&privateSessionReady())filesLoad();
  if(id==='agenda'&&privateSessionReady())agendaLoad();
  if(id==='training'&&privateSessionReady())trainingLoad();
+ if(id==='incidents'&&privateSessionReady())incidentsLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
@@ -2030,7 +2164,7 @@ function showPage(id){
  });
  $('eyebrow').textContent=admin?'ALEX CORE · ADMINISTRAÇÃO':login?'ALEX CORE · ACESSO PRIVADO':companion?'FRIEREN · COMPANHEIRA':id==='vision'?'ALEX CORE · VISION':id==='adultStudio'?'ALEX CORE · CHARACTER STUDIO':id==='characters'?'ALEX CORE · PERSONAGENS':'ALEX CORE · INTELIGÊNCIA';
  $('pageTitle').textContent=admin?'Painel administrativo':login?'Acesso administrativo':companion?'Frieren':({dashboard:'Olá, Alex! 👋',chat:'Chat',projects:'Projetos',memory:'Memória',files:'Arquivos',tools:'Ferramentas',agents:'Agentes (Autopilot)',agenda:'Agenda',settings:'Configurações',diagnostics:'Diagnóstico',training:'Treinamentos',incidents:'Ocorrências',indicators:'Indicadores',reports:'Relatórios',sectors:'Setores',vision:'Estúdio criativo',adultStudio:'Character Studio',characters:'Personagens'})[id]||'ALEX CORE';
- $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Catálogo, progresso e conclusão da sua conta.',incidents:'Módulo ainda sem registro de ocorrências.',indicators:'Métricas reais do workspace, sem números de demonstração.',reports:'Relatórios gerados a partir dos dados persistidos.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
+ $('pageSub').textContent=admin?'Visão geral do núcleo e dos serviços conectados.':login?'Área protegida. Entre para administrar seu núcleo.':companion?'Sua companheira virtual, conectada ao núcleo.':({dashboard:'Bem-vindo de volta ao seu centro de inteligência.',chat:'Converse com seus provedores de IA.',projects:'Organize projetos e atividades.',memory:'Consulte e gerencie sua memória.',files:'Seus arquivos e documentos.',tools:'Ferramentas e integrações.',agents:'Acompanhe a automação e os agentes.',agenda:'Tarefas e lembretes.',settings:'Preferências da plataforma.',diagnostics:'Diagnóstico operacional em 10 passos, com dados reais ou estado vazio.',training:'Catálogo, progresso e conclusão da sua conta.',incidents:'Registre e acompanhe ocorrências reais do núcleo.',indicators:'Métricas reais do workspace, sem números de demonstração.',reports:'Relatórios gerados a partir dos dados persistidos.',sectors:'Setores reais da operação, sem dados de demonstração.',vision:'Crie imagens, cenas e projetos visuais.',adultStudio:'Estúdio privado de criação.',characters:'Gerencie personagens.'})[id]||'Área do ALEX CORE.';
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));

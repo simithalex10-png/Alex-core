@@ -177,6 +177,45 @@ class ApiHttpContractTests(unittest.TestCase):
         self.assertFalse(data["ok"])
         self.assertTrue(data["error"])
 
+    def test_incidents_write_validation_and_missing_database_are_not_chat_errors(self):
+        headers = self._admin_headers()
+        with patch("servidor.db_save_incident", side_effect=ValueError("Informe o título da ocorrência.")):
+            response, raw, content_type, data = self.request(
+                "POST", "/api/incidents", body='{"title":""}', headers=headers,
+            )
+        self.assertEqual(response.status, 400)
+        self.assertIn("título", data["error"].lower())
+        self.assertNotIn("provedor", data["error"].lower())
+
+        with patch("servidor.db_save_incident", side_effect=RuntimeError("Banco de dados não configurado.")):
+            response, raw, content_type, data = self.request(
+                "POST", "/api/incidents", body='{"title":"Falha real"}', headers=headers,
+            )
+        self.assertEqual(response.status, 503)
+        self.assertIn("ocorrência", data["error"].lower())
+        self.assertNotIn("cota", data["error"].lower())
+
+        response, raw, content_type, data = self.request("GET", "/api/incidents")
+        self.assertEqual(response.status, 401)
+        self.assertTrue(data["error"])
+
+        response, raw, content_type, data = self.request("PATCH", "/api/incidents")
+        self.assertEqual(response.status, 405)
+        self.assertIn("GET", response.headers.get("Allow", ""))
+
+    def test_put_incident_failure_does_not_mention_memory(self):
+        headers = self._admin_headers()
+        with patch("servidor.db_update_incident", side_effect=RuntimeError("db down")):
+            response, raw, content_type, data = self.request(
+                "PUT",
+                "/api/incidents",
+                body='{"id":"i1","title":"Falha real"}',
+                headers=headers,
+            )
+        self.assertEqual(response.status, 503)
+        self.assertIn("ocorrência", data["error"].lower())
+        self.assertNotIn("memória", data["error"].lower())
+
     def test_put_project_failure_does_not_mention_memory(self):
         headers = self._admin_headers()
         with patch("servidor.db_update_project", side_effect=RuntimeError("db down")):

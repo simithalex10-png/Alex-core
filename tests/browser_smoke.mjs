@@ -45,7 +45,7 @@ try {
     if (tab !== "dashboard") {
       if (!(await nav.isVisible())) await mobile.locator("#mobileMenuToggle").click();
       await nav.click();
-      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "sectors") {
+      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
         await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
         assert.equal(await mobile.locator("#" + tab + ".page.active").count(), 0,
           tab + " workspace must require administrative authentication");
@@ -236,7 +236,7 @@ try {
   await checkResponsive(desktop, "desktop dashboard");
   for (const tab of expectedTabs.slice(1)) {
     await desktop.locator('.nav button[data-page="' + tab + '"]').click();
-    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "sectors") {
+    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda" || tab === "training" || tab === "incidents" || tab === "sectors") {
       await desktop.locator("#adminLogin.page.active").waitFor({ state: "visible" });
       assert.equal(await desktop.locator("#" + tab + ".page.active").count(), 0,
         tab + " workspace must require administrative authentication");

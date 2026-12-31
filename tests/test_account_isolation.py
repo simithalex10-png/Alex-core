@@ -242,6 +242,50 @@ class AccountIsolationTests(unittest.TestCase):
         )
         self.assertEqual(status, 200, body)
 
+    def test_two_accounts_cannot_read_or_delete_each_others_incidents(self):
+        token_a, _ = self.create_account("inca")
+        token_b, _ = self.create_account("incb")
+        secret = "ocorrencia privada da conta A " + uuid.uuid4().hex
+        status, body = self.request(
+            "/api/incidents",
+            {"title": secret, "description": "somente a conta A", "severity": "high", "status": "open"},
+            {"X-Alex-User-Session": token_a},
+        )
+        self.assertEqual(status, 201, body)
+        incident_id = body["id"]
+
+        status, body = self.request("/api/incidents", headers={"X-Alex-User-Session": token_a})
+        self.assertEqual(status, 200, body)
+        self.assertIn(incident_id, [item["id"] for item in body["items"]])
+        self.assertIn(secret, json.dumps(body, ensure_ascii=False))
+
+        status, body = self.request("/api/incidents", headers={"X-Alex-User-Session": token_b})
+        self.assertEqual(status, 200, body)
+        self.assertNotIn(incident_id, [item["id"] for item in body["items"]])
+        self.assertNotIn(secret, json.dumps(body, ensure_ascii=False))
+
+        status, body = self.request(
+            "/api/incidents",
+            {"id": incident_id, "title": secret, "status": "closed", "severity": "high"},
+            {"X-Alex-User-Session": token_b},
+            method="PUT",
+        )
+        self.assertEqual(status, 404, body)
+
+        status, body = self.request(
+            "/api/incidents?id=" + incident_id,
+            headers={"X-Alex-User-Session": token_b},
+            method="DELETE",
+        )
+        self.assertEqual(status, 404, body)
+
+        status, body = self.request("/api/incidents", headers={"X-Alex-User-Session": token_a})
+        self.assertEqual(status, 200, body)
+        self.assertIn(secret, json.dumps(body, ensure_ascii=False))
+
+        status, body = self.request("/api/incidents")
+        self.assertEqual(status, 401)
+
     def test_conversation_routes_reject_missing_or_invalid_account_session(self):
         status, _ = self.request("/api/conversations?character_id=alex-core-default")
         self.assertEqual(status, 401)
