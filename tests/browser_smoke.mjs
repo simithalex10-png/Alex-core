@@ -23,7 +23,7 @@ try {
   assert.equal(response?.status(), 200, "mobile homepage must load");
   await mobile.locator("#dashboard.page.active").waitFor({ state: "visible" });
   await checkResponsive(mobile, "mobile dashboard");
-  for (const tab of ["dashboard", "chat", "agents", "agenda"]) {
+  for (const tab of ["dashboard", "chat", "projects", "agents"]) {
     assert.equal(await mobile.locator('.nav button[data-page="' + tab + '"]').isVisible(), true,
       "mobile bottom navigation must keep " + tab + " visible");
   }
