@@ -14,7 +14,7 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action")', server)
         self.assertIn("async function readApiJson(response,context='servidor',allowHttpError=false)", html)
         self.assertIn("Ação da Frieren", html)
-        self.assertIn("Conversa com a Frieren", html)
+        self.assertIn("Conversa com o ALEX CORE", html)
         self.assertIn("esperado JSON, recebido HTML", html)
 
     def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
