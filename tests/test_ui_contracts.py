@@ -232,6 +232,13 @@ class UIContractTests(unittest.TestCase):
         ):
             self.assertIn(marker, html)
         self.assertIn("dashboard:'Olá, Alex! 👋'", html)
+        self.assertIn('id="memoryNotes"', html)
+        self.assertIn("$('memoryNotes').value=memory", html)
+        self.assertIn("memory=$('memoryNotes')?$('memoryNotes').value:''", html)
+        self.assertNotIn("$('memory').value=memory", html)
+        self.assertIn('id="toolsRefreshStatus"', html)
+        self.assertIn('id="sidebarUserMore"', html)
+        self.assertIn('alex-mobile-functional-fixes', html)
 
 
 
