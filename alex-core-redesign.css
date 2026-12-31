@@ -2177,3 +2177,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  .dashboard-list-row{min-height:52px}
  .global-search-results,.notifications-panel{max-height:55dvh}
 }
+
+@media(max-width:760px){
+ .global-search-wrap.search-expanded{flex:0 0 min(230px,46vw);width:min(230px,46vw)}
+ .global-search-wrap.search-expanded .global-search{padding:0 8px}
+ .global-search-wrap.search-expanded #globalSearch{display:block}
+ .global-search-wrap.search-expanded .global-search kbd{display:none}
+}
+.notification-count[hidden]{display:none}
