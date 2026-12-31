@@ -108,6 +108,27 @@ class UIContractTests(unittest.TestCase):
         self.assertIn('id="themePreferenceToggle"', html)
         self.assertIn("function applyTheme(theme)", html)
 
+    def test_incidents_module_uses_real_stored_data_or_clean_empty_state(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        self.assertIn('id="incidentsList"', html)
+        self.assertIn('id="incidentsForm"', html)
+        self.assertIn("adminRequest('/api/incidents?'+query.toString())", html)
+        self.assertIn("Nenhuma ocorrência registrada", html)
+        self.assertIn("Esta lista não usa dados de demonstração.", html)
+        self.assertIn('"/api/incidents"', server)
+        self.assertIn("CREATE TABLE IF NOT EXISTS alex_incidents", server)
+        self.assertNotIn("Não há registro de ocorrências neste núcleo. A lista só aparecerá quando o backend passar a gravar esses eventos.", html)
+        incidents = html[html.index('<section class="page" id="incidents"'):html.index('<section class="page" id="indicators"')]
+        self.assertNotIn("EM BREVE", incidents)
+        self.assertNotIn("coming-soon", incidents)
+        self.assertNotIn("1.846", incidents)
+        self.assertIn("[fonte:", html)
+        self.assertIn("Sem fonte recuperada: não apresento procedimento oficial sem documento.", html)
+        self.assertIn("/api/account/login", html)
+        self.assertIn('data-theme="dark"', html)
+        self.assertIn('id="mobileMenuToggle"', html)
+
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertIn("exige uma chave Gemini com acesso ao plano pago da API", html)

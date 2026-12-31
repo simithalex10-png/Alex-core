@@ -1240,6 +1240,106 @@ class CoreApiTests(unittest.TestCase):
         self.assertEqual(category, "")
         self.assertEqual(notes, "")
 
+    def test_incidents_api_requires_authentication(self):
+        status, body = self.request("/api/incidents")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+        status, body = self.request("/api/incidents", {"title": "Falha real"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_authenticated_incidents_create_and_filtered_list(self):
+        payload = {
+            "title": "Falha no envio de arquivos",
+            "description": "Upload interrompido no núcleo",
+            "severity": "high",
+            "status": "open",
+            "occurred_at": "2027-01-05T09:00:00-03:00",
+        }
+        with patch("servidor.db_save_incident", return_value="incident-123") as save_item:
+            status, body = self.request("/api/incidents", payload, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["id"], "incident-123")
+        save_item.assert_called_once_with(payload)
+
+        rows = [{"id": "incident-123", "title": "Falha no envio de arquivos", "status": "open"}]
+        with patch("servidor.db_list_incidents", return_value=rows) as list_items:
+            status, body = self.request(
+                "/api/incidents?q=arquivos&status=open&severity=high",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"], rows)
+        list_items.assert_called_once_with("arquivos", "open", "high")
+
+    def test_authenticated_incidents_empty_list_returns_no_sample_records(self):
+        with patch("servidor.db_list_incidents", return_value=[]) as list_items:
+            status, body = self.request(
+                "/api/incidents",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"], [])
+        list_items.assert_called_once_with("", "", "")
+
+    def test_authenticated_incidents_update_and_delete(self):
+        session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        payload = {
+            "id": "incident-123", "title": "Falha atualizada", "description": "",
+            "severity": "medium", "status": "resolved", "occurred_at": "2027-01-05T09:00:00Z",
+        }
+        req = urllib.request.Request(
+            self.base + "/api/incidents", data=json.dumps(payload).encode("utf-8"),
+            method="PUT", headers={"Content-Type": "application/json", "X-Alex-Session": session},
+        )
+        with patch("servidor.db_update_incident", return_value=True) as update_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        update_item.assert_called_once_with("incident-123", payload)
+
+        req = urllib.request.Request(
+            self.base + "/api/incidents?id=incident-123", method="DELETE",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_delete_incident", return_value=True) as delete_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        delete_item.assert_called_once_with("incident-123")
+
+    def test_incidents_reject_empty_title_and_invalid_filters(self):
+        with self.assertRaisesRegex(ValueError, "título"):
+            servidor.normalize_incident_payload({"title": "   "})
+        with self.assertRaisesRegex(ValueError, "gravidade"):
+            servidor.normalize_incident_payload({"title": "Evento", "severity": "urgent"})
+        with self.assertRaisesRegex(ValueError, "status"):
+            servidor.normalize_incident_payload({"title": "Evento", "status": "pending"})
+        status, body = self.request(
+            "/api/incidents",
+            {"title": "   "},
+            {"X-Alex-Password": "test-admin-password"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("título", body["error"].lower())
+        with patch("servidor.db_list_incidents", side_effect=ValueError("Filtro de status inválido.")):
+            status, body = self.request(
+                "/api/incidents?status=pending",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 400)
+        self.assertIn("status", body["error"].lower())
+
+    def test_incidents_missing_database_returns_json_503(self):
+        status, body = self.request(
+            "/api/incidents",
+            headers={"X-Alex-Password": "test-admin-password"},
+        )
+        self.assertEqual(status, 503)
+        self.assertIn("error", body)
+        self.assertNotIn("provedor", body["error"].lower())
+
+
     def test_voice_synthesis_route_returns_wav_without_admin_login(self):
         wav = b"RIFF" + b"1234" + b"WAVE" + b"frieren-voice"
         payload = {"text": "Olá, Alex.", "voice": "Achernar"}
