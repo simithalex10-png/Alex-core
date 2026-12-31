@@ -25,3 +25,22 @@ Esta branch é somente a fundação de identidade. Ela ainda não liga os endpoi
 - `DATABASE_URL`: PostgreSQL existente.
 
 Não habilitar cadastro público sem proteção antiabuso, política de recuperação de conta e decisão explícita sobre verificação de e-mail.
+
+
+## Auditoria complementar — 2026-12-31
+
+A revisão do código de integração confirmou que a base de contas ainda não está conectada ao escopo de dados das rotas existentes:
+
+- Foram encontradas 39 referências literais ao proprietário `"owner"` em `servidor.py`.
+- Os pontos atingem documentos de conhecimento, conversas privadas, memórias e histórico, projetos, arquivos, agenda, personagens e conversas.
+- As rotas `/api/account/register`, `/api/account/login` e `/api/account/me` existem na branch, mas as rotas de dados continuam chamando funções que usam o proprietário fixo.
+- O frontend principal ainda não apresenta fluxo de login/cadastro de conta individual nem envia `X-Alex-User-Session`; o acesso administrativo legado usa `X-Alex-Session`, que é outro mecanismo.
+- O histórico no navegador não comprova sincronização privada entre dispositivos.
+
+### Critério adicional de bloqueio
+
+Não mesclar até que cada função de persistência receba a identidade autenticada obtida no servidor, que as rotas privadas exijam sessão, e que testes automatizados provem isolamento entre duas contas. A migração dos registros legados deve ser explícita, revisável e não pode atribuir automaticamente dados existentes a qualquer nova conta.
+
+A autenticação deve ser integrada à interface e ao ciclo completo de sessão. Avaliar cookie `HttpOnly; Secure; SameSite` em vez de expor token de sessão ao JavaScript. Se o header continuar sendo usado, documentar e testar os riscos de armazenamento e XSS.
+
+Nenhuma alteração de produção foi feita por esta auditoria.
