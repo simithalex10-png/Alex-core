@@ -1,6 +1,10 @@
 import json
 import base64
+import hashlib
+import io
 import os
+import tempfile
+import zipfile
 import threading
 import unittest
 import urllib.error
