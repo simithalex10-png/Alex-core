@@ -182,6 +182,66 @@ class AccountIsolationTests(unittest.TestCase):
         )
         self.assertEqual(status, 404, body)
 
+    def test_two_accounts_cannot_read_update_or_delete_each_others_training(self):
+        token_a, _ = self.create_account("traina")
+        token_b, _ = self.create_account("trainb")
+        secret = "trilha privada da conta A " + uuid.uuid4().hex
+        status, body = self.request(
+            "/api/training",
+            {
+                "title": secret,
+                "description": "Registro real da conta A",
+                "status": "in_progress",
+                "progress_percent": 25,
+            },
+            {"X-Alex-User-Session": token_a},
+        )
+        self.assertEqual(status, 201, body)
+        training_id = body["id"]
+
+        status, body = self.request("/api/training", headers={"X-Alex-User-Session": token_a})
+        self.assertEqual(status, 200, body)
+        self.assertIn(training_id, [item["id"] for item in body["items"]])
+        self.assertIn(secret, json.dumps(body, ensure_ascii=False))
+
+        status, body = self.request("/api/training", headers={"X-Alex-User-Session": token_b})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["items"], [])
+        self.assertNotIn(secret, json.dumps(body, ensure_ascii=False))
+
+        status, body = self.request(
+            "/api/training",
+            {
+                "id": training_id,
+                "title": secret + " alterado",
+                "status": "completed",
+                "progress_percent": 100,
+            },
+            {"X-Alex-User-Session": token_b},
+            method="PUT",
+        )
+        self.assertEqual(status, 404, body)
+
+        status, body = self.request(
+            "/api/training?id=" + training_id,
+            headers={"X-Alex-User-Session": token_b},
+            method="DELETE",
+        )
+        self.assertEqual(status, 404, body)
+
+        status, body = self.request("/api/training", headers={"X-Alex-User-Session": token_a})
+        self.assertEqual(status, 200, body)
+        stored = next(item for item in body["items"] if item["id"] == training_id)
+        self.assertEqual(stored["title"], secret)
+        self.assertEqual(stored["progress_percent"], 25)
+
+        status, body = self.request(
+            "/api/training?id=" + training_id,
+            headers={"X-Alex-User-Session": token_a},
+            method="DELETE",
+        )
+        self.assertEqual(status, 200, body)
+
     def test_conversation_routes_reject_missing_or_invalid_account_session(self):
         status, _ = self.request("/api/conversations?character_id=alex-core-default")
         self.assertEqual(status, 401)
