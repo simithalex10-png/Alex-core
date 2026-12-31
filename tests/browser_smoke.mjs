@@ -136,6 +136,7 @@ try {
   await mobile.locator("#notificationsButton").click();
   await mobile.locator("#notificationsPanel").getByText("Tudo em ordem. Nenhum alerta ativo.").waitFor();
   await mobile.locator("#notificationsClose").click();
+  await mobile.locator("#globalSearchFocus").click();
   await mobile.locator("#globalSearch").fill("projeto teste");
   await mobile.locator("#globalSearch").press("Enter");
   await mobile.locator("#globalSearchResults").getByText("Projeto teste").waitFor();
