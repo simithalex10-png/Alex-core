@@ -47,6 +47,8 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
         self.assertIn("/assets/frieren-hero.webp", html)
+        self.assertNotIn('<script type="module" src="/frieren3d-runtime.js">', html)
+        self.assertNotIn("renderHistory();mountAvatar();", html)
         self.assertIn("/assets/frieren-2d.jpg", html)
         self.assertIn("#avatarMount .frieren-2d-portrait", css)
         self.assertIn("object-fit:contain", css)

@@ -1,8 +1,8 @@
 # ALEX CORE
 
-Assistente pessoal com interface web, personalidade configurável, histórico local, companheira virtual e integração com modelos de IA online ou locais.
+Workspace pessoal de inteligência artificial com dashboard modular, chat profissional, projetos, memória, arquivos, ferramentas, agentes, agenda e administração.
 
-## O que existe neste projeto
+## Workspace principal\n\nA interface principal segue o dashboard navy/laranja da referência, com menu lateral no desktop e navegação inferior compacta no celular. Os módulos incluem Início, Chat, Projetos, Memória, Arquivos, Ferramentas, Agentes/Autopilot, Agenda, Configurações e Administração. Indicadores operacionais só são preenchidos quando há dados reais disponíveis; estados indisponíveis não são substituídos por números fictícios.\n\n## O que existe neste projeto
 
 - Interface responsiva para celular e computador.
 - Chat com seleção automática ou manual de provedor.
@@ -10,8 +10,8 @@ Assistente pessoal com interface web, personalidade configurável, histórico lo
 - Provedores compatíveis com API de chat: Gemini, OpenAI, Anthropic, Groq, DeepSeek, OpenRouter, Mistral e Together AI.
 - Modo local com Ollama quando o servidor é executado no computador que possui o modelo.
 - Personalidade e notas configuráveis, com sincronização administrativa opcional.
-- Histórico local separado por personagem e APIs protegidas para conversas persistentes.
-- Frieren como companheira virtual, com TTS neural Gemini 3.8 Flash pela Gemini API (a mesma chave de texto) e fallback explícito para a voz pt-BR disponível no navegador. O runtime aceita importação local de modelos VRM/GLB, mas o pacote humanoide final ainda precisa ser fornecido e validado; a prévia Sketchfab é somente visualização, não um modelo local editável. Consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md) e [FRIEREN_VOICE_RESEARCH.md](docs/FRIEREN_VOICE_RESEARCH.md).
+- Histórico local e conversas persistentes no PostgreSQL, com namespace profissional padrão e compatibilidade de leitura com o histórico legado.
+- Recursos legados da Frieren (personagem, imagens, APIs, TTS e ferramentas 3D) permanecem preservados no repositório e no banco, mas não aparecem na navegação principal do workspace profissional. O runtime 3D não é carregado na tela inicial para evitar downloads e processamento desnecessários. Consulte [FRIEREN_3D_INTEGRATION.md](docs/FRIEREN_3D_INTEGRATION.md) e [FRIEREN_VOICE_RESEARCH.md](docs/FRIEREN_VOICE_RESEARCH.md) antes de reativar esses recursos.
 - Aplicativo web instalável (PWA) e cache da interface para reabrir a tela sem conexão.
 
 ## Implantar para usar no iPhone
