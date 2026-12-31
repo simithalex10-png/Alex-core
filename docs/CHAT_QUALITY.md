@@ -38,3 +38,17 @@ Memórias, conversas e documentos ainda usam `owner_id='owner'`. Isolamento por 
 ## Avaliação offline
 
 `python -m unittest tests.test_chat_quality -v` verifica o contrato do prompt, citações, recusa sem fonte e os caminhos que não exigem chave viva.
+
+O conjunto logístico fica em `tests/fixtures/logistics_eval.json`, com perguntas de Recebimento, Picking, Packing, Expedição, Inventário, Cubscan e Qualidade. Cobre saudação, pergunta sem documento, pergunta com fixture de documento e pedido de recomendação.
+
+`python -m unittest tests.test_logistics_eval -v` roda no CI sem chamar o modelo. As respostas desse teste são mocks explícitos, não saída de provedor.
+
+A avaliação com modelo real é manual:
+
+```bash
+python3 scripts/eval_chat_live.py --base-url https://alex-core-ve51.onrender.com --report /tmp/logistics-eval.json
+```
+
+O chat público não lê a base privada. Os casos com documento só comprovam citação quando `ALEX_EVAL_SESSION` autentica uma sessão e a base dessa sessão devolve a fonte. Sem citação recuperada, o script marca o caso como fonte não recuperada.
+
+Sem documento recuperado, o contrato pede recusa de procedimento oficial. Com fonte, a resposta deve citar `[fonte:ID]`. Recomendação operacional deve dizer que a mudança precisa de autorização. Saudação continua sem rótulo de evidência.

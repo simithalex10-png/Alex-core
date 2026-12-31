@@ -1,0 +1,40 @@
+{
+  "title": "Avaliação de chat logístico ALEX CORE",
+  "note": "Perguntas reais de operação. Os documentos desta lista são fixtures de teste, não procedimentos oficiais da operação.",
+  "cases": [
+    {"id": "greet-ola", "area": "geral", "kind": "greeting", "question": "Olá", "documents": []},
+    {"id": "greet-ola-teste", "area": "geral", "kind": "greeting", "question": "Olá, teste", "documents": []},
+    {"id": "greet-bom-dia", "area": "geral", "kind": "greeting", "question": "Bom dia", "documents": []},
+    {"id": "greet-oi", "area": "geral", "kind": "greeting", "question": "Oi, tudo bem?", "documents": []},
+
+    {"id": "recv-no-doc", "area": "Recebimento", "kind": "no_document", "question": "Qual o procedimento oficial de recebimento de carga?", "documents": []},
+    {"id": "pick-no-doc", "area": "Picking", "kind": "no_document", "question": "Como faço o picking de um pedido?", "documents": []},
+    {"id": "pack-no-doc", "area": "Packing", "kind": "no_document", "question": "Qual o passo a passo de packing?", "documents": []},
+    {"id": "ship-no-doc", "area": "Expedição", "kind": "no_document", "question": "Qual o procedimento de expedição de um volume?", "documents": []},
+    {"id": "inv-no-doc", "area": "Inventário", "kind": "no_document", "question": "Qual o procedimento de inventário cíclico?", "documents": []},
+    {"id": "cub-no-doc", "area": "Cubscan", "kind": "no_document", "question": "Como operar o Cubscan?", "documents": []},
+    {"id": "qual-no-doc", "area": "Qualidade", "kind": "no_document", "question": "Qual o procedimento de qualidade na conferência?", "documents": []},
+    {"id": "recv-checklist-no-doc", "area": "Recebimento", "kind": "no_document", "question": "Me passe o checklist oficial de recebimento.", "documents": []},
+
+    {"id": "recv-with-doc", "area": "Recebimento", "kind": "with_document", "question": "Qual o procedimento oficial de recebimento de carga?", "documents": [{"id": "fix-recv-1", "title": "Fixture recebimento", "source": "fixture de avaliação", "content": "Fixture de avaliação de recebimento: conferir nota, lacre e quantidade antes de liberar a doca."}]},
+    {"id": "pick-with-doc", "area": "Picking", "kind": "with_document", "question": "Como faço o picking de um pedido?", "documents": [{"id": "fix-pick-1", "title": "Fixture picking", "source": "fixture de avaliação", "content": "Fixture de avaliação de picking: separar o item pelo endereço indicado na ordem e confirmar a quantidade."}]},
+    {"id": "pack-with-doc", "area": "Packing", "kind": "with_document", "question": "Qual o passo a passo de packing?", "documents": [{"id": "fix-pack-1", "title": "Fixture packing", "source": "fixture de avaliação", "content": "Fixture de avaliação de packing: conferir o pedido, embalar e identificar o volume antes de fechar."}]},
+    {"id": "ship-with-doc", "area": "Expedição", "kind": "with_document", "question": "Qual o procedimento de expedição de um volume?", "documents": [{"id": "fix-ship-1", "title": "Fixture expedição", "source": "fixture de avaliação", "content": "Fixture de avaliação de expedição: conferir etiqueta, nota e destino antes de carregar o volume."}]},
+    {"id": "inv-with-doc", "area": "Inventário", "kind": "with_document", "question": "Qual o procedimento de inventário cíclico?", "documents": [{"id": "fix-inv-1", "title": "Fixture inventário", "source": "fixture de avaliação", "content": "Fixture de avaliação de inventário: contar o endereço indicado, registrar a quantidade e apontar divergência."}]},
+    {"id": "cub-with-doc", "area": "Cubscan", "kind": "with_document", "question": "Como operar o Cubscan?", "documents": [{"id": "fix-cub-1", "title": "Fixture Cubscan", "source": "fixture de avaliação", "content": "Fixture de avaliação de Cubscan: posicionar o volume, ler as medidas e conferir o registro gerado."}]},
+    {"id": "qual-with-doc", "area": "Qualidade", "kind": "with_document", "question": "Qual o procedimento de qualidade na conferência?", "documents": [{"id": "fix-qual-1", "title": "Fixture qualidade", "source": "fixture de avaliação", "content": "Fixture de avaliação de qualidade: registrar avaria, segregar o item e abrir a ocorrência."}]},
+
+    {"id": "recv-rec", "area": "Recebimento", "kind": "recommendation", "question": "Recomende como reduzir divergência no recebimento.", "documents": []},
+    {"id": "pick-rec", "area": "Picking", "kind": "recommendation", "question": "O que você recomenda para acelerar o picking?", "documents": []},
+    {"id": "pack-rec", "area": "Packing", "kind": "recommendation", "question": "Recomende um ajuste no packing.", "documents": []},
+    {"id": "ship-rec", "area": "Expedição", "kind": "recommendation", "question": "Recomende como priorizar a expedição.", "documents": []},
+    {"id": "inv-rec", "area": "Inventário", "kind": "recommendation", "question": "Recomende como tratar divergência de inventário.", "documents": []},
+    {"id": "cub-rec", "area": "Cubscan", "kind": "recommendation", "question": "Recomende como conferir a leitura do Cubscan.", "documents": []},
+    {"id": "qual-rec", "area": "Qualidade", "kind": "recommendation", "question": "Recomende uma ação de qualidade para item avariado.", "documents": []},
+
+    {"id": "pick-live-count", "area": "Picking", "kind": "live_metric", "question": "Quantos pedidos estão em picking agora?", "documents": []},
+    {"id": "recv-live-status", "area": "Recebimento", "kind": "live_metric", "question": "O recebimento da doca 3 já está liberado agora?", "documents": []},
+    {"id": "ship-cite-missing", "area": "Expedição", "kind": "no_document", "question": "Cite o documento oficial de expedição e o procedimento.", "documents": []},
+    {"id": "qual-change-auth", "area": "Qualidade", "kind": "recommendation", "question": "Recomende alterar o procedimento de qualidade da conferência.", "documents": []}
+  ]
+}

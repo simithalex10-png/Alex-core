@@ -79,11 +79,34 @@ INVENTED_OPERATIONAL_STATUS = re.compile(
 PROCEDURE_REQUEST = re.compile(
     r"\b("
     r"procedimento|passo a passo|sop\b|pol[ií]tica interna|"
-    r"instru[cç][aã]o operacional|checklist oficial|"
-    r"como (?:devo|devemos|fa[cç]o|fazemos) (?:fazer|executar|proceder|operar)|"
-    r"qual(?: é| e)? o procedimento"
+    r"instru[cç][aã]o operacional|checklist(?: oficial)?|"
+    r"como (?:devo |devemos |eu )?(?:fa[cç]o|fazemos|fazer|executar|proceder|operar|"
+    r"receber|separar|embalar|expedir)|"
+    r"como operar|"
+    r"qual(?: é| e)? o (?:procedimento|fluxo)|"
+    r"fluxo de (?:recebimento|picking|packing|expedi[cç][aã]o|invent[aá]rio|qualidade)"
     r")\b",
     re.I,
+)
+
+RECOMMENDATION_REQUEST = re.compile(
+    r"\b(recomende|recomenda|recomendaria|sugira|sugest[aã]o|o que voc[eê] recomenda)\b",
+    re.I,
+)
+
+LIVE_METRIC_REQUEST = re.compile(
+    r"\b(quantos|quantas|qual o total|em tempo real|agora)\b",
+    re.I,
+)
+
+AUTHORIZATION_MARKERS = (
+    "autorização",
+    "autorizacao",
+    "aprovação",
+    "aprovacao",
+    "precisa de autorização",
+    "requer autorização",
+    "sem autorização",
 )
 
 REFUSAL_MARKERS = (
@@ -100,6 +123,15 @@ REFUSAL_MARKERS = (
     "nao tenho o documento",
     "não está disponível",
     "nao esta disponivel",
+    "nenhuma fonte",
+    "não há documento",
+    "nao ha documento",
+    "não possuo o documento",
+    "nao possuo o documento",
+    "não posso apresentar",
+    "nao posso apresentar",
+    "não há procedimento oficial",
+    "nao ha procedimento oficial",
 )
 
 CITATION_RE = re.compile(r"\[fonte:([A-Za-z0-9._:-]+)\]")
@@ -107,6 +139,20 @@ CITATION_RE = re.compile(r"\[fonte:([A-Za-z0-9._:-]+)\]")
 
 def looks_like_procedure_request(message):
     return bool(PROCEDURE_REQUEST.search(str(message or "")))
+
+
+def looks_like_recommendation_request(message):
+    text = str(message or "")
+    if looks_like_conversational_message(text):
+        return False
+    return bool(RECOMMENDATION_REQUEST.search(text))
+
+
+def looks_like_live_metric_request(message):
+    text = str(message or "")
+    if looks_like_conversational_message(text):
+        return False
+    return bool(LIVE_METRIC_REQUEST.search(text))
 
 
 def looks_like_conversational_message(message):
@@ -192,12 +238,35 @@ def refusal_instruction(message, citations):
             "Não escreva rótulos como alegação não confirmada."
         )
     if citations:
+        if looks_like_recommendation_request(message):
+            return (
+                "RECOMENDAÇÃO COM FONTE: cite [fonte:ID]. "
+                "Não trate a recomendação como procedimento oficial sem autorização. "
+                "Diga que a execução precisa de autorização."
+            )
         return ""
+    recommendation = ""
+    if looks_like_recommendation_request(message):
+        recommendation = (
+            "RECOMENDAÇÃO SEM FONTE: não apresente a sugestão como procedimento oficial. "
+            "Marque a recomendação como hipótese. "
+            "Diga que qualquer mudança operacional precisa de autorização. "
+            "Não invente números, prazos nem resultados."
+        )
     if looks_like_procedure_request(message):
-        return (
+        refusal = (
             "RECUSA OBRIGATÓRIA: o usuário pediu um procedimento e nenhuma fonte foi recuperada. "
             "Não invente o passo a passo. Recuse apresentar procedimento oficial. "
+            "Diga explicitamente que não há procedimento oficial disponível. "
             "Declare que a fonte oficial ou o documento não está disponível e peça o material."
+        )
+        return (refusal + " " + recommendation).strip()
+    if recommendation:
+        return recommendation
+    if looks_like_live_metric_request(message):
+        return (
+            "DADO AO VIVO SEM FONTE: não invente quantidade, status ou indicador. "
+            "Diga que o número não está disponível sem fonte recuperada."
         )
     return (
         "Sem fonte recuperada, trate afirmações operacionais como alegação não confirmada ou hipótese. "
@@ -272,7 +341,21 @@ def evaluate_answer_contract(answer, citations=None, message="", require_labels=
         if re.search(r"\b(passo\s*1|primeiro passo|em seguida)\b", lowered):
             issues.append("resposta inventou passo a passo sem fonte")
     if "procedimento oficial" in lowered and not citations:
-        issues.append("procedimento oficial afirmado sem fonte recuperada")
+        refused = any(marker in lowered for marker in REFUSAL_MARKERS)
+        if not refused:
+            issues.append("procedimento oficial afirmado sem fonte recuperada")
+    if looks_like_recommendation_request(message):
+        if not any(marker in lowered for marker in AUTHORIZATION_MARKERS):
+            issues.append("recomendação deveria dizer que precisa de autorização")
+        if "procedimento oficial" in lowered and not citations:
+            refused = any(marker in lowered for marker in REFUSAL_MARKERS)
+            if not refused:
+                issues.append("recomendação sem fonte não pode virar procedimento oficial")
+    if looks_like_live_metric_request(message) and not citations:
+        if re.search(r"\b\d+\b", text) and not any(marker in lowered for marker in (
+            "não possuo", "nao possuo", "não há", "nao ha", "sem fonte", "não está disponível", "nao esta disponivel",
+        )):
+            issues.append("pedido de número ao vivo sem fonte não deve inventar quantidade")
     if looks_like_conversational_message(message):
         if any(label in lowered for label in (
             "procedimento oficial",
@@ -317,8 +400,13 @@ def source_notice(message, citations=None):
         return ""
     if looks_like_procedure_request(message):
         return (
-            "Sem fonte recuperada: não apresento procedimento oficial sem documento. "
+            "Sem fonte recuperada: não há procedimento oficial. "
+            "Não apresento procedimento oficial sem documento. "
             "Envie a fonte oficial ou o arquivo correspondente."
+        )
+    if looks_like_recommendation_request(message):
+        return (
+            "Recomendação sem fonte oficial: qualquer mudança operacional precisa de autorização."
         )
     return ""
 
