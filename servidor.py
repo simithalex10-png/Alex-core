@@ -171,6 +171,7 @@ API_ROUTE_METHODS = {
     "/api/account/logout": {"POST"},
     "/api/diagnostics": {"GET"},
     "/api/admin/users": {"GET"},
+    "/api/admin/users/role": {"POST"},
     "/api/admin/sectors": {"GET", "POST", "DELETE"},
     "/api/admin/sector-members": {"POST", "DELETE"},
     "/api/indicators": {"GET"},
@@ -2555,12 +2556,31 @@ class Handler(BaseHTTPRequestHandler):
             return valid
         return False
 
+    def admin_account(self):
+        """Conta com papel admin. A sessão legada por senha continua independente."""
+        token = (self.headers.get("X-Alex-User-Session") or "").strip()
+        if not token:
+            return None
+        account = user_accounts.authenticate(token)
+        if account and account.get("role") == "admin" and account.get("id"):
+            return account
+        return None
+
     def require_access(self):
         request_path = urllib.parse.urlsplit(self.path).path
         client_ip = client_ip_for_request(self)
         if self.authorized():
+            DATA_OWNER.set("owner")
             if request_path != "/api/status":
                 record_auth_attempt(client_ip, True)
+                record_security_audit("admin_api_access", "allowed",
+                                      client_ip, request_path, self.command)
+            return True
+        lookup = getattr(self, "admin_account", None)
+        account = lookup() if callable(lookup) else None
+        if account:
+            DATA_OWNER.set(account["id"])
+            if request_path != "/api/status":
                 record_security_audit("admin_api_access", "allowed",
                                       client_ip, request_path, self.command)
             return True
@@ -3285,7 +3305,8 @@ class Handler(BaseHTTPRequestHandler):
             if not self.require_data_access():
                 return
             user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
-            include_admin = (not user_token) and self.authorized()
+            account = user_accounts.authenticate(user_token) if user_token else None
+            include_admin = bool(account and account.get("role") == "admin") or ((not user_token) and self.authorized())
             try:
                 payload = build_indicators_payload(include_admin) if path == "/api/indicators" else build_reports_payload(include_admin)
                 self.send_json(200, payload)
@@ -3582,6 +3603,32 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
         if self.reject_disallowed_api_method():
+            return
+        if request_path == "/api/admin/users/role":
+            if not self.require_access():
+                return
+            content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type != "application/json":
+                self.send_json(415, {"error": "Esta rota aceita apenas application/json."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 4096:
+                    self.send_json(413 if length > 4096 else 400, {"error": "Dados de papel vazios ou muito grandes."})
+                    return
+                data = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(data, dict):
+                    self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                    return
+                account = user_accounts.set_role(data.get("username"), data.get("role"))
+                self.send_json(200, {"ok": True, "user": account})
+            except user_accounts.AccountError as exc:
+                self.send_json(400, {"error": str(exc)})
+            except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+                self.send_json(400, {"error": "Dados de papel inválidos."})
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao alterar papel da conta: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível alterar o papel. O PostgreSQL precisa estar disponível."})
             return
         if request_path in ("/api/admin/sectors", "/api/admin/sector-members"):
             if not self.require_access():

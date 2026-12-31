@@ -164,6 +164,29 @@ def authenticate(token):
         return None
 
 
+def set_role(username, role):
+    """Altera o papel de uma conta existente. Não cria conta e não devolve senha."""
+    ensure_schema()
+    username = str(username or "").strip()
+    role = str(role or "").strip()
+    if role not in ("user", "admin"):
+        raise AccountError("Papel inválido. Use user ou admin.")
+    if not _USERNAME.fullmatch(username):
+        raise AccountError("Usuário inválido.")
+    with _connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE alex_user_accounts
+               SET role=%s, updated_at=NOW()
+               WHERE username=%s
+               RETURNING id, username, role, active""",
+            (role, username),
+        )
+        row = cur.fetchone()
+    if not row:
+        raise AccountError("Conta não encontrada.")
+    return {"id": str(row[0]), "username": row[1], "role": row[2], "active": bool(row[3])}
+
+
 def revoke(token):
     if not isinstance(token, str) or not token or len(token) > 2048 or token.count(".") != 1:
         return False

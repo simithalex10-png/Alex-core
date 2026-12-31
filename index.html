@@ -1253,6 +1253,8 @@ function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':
 let pendingProtectedPage='';let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
 let userSession=(()=>{try{return sessionStorage.getItem('alex_user_session')||''}catch{return ''}})(),userAccount=null;
 function privateSessionReady(){return !!(userSession||(adminAuth&&accessPassword))}
+function adminSessionReady(){return !!(adminAuth&&(accessPassword||(userSession&&userAccount&&userAccount.role==='admin')))}
+function adminSessionMarker(){return accessPassword||(adminSessionReady()?userSession:'')}
 function privateAuthHeaders(){const headers={};if(accessPassword)headers['X-Alex-Session']=accessPassword;if(userSession)headers['X-Alex-User-Session']=userSession;return headers}
 function clearAccountLocalHistory(){history=[];conversationId='conv-'+Date.now().toString(36);historyByCharacter={};conversationIds={};persistLocalHistory();if(typeof renderHistory==='function')renderHistory()}
 const professionalDefaultCharacter={
@@ -1291,7 +1293,7 @@ async function loadVisualReferences(){
   const title=document.createElement('strong');title.textContent=item.label||item.file_name+' · '+item.asset_type;
   const meta=document.createElement('p');meta.className='foot';meta.textContent=item.mime_type+' · '+Math.round(item.byte_size/1024)+' KB · '+(item.provider_allowed?'envio autorizado':'privada')+(item.is_primary?' · PRINCIPAL':'');
   const thumb=document.createElement('img');thumb.alt='Referência visual '+(item.label||item.asset_type);thumb.style.cssText='width:84px;height:84px;object-fit:cover;border-radius:10px;margin:8px 0';
-  fetch('/api/creative/assets?id='+encodeURIComponent(item.id),{headers:{'X-Alex-Session':accessPassword}}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
+  fetch('/api/creative/assets?id='+encodeURIComponent(item.id),{headers:privateAuthHeaders()}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
   const actions=document.createElement('div');actions.className='actions';
   const primary=document.createElement('button');primary.type='button';primary.className='btn';primary.textContent=item.is_primary?'Principal':'Definir como principal';primary.disabled=!!item.is_primary;
   primary.addEventListener('click',async()=>{await adminRequest('/api/creative/assets/primary',{method:'POST',body:JSON.stringify({character_id:id,asset_id:item.id})});await loadVisualReferences()});
@@ -1331,7 +1333,7 @@ $('visionPromptAssist').addEventListener('click',async()=>{
  const prompt=visionScenePrompt();if(!prompt.trim()){toast('Descreva primeiro a ideia visual.');return}
  const button=$('visionPromptAssist');button.disabled=true;
  try{
-  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...privateAuthHeaders()},
    body:JSON.stringify({provider:$('provider').value,message:'Estruture e refine o seguinte prompt para um modelo de geração de imagens. Preserve a intenção original e devolva apenas um prompt final claro, separado em identidade, figurino, pose, expressão, cenário, iluminação e composição.\n\n'+prompt})});
   const result=await readApiJson(response,'Assistente de prompt');
   $('visionPrompt').value=String(result.reply||'').slice(0,5000);toast('Prompt estruturado.');
@@ -1378,7 +1380,7 @@ function renderCinematicSceneEditor(project){
   });
   if(scene.generated_asset_id){
    const preview=document.createElement('img');preview.alt='Quadro gerado para '+(scene.title||'cena');preview.style.cssText='display:block;width:min(100%,420px);max-height:260px;object-fit:contain;border-radius:12px;margin:10px 0;background:#090811';
-   fetch('/api/creative/assets?id='+encodeURIComponent(scene.generated_asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{preview.src=URL.createObjectURL(blob)}).catch(()=>{preview.alt='Quadro salvo, mas a prévia não pôde ser carregada.'});
+   fetch('/api/creative/assets?id='+encodeURIComponent(scene.generated_asset_id),{headers:privateAuthHeaders()}).then(response=>{if(!response.ok)throw Error('asset');return response.blob()}).then(blob=>{preview.src=URL.createObjectURL(blob)}).catch(()=>{preview.alt='Quadro salvo, mas a prévia não pôde ser carregada.'});
    card.appendChild(preview);
   }
   const remove=document.createElement('button');remove.type='button';remove.className='btn';remove.textContent='Remover cena';
@@ -1460,7 +1462,7 @@ $('visionVideoDownload').addEventListener('click',async()=>{
  const id=$('visionVideoTaskId').value.trim();if(!id){toast('Informe um ID de tarefa.');return}
  const button=$('visionVideoDownload');button.disabled=true;
  try{
-  const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+  const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:privateAuthHeaders()});
   if(!response.ok){let detail='Falha ao baixar o MP4.';try{detail=(await readApiJson(response,'Download de vídeo',true)).error||detail}catch(error){detail=error.message||detail}throw Error(detail)}
   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
   link.href=url;link.download='alex-core-video.mp4';document.body.appendChild(link);link.click();link.remove();
@@ -1474,7 +1476,7 @@ $('visionVideoCheck').addEventListener('click',async()=>{
   const task=data.task;
   $('visionVideoTaskStatus').textContent='Status: '+task.status+(task.error?' · '+task.error:'');
   if(task.status==='succeeded'){
-   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:{'X-Alex-Session':accessPassword}});
+   const response=await fetch('/api/creative/video/download?id='+encodeURIComponent(id),{headers:privateAuthHeaders()});
    if(!response.ok){let detail='Falha ao carregar o MP4.';try{detail=(await readApiJson(response,'Download de vídeo',true)).error||detail}catch(error){detail=error.message||detail}throw Error(detail)}
    const blob=await response.blob(),videoUrl=URL.createObjectURL(blob),player=$('visionVideoPreview');
    if(player.dataset.objectUrl)URL.revokeObjectURL(player.dataset.objectUrl);
@@ -1503,7 +1505,7 @@ async function loadVisualHistory(){
   const title=document.createElement('strong');title.textContent=item.model+' · '+item.review_status;
   const detail=document.createElement('p');detail.className='foot';detail.textContent=item.prompt+' · '+new Date(item.created_at).toLocaleString('pt-BR');
   const thumb=document.createElement('img');thumb.alt='Geração salva';thumb.style.cssText='width:88px;height:88px;object-fit:cover;border-radius:10px;margin:8px 0';
-  if(item.asset_id)fetch('/api/creative/assets?id='+encodeURIComponent(item.asset_id),{headers:{'X-Alex-Session':accessPassword}}).then(r=>{if(!r.ok)throw Error('asset');return r.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
+  if(item.asset_id)fetch('/api/creative/assets?id='+encodeURIComponent(item.asset_id),{headers:privateAuthHeaders()}).then(r=>{if(!r.ok)throw Error('asset');return r.blob()}).then(blob=>{thumb.src=URL.createObjectURL(blob)}).catch(()=>{});
   row.append(title,detail,thumb);
   if(item.review_status==='pending'){
    ['approved','rejected'].forEach(decision=>{const btn=document.createElement('button');btn.type='button';btn.className='btn';btn.textContent=decision==='approved'?'Aprovar':'Rejeitar';
@@ -1516,7 +1518,7 @@ async function loadVisualHistory(){
 async function generateVisionImage(){
  const prompt=visionScenePrompt();
  if(!prompt){toast('Descreva a imagem antes de gerar.');$('visionPrompt').focus();return}
- if(!accessPassword||!adminAuth){toast('Entre na área administrativa para autorizar a geração.');showPage('adminLogin');return}
+ if(!adminSessionReady()){toast('Entre na área administrativa para autorizar a geração.');showPage('adminLogin');return}
  const style=$('visionStyle').value;
  const fullPrompt=style?prompt+'\\n\\nArt direction: '+style:prompt;
  const button=$('visionGenerate');button.disabled=true;button.textContent='Gerando…';
@@ -1572,7 +1574,7 @@ $('visionIdentityVersions').addEventListener('click',async()=>{
  }catch(error){toast('Histórico: '+error.message)}
 });
 $('visionIdentitySave').addEventListener('click',async()=>{
- if(!accessPassword||!adminAuth){toast('Entre na Administração para salvar o perfil.');showPage('adminLogin');return}
+ if(!adminSessionReady()){toast('Entre na Administração para salvar o perfil.');showPage('adminLogin');return}
  const profile={name:$('visionIdentityName').value,age:Number($('visionIdentityAge').value||25),face:$('visionIdentityFace').value,eye_color:$('visionIdentityEyes').value,hairstyle:$('visionIdentityHair').value,accessories:$('visionIdentityAccessories').value,proportions:$('visionIdentityProportions').value,palette:$('visionIdentityPalette').value,art_direction:$('visionIdentityPalette').value,wardrobe:$('visionIdentityWardrobe').value,negative_constraints:$('visionIdentityConstraints').value,immutable_traits:$('visionIdentityImmutable').value.split('\\n').map(x=>x.trim()).filter(Boolean),variable_traits:$('visionIdentityVariable').value.split('\\n').map(x=>x.trim()).filter(Boolean),outfits:$('visionIdentityOutfits').value.split('\\n').map(x=>{const parts=x.split(':');return {name:(parts.shift()||'').trim(),description:parts.join(':').trim()}}).filter(x=>x.name||x.description)};
  try{
   const data=await adminRequest('/api/creative/characters',{method:'POST',body:JSON.stringify({id:visualCharacterId||undefined,profile})});
@@ -1581,12 +1583,12 @@ $('visionIdentitySave').addEventListener('click',async()=>{
  }catch(error){$('visionIdentityStatus').textContent='Falha ao salvar: '+error.message;toast('Não foi possível salvar o perfil.')}
 });
 async function createVisionSurprise(){
- if(!accessPassword||!adminAuth){toast('Entre na área administrativa para autorizar a criação.');showPage('adminLogin');return}
+ if(!adminSessionReady()){toast('Entre na área administrativa para autorizar a criação.');showPage('adminLogin');return}
  const button=$('visionSurprise');button.disabled=true;button.textContent='Criando conceito…';
  try{
   const character=activeCharacter();
   const personaText=[persona,character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:''].filter(Boolean).join('\\n\\n');
-  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider:$('provider').value,message:'Crie uma ideia visual original e surpreendente que combine com minha personalidade e com o universo criativo desta conversa. Responda somente com um prompt visual detalhado para geração de imagem, sem introdução, sem explicações e sem texto dentro da imagem.',persona:personaText,knowledge:memory?[memory]:[],history:history.slice(-8)})});
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({provider:$('provider').value,message:'Crie uma ideia visual original e surpreendente que combine com minha personalidade e com o universo criativo desta conversa. Responda somente com um prompt visual detalhado para geração de imagem, sem introdução, sem explicações e sem texto dentro da imagem.',persona:personaText,knowledge:memory?[memory]:[],history:history.slice(-8)})});
   const data=await readApiJson(response,'Criação de conceito visual');
   $('visionPrompt').value=String(data.reply||'').trim().slice(0,5000);if(!$('visionPrompt').value)throw Error('A IA não retornou um conceito visual.');
   await generateVisionImage();
@@ -1919,7 +1921,7 @@ $('agendaList').addEventListener('click',async event=>{
  }
 });
 async function agendaLoadReminderItems(){
- if(!adminAuth||!accessPassword)return;
+ if(!adminSessionReady())return;
  const from=new Date().toISOString(),to=new Date(Date.now()+31*24*60*60*1000).toISOString();
  const data=await adminRequest('/api/agenda?status=scheduled&from='+encodeURIComponent(from)+'&to='+encodeURIComponent(to));
  agendaReminderItems=Array.isArray(data.items)?data.items:[];
@@ -2327,7 +2329,7 @@ function dashboardRenderModels(items){
 async function dashboardLoad(force=false){
  if(dashboardLoading)return;
  if(!force&&Date.now()-dashboardLoadedAt<30000)return;
- if(!adminAuth||!accessPassword){
+ if(!adminSessionReady()){
   dashboardSetStatus('Entre na Administração para carregar os indicadores privados.');
   dashboardSetMetric('dashboardKpiConversations','Privado','Autenticação necessária');
   dashboardSetMetric('dashboardKpiProjects','Privado','Autenticação necessária');
@@ -2338,7 +2340,7 @@ async function dashboardLoad(force=false){
   dashboardSetService('providers',null,'Aguardando login');dashboardSetService('agents',null,'Aguardando login');
   return;
  }
- dashboardLoading=true;const sessionAtStart=accessPassword;dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
+ dashboardLoading=true;const sessionAtStart=adminSessionMarker();dashboardSetStatus('Carregando dados reais do PostgreSQL e dos provedores…');
  try{
   const character=encodeURIComponent(activeCharacterId||'alex-core-default');
   const requests=await Promise.allSettled([
@@ -2351,7 +2353,7 @@ async function dashboardLoad(force=false){
    adminRequest('/api/agents/worker'),
    fetch('/health',{cache:'no-store'})
   ]);
-  if(!adminAuth||accessPassword!==sessionAtStart)return;
+  if(!adminSessionReady()||adminSessionMarker()!==sessionAtStart)return;
   const get=index=>requests[index].status==='fulfilled'?requests[index].value:null;
   const conversations=Array.isArray(get(0)?.conversations)?get(0).conversations:[];
   const projects=Array.isArray(get(1)?.projects)?get(1).projects:[];
@@ -2653,10 +2655,10 @@ async function globalSearchRun(query){
  const normalized=globalSearchNormalize(query);
  const module=globalSearchModules.find(item=>item.terms.some(term=>normalized===globalSearchNormalize(term)||normalized==='abrir '+globalSearchNormalize(term)));
  if(module){$('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');showPage(module.id);return}
- if(!adminAuth||!accessPassword){globalSearchMessage('Entre na Administração para pesquisar conversas, projetos, memórias, arquivos e tarefas.',true);return}
+ if(!adminSessionReady()){globalSearchMessage('Entre na Administração para pesquisar conversas, projetos, memórias, arquivos e tarefas.',true);return}
  globalSearchMessage('Pesquisando nos dados privados…');
  const character=encodeURIComponent(activeCharacterId||'alex-core-default'),encoded=encodeURIComponent(query);
- const sessionAtStart=accessPassword;
+ const sessionAtStart=adminSessionMarker();
  const requests=await Promise.allSettled([
   adminRequest('/api/conversations?character_id='+character),
   adminRequest('/api/projects?q='+encoded),
@@ -2666,7 +2668,7 @@ async function globalSearchRun(query){
   adminRequest('/api/training?q='+encoded),
   adminRequest('/api/agents/tasks')
  ]);
- if(!adminAuth||accessPassword!==sessionAtStart){globalSearchMessage('Sessão encerrada. Entre novamente para pesquisar.');return}
+ if(!adminSessionReady()||adminSessionMarker()!==sessionAtStart){globalSearchMessage('Sessão encerrada. Entre novamente para pesquisar.');return}
  const data=index=>requests[index].status==='fulfilled'?requests[index].value:{};
  const includes=(value)=>globalSearchNormalize(value).includes(normalized);
  const results=[];
@@ -2722,7 +2724,7 @@ function renderCreatorHistory(){
 }
 $('creatorChatForm')?.addEventListener('submit',async event=>{
  event.preventDefault();const message=$('creatorPrompt').value.trim();
- if(!message)return;if(!accessPassword||!adminAuth){toast('Entre na Administração para usar a Frieren privada.');return}
+ if(!message)return;if(!adminSessionReady()){toast('Entre na Administração para usar a Frieren privada.');return}
  const button=$('creatorSend');button.disabled=true;creatorHistory.push({role:'user',content:message});renderCreatorHistory();$('creatorPrompt').value='';$('creatorStatus').textContent='Frieren está processando...';
  try{
   const data=await adminRequest('/api/admin/chat',{method:'POST',body:JSON.stringify({message,provider:$('creatorProvider').value,history:creatorHistory.slice(-16,-1)})});
@@ -2731,7 +2733,7 @@ $('creatorChatForm')?.addEventListener('submit',async event=>{
  finally{button.disabled=false;$('creatorPrompt').focus()}
 });
 async function refreshGatewayRouting(){
- const box=$('gatewayRoutingList');if(!box||!accessPassword)return;
+ const box=$('gatewayRoutingList');if(!box||!adminSessionReady())return;
  box.replaceChildren();
  try{
   const data=await adminRequest('/api/provider-routing');
@@ -2756,7 +2758,7 @@ async function refreshGatewayRouting(){
 }
 $('refreshGatewayStatus')?.addEventListener('click',refreshGatewayRouting);
 async function refreshProviderTelemetry(){
- const box=$('providerTelemetryList');if(!box||!accessPassword)return;
+ const box=$('providerTelemetryList');if(!box||!adminSessionReady())return;
  box.replaceChildren();
  try{
   const data=await adminRequest('/api/provider-telemetry?limit=20');
@@ -2778,7 +2780,7 @@ function renderAdultHistory(){
  box.scrollTop=box.scrollHeight;
 }
 async function loadPrivateConversations(){
- if(!accessPassword||!adminAuth)return;
+ if(!adminSessionReady())return;
  try{
   const [creator,adult]=await Promise.all([
    adminRequest('/api/admin/private/conversation?environment=admin_creator_chat'),
@@ -2791,7 +2793,7 @@ async function loadPrivateConversations(){
 }
 $('adultChatForm')?.addEventListener('submit',async event=>{
  event.preventDefault();const message=$('adultPrompt').value.trim();
- if(!message)return;if(!accessPassword||!adminAuth){toast('Autentique-se para acessar o chat adulto privado.');return}
+ if(!message)return;if(!adminSessionReady()){toast('Autentique-se para acessar o chat adulto privado.');return}
  const button=$('adultSend'),provider=$('adultProvider').value;button.disabled=true;
  const prior=adultHistory.slice(-30);adultHistory.push({role:'user',content:message});renderAdultHistory();$('adultPrompt').value='';$('adultStatus').textContent='Consultando o provedor selecionado...';
  try{
@@ -2841,7 +2843,7 @@ function renderAdminMemories(){
  });
 }
 async function loadMemoryManager(){
- if(!accessPassword||!lastStatus?.database){$('adminMemoryList').textContent='Conecte o banco e entre como administrador para consultar as memórias.';return}
+ if(!adminSessionReady()||!lastStatus?.database){$('adminMemoryList').textContent='Conecte o banco e entre como administrador para consultar as memórias.';return}
  const result=await adminRequest('/api/memory?character_id='+encodeURIComponent(activeCharacterId));
  adminMemories=Array.isArray(result.memories)?result.memories:[];
  renderAdminMemories();
@@ -2850,7 +2852,7 @@ $('memorySearch').addEventListener('input',renderAdminMemories);
 $('memoryCategory').addEventListener('change',renderAdminMemories);
 $('refreshMemories').addEventListener('click',()=>loadMemoryManager().then(()=>toast('Memórias atualizadas.')).catch(error=>toast(error.message)));
 async function syncAdminData(){
- if(!accessPassword||!lastStatus?.database){$('adminNotice').textContent='Banco persistente ainda não conectado. Os personagens e notas continuam neste aparelho.';return}
+ if(!adminSessionReady()||!lastStatus?.database){$('adminNotice').textContent='Banco persistente ainda não conectado. Os personagens e notas continuam neste aparelho.';return}
  try{
   const remote=await adminRequest('/api/characters');
   const storedLegacyCharacters=store.get('characters',[]);
@@ -2887,8 +2889,8 @@ async function syncAdminData(){
  }catch(error){$('adminNotice').textContent='Armazenamento indisponível: '+error.message}
 }
 async function requestStatus(){
- if(!accessPassword&&!adminLoginPassword)return null;
- const authHeaders=accessPassword?{'X-Alex-Session':accessPassword}:{'X-Alex-Password':adminLoginPassword};
+ if(!accessPassword&&!adminLoginPassword&&!(userSession&&userAccount&&userAccount.role==='admin'))return null;
+ const authHeaders=accessPassword?{'X-Alex-Session':accessPassword}:adminLoginPassword?{'X-Alex-Password':adminLoginPassword}:{'X-Alex-User-Session':userSession};
  const r=await fetch('/api/status',{headers:{...authHeaders,'Accept':'application/json'},cache:'no-store'});
  const data=await readApiJson(r,'Autenticação administrativa');
  if(data.session_token){accessPassword=data.session_token;try{sessionStorage.setItem('alex_admin_session',accessPassword)}catch{}}
@@ -2944,7 +2946,9 @@ async function refreshAccountSession(){
   const response=await fetch('/api/account/me',{headers:{'X-Alex-User-Session':userSession,'Accept':'application/json'},cache:'no-store'});
   const data=await readApiJson(response,'Sessão da conta');
   if(!response.ok||!data.user)throw Error(data.error||'Sessão da conta inválida.');
-  userAccount=data.user;renderAccountState();return userAccount;
+  userAccount=data.user;renderAccountState();
+  if(userAccount.role==='admin'){try{await requestStatus()}catch{}}
+  return userAccount;
  }catch(error){
   userSession='';userAccount=null;try{sessionStorage.removeItem('alex_user_session')}catch{}
   renderAccountState();return null;
@@ -2985,6 +2989,7 @@ $('accountLoginForm')?.addEventListener('submit',async event=>{
   $('accountPassword').value='';
   clearAccountLocalHistory();
   renderAccountState();
+  if(userAccount.role==='admin'){try{await requestStatus()}catch{}}
   await loadAccountConversations();
   if($('memoryList'))$('memoryList').dataset.loaded='';
   const destination=pendingProtectedPage;pendingProtectedPage='';
@@ -2998,6 +3003,7 @@ $('accountLoginForm')?.addEventListener('submit',async event=>{
 $('accountLogoutButton')?.addEventListener('click',async()=>{
  try{if(userSession)await fetch('/api/account/logout',{method:'POST',headers:{'X-Alex-User-Session':userSession,'Accept':'application/json'}})}catch{}
  userSession='';userAccount=null;try{sessionStorage.removeItem('alex_user_session')}catch{}
+ if(!accessPassword){adminAuth=false;lastStatus=null}
  clearAccountLocalHistory();trainingItems=[];renderAccountState();
  if(!privateSessionReady()){resetIndicators('Entre na sua conta ou na Administração para carregar os indicadores.');reportsPayload=null;reportsEmpty('Nenhum relatório gerado','Os relatórios aparecem depois da autenticação e da consulta às fontes reais.');if($('reportsDownload'))$('reportsDownload').disabled=true}
  toast('Conta desconectada.');
@@ -3021,7 +3027,10 @@ function renderAdminUsers(users,message){
   const title=document.createElement('strong');title.textContent=user.username||'Conta sem nome';
   const meta=document.createElement('small');
   meta.textContent='Papel gravado: '+roleLabel(user.role)+' · '+(user.active?'ativa':'inativa');
-  row.append(title,meta);list.appendChild(row);
+  const roleButton=document.createElement('button');roleButton.type='button';roleButton.className='btn';
+  roleButton.dataset.accountRole=user.username;roleButton.dataset.nextRole=user.role==='admin'?'user':'admin';
+  roleButton.textContent=user.role==='admin'?'Tornar usuário':'Tornar admin';
+  row.append(title,meta,roleButton);list.appendChild(row);
  });
 }
 function renderSectors(sectors,message){
@@ -3064,7 +3073,7 @@ function renderSectors(sectors,message){
  });
 }
 async function loadAdminDirectory(){
- if(!adminAuth||!accessPassword){
+ if(!adminSessionReady()){
   setDirectoryStatus('adminUsersStatus','Entre como administrador para consultar as contas.');
   renderAdminUsers([],'Entre como administrador para consultar as contas.');
   if($('adminAccountCount'))$('adminAccountCount').textContent='—';
@@ -3084,7 +3093,7 @@ async function loadAdminDirectory(){
  }
 }
 async function loadSectorsPage(){
- if(!adminAuth||!accessPassword){
+ if(!adminSessionReady()){
   setDirectoryStatus('sectorsStatus','Entre na Administração para consultar os setores.');
   renderSectors([],'Entre na Administração para carregar os setores gravados.');
   return;
@@ -3101,10 +3110,20 @@ async function loadSectorsPage(){
  }
 }
 $('refreshAdminUsers')?.addEventListener('click',()=>loadAdminDirectory().catch(()=>{}));
+$('adminUsersList')?.addEventListener('click',async event=>{
+ const button=event.target.closest('[data-account-role]');
+ if(!button||!adminSessionReady())return;
+ button.disabled=true;
+ try{
+  await adminRequest('/api/admin/users/role',{method:'POST',body:JSON.stringify({username:button.dataset.accountRole,role:button.dataset.nextRole})});
+  await loadAdminDirectory();
+  toast('Papel da conta atualizado.');
+ }catch(error){toast(error.message||'Não foi possível alterar o papel.');button.disabled=false}
+});
 $('refreshSectors')?.addEventListener('click',()=>loadSectorsPage().catch(()=>{}));
 $('sectorCreateForm')?.addEventListener('submit',async event=>{
  event.preventDefault();
- if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ if(!adminSessionReady()){showPage('adminLogin');return}
  const button=$('sectorCreateButton');button.disabled=true;
  try{
   await adminRequest('/api/admin/sectors',{method:'POST',body:JSON.stringify({name:$('sectorName').value.trim(),description:$('sectorDescription').value.trim()})});
@@ -3140,10 +3159,10 @@ $('sectorsList')?.addEventListener('submit',async event=>{
 
 $('downloadDatabaseBackup').addEventListener('click',async()=>{
  const button=$('downloadDatabaseBackup'),status=$('databaseBackupStatus');
- if(!adminAuth||!accessPassword){status.textContent='Entre novamente na Administração para gerar o backup.';return}
+ if(!adminSessionReady()){status.textContent='Entre novamente na Administração para gerar o backup.';return}
  button.disabled=true;button.textContent='Gerando backup…';status.textContent='Conectando ao PostgreSQL e validando o arquivo…';
  try{
-  const response=await fetch('/api/admin/database/backup',{method:'GET',headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+  const response=await fetch('/api/admin/database/backup',{method:'GET',headers:privateAuthHeaders(),cache:'no-store'});
   if(!response.ok){let message='O servidor não conseguiu gerar o backup.';try{const payload=await readApiJson(response);message=payload.error||message}catch(error){message=error.message||message}throw Error(message)}
   if(response.headers.get('X-Backup-Verified')!=='true')throw Error('O servidor não confirmou a validação do backup.');
   const blob=await response.blob();if(!blob.size)throw Error('O arquivo de backup recebido está vazio.');
@@ -3180,7 +3199,7 @@ $('logoutButton').addEventListener('click',()=>{
  showPage('adminLogin');toast('Sessão encerrada.')
 });
 $('refreshStatus').addEventListener('click',async()=>{try{await requestStatus();toast('Status atualizado.')}catch(e){toast(e.message)}});
-$('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({provider})});const data=await readApiJson(response,'Teste de conexão do provedor',true);if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
+$('providerList').addEventListener('click',async event=>{const button=event.target.closest('[data-test-provider]');if(!button||button.disabled)return;const provider=button.dataset.testProvider;const row=button.closest('.provider-row');const detail=row.querySelector('span');const state=row.querySelector('.provider-state');button.disabled=true;button.textContent='Testando…';detail.textContent='Consultando API';try{const response=await fetch('/api/provider-test',{method:'POST',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({provider})});const data=await readApiJson(response,'Teste de conexão do provedor',true);if(!response.ok||!data.ok){detail.textContent='Falha · '+(data.category||'erro')+(data.http_status?' · HTTP '+data.http_status:'')+' · '+(data.error||data.message||'sem detalhes');state.className='provider-state offline';throw Error(data.error||data.message||'O provedor não respondeu.')}detail.textContent='Autenticado · Comunicação OK · '+data.model+' · '+(data.duration_ms??'—')+' ms'+(data.http_status?' · HTTP '+data.http_status:'');state.className='provider-state online';toast((data.provider||provider)+' respondeu corretamente.')}catch(error){if(state.className.indexOf('offline')<0)detail.textContent=(error.message||'Falha no teste').slice(0,120);state.className='provider-state offline';toast('Falha ao testar '+provider+'. '+(error.message||''))}finally{button.disabled=false;button.textContent='Testar'}});
 function activeCharacter(){return characters.find(c=>c.id===activeCharacterId)||characters[0]||null}
 function renderCharacters(){
  const list=$('characterList');list.replaceChildren();$('characterCount').textContent=characters.length+' PERSONAGEM'+(characters.length===1?'':'NS');
@@ -3384,7 +3403,7 @@ async function consumeLiveEvents(session){
 }
 async function startLiveVoiceMode(){
  if(liveSession){await stopLiveVoiceMode();return}
- if(!accessPassword||!adminAuth){toast('Entre na Administração para iniciar a conversa ao vivo.');showPage('adminLogin');return}
+ if(!adminSessionReady()){toast('Entre na Administração para iniciar a conversa ao vivo.');showPage('adminLogin');return}
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){$('voiceStatus').textContent='O Safari precisa estar em HTTPS e permitir acesso ao microfone.';toast('Microfone indisponível neste navegador.');return}
  const accepted=window.confirm('A conversa ao vivo usa Gemini Live e exige uma chave Gemini com acesso ao plano pago da API. O uso pode consumir a cota disponível ou gerar cobrança por áudio recebido, áudio gerado e transcrições, conforme o plano e a tabela vigente do Google. Confira o consumo em Google AI Studio → Usage. Você pode encerrar a sessão a qualquer momento. Continuar?');
  if(!accepted)return;
@@ -3395,7 +3414,7 @@ async function startLiveVoiceMode(){
   const sdk=await import('https://cdn.jsdelivr.net/npm/@google/genai@3.7.0/+esm');
   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
   liveMediaStream=stream;
-  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json','X-Alex-Session':accessPassword},body:JSON.stringify({voice:$('liveVoiceSelect').value==='default'?'Achernar':$('liveVoiceSelect').value,persona:livePersona()})});
+  const response=await fetch('/api/live/session',{method:'POST',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({voice:$('liveVoiceSelect').value==='default'?'Achernar':$('liveVoiceSelect').value,persona:livePersona()})});
   const credentials=await readApiJson(response,'Sessão Gemini Live');
   if(!response.ok)throw Error(credentials.error||'Não foi possível criar a sessão Gemini Live.');
   liveInteractionId=credentials.interactionId;
@@ -3539,7 +3558,7 @@ async function refreshRealtimeData(manual=false){
  if(label)label.textContent='Sincronizando…';
  try{
   if(accessPassword&&adminAuth){
-   const response=await fetch('/api/status',{headers:{'X-Alex-Session':accessPassword,'Accept':'application/json'},cache:'no-store'});
+   const response=await fetch('/api/status',{headers:{...privateAuthHeaders(),'Accept':'application/json'},cache:'no-store'});
    const status=await readApiJson(response,'Atualização do status administrativo',true);
    if(response.status===401||response.status===403){expireAdminSession();throw Error('Sessão administrativa expirada.')}
    if(response.ok){
@@ -3563,7 +3582,7 @@ async function refreshRealtimeData(manual=false){
   lastRealtimeSync=Date.now();
   if(label)label.textContent='Atualizado às '+new Date(lastRealtimeSync).toLocaleTimeString('pt-BR');
  }catch(error){
-  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');if(!adminAuth||!accessPassword)dashboardSetService('web',false,'Indisponível');
+  if(label)label.textContent='Falha na atualização · '+(error.message||'verifique a conexão');if(!adminSessionReady())dashboardSetService('web',false,'Indisponível');
  }finally{realtimeBusy=false}
 }
 $('realtimeToggle')?.addEventListener('click',()=>{
@@ -3579,7 +3598,7 @@ if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addE
 let studioVideoTaskId='';
 let studioImageData='';
 async function studioLoad(){
- if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ if(!adminSessionReady()){showPage('adminLogin');return}
  try{
   const [characters,poolData,workerData]=await Promise.all([adminRequest('/api/creative/characters'),adminRequest('/api/creative/gpu/pool'),adminRequest('/api/agents/worker')]);
   const select=$('studioCharacter'),selected=select.value;
@@ -3591,14 +3610,14 @@ async function studioLoad(){
  }catch(error){$('studioProviderStatus').textContent='Não foi possível consultar o GPU Pool: '+error.message}
 }
 function studioValidate(){
- if(!adminAuth||!accessPassword){showPage('adminLogin');return false}
+ if(!adminSessionReady()){showPage('adminLogin');return false}
  if(!$('studioFictional').checked||!$('studioAdult').checked){toast('Confirme que é um personagem fictício e adulto.');return false}
  if(Number($('studioAge').value)<25){toast('Este estúdio aceita somente personagens com idade definida de 25 anos ou mais.');return false}
  if(!$('studioPrompt').value.trim()){toast('Descreva o personagem e a cena.');$('studioPrompt').focus();return false}
  return true;
 }
 $('studioSaveCharacter').addEventListener('click',async()=>{
- if(!adminAuth||!accessPassword){showPage('adminLogin');return}
+ if(!adminSessionReady()){showPage('adminLogin');return}
  if(!$('studioFictional').checked||!$('studioAdult').checked||Number($('studioAge').value)<25){toast('Confirme o personagem fictício e idade mínima de 25 anos.');return}
  const name=$('studioNewName').value.trim(),description=$('studioNewDescription').value.trim();
  if(!name||!description){toast('Informe o nome e a aparência permanente do personagem.');return}
@@ -3647,7 +3666,7 @@ $('studioCheckVideo').addEventListener('click',async()=>{
   if(job.status==='queued')$('studioProviderStatus').textContent='Na fila. A geração começará quando um worker GPU gratuito estiver disponível.';
   if(job.status==='succeeded'){
    $('studioDownloadVideo').disabled=false;
-   const response=await fetch('/api/creative/gpu/jobs/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+   const response=await fetch('/api/creative/gpu/jobs/download?id='+encodeURIComponent(studioVideoTaskId),{headers:privateAuthHeaders(),cache:'no-store'});
    if(!response.ok)throw Error('O vídeo concluiu, mas o arquivo não pôde ser carregado.');
    const blob=await response.blob(),url=URL.createObjectURL(blob),video=document.createElement('video');
    video.controls=true;video.playsInline=true;video.src=url;video.style.maxWidth='100%';video.style.maxHeight='560px';
@@ -3661,7 +3680,7 @@ $('studioDownloadVideo').addEventListener('click',async()=>{
  if(!studioVideoTaskId)return;
  const button=$('studioDownloadVideo');button.disabled=true;
  try{
-  const response=await fetch('/api/creative/gpu/jobs/download?id='+encodeURIComponent(studioVideoTaskId),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+  const response=await fetch('/api/creative/gpu/jobs/download?id='+encodeURIComponent(studioVideoTaskId),{headers:privateAuthHeaders(),cache:'no-store'});
   if(!response.ok){const data=await readApiJson(response,'Download do vídeo GPU',true);throw Error(data.error||'Falha ao baixar o MP4.')}
   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='alex-character-studio.mp4';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(error){toast(error.message)}
