@@ -825,21 +825,19 @@ def db_list_agenda(search="", status="", start_date="", end_date=""):
         raise ValueError("Filtro de status inválido.")
     start_date = str(start_date or "").strip()
     end_date = str(end_date or "").strip()
-    if start_date:
-        date.fromisoformat(start_date)
-    if end_date:
-        date.fromisoformat(end_date)
+    start_bound = normalize_agenda_datetime(start_date, "filtro inicial") if start_date else None
+    end_bound = normalize_agenda_datetime(end_date, "filtro final") if end_date else None
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,title,description,starts_at,ends_at,status,priority,
             reminder_minutes,created_at,updated_at FROM alex_agenda_items
             WHERE owner_id=%s
             AND (%s='' OR title ILIKE %s OR description ILIKE %s)
-            AND (%s='' OR starts_at >= %s::date)
-            AND (%s='' OR starts_at < (%s::date + INTERVAL '1 day'))
+            AND (%s::timestamptz IS NULL OR starts_at >= %s::timestamptz)
+            AND (%s::timestamptz IS NULL OR starts_at < %s::timestamptz)
             AND (%s='' OR status=%s)
             ORDER BY starts_at ASC LIMIT 300""",
             ("owner", search, "%" + search + "%", "%" + search + "%",
-             start_date, start_date, end_date, end_date, status, status))
+             start_bound, start_bound, end_bound, end_bound, status, status))
         return cur.fetchall()
 
 
