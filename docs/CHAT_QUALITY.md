@@ -1,0 +1,40 @@
+# Qualidade do chat ALEX CORE
+
+Este documento descreve o contrato de resposta do chat profissional. Não substitui teste com chave real do provedor.
+
+## Chamadas reais
+
+O endpoint `POST /api/chat` chama o provedor configurado (`gemini_provider.py`, demais APIs em `servidor.py` ou Ollama local). Não há resposta simulada apresentada como saída do modelo. Testes automatizados usam mocks apenas para isolar HTTP; isso não equivale a uma conversa real.
+
+Se a chave estiver ausente, a API informa o nome da variável, por exemplo `GEMINI_API_KEY`. As alternativas legadas `Key.grmini` e `gemini.ia` continuam reconhecidas para o Gemini.
+
+## Contrato em português brasileiro
+
+O prompt de sistema exige distinguir:
+
+- procedimento oficial
+- informação de documento
+- hipótese
+- alegação não confirmada
+
+Citações usam o formato `[fonte:ID]` e só podem apontar para fontes recuperadas. Sem fonte, o assistente deve recusar inventar procedimento.
+
+## RAG e citações
+
+Com sessão administrativa e `DATABASE_URL`, o chat consulta `alex_knowledge_documents` e devolve `citations` no JSON. O chat público não lê a base privada.
+
+A recuperação atual é lexical (`knowledge_core.rank_documents`), não embeddings.
+
+## Streaming
+
+O contrato padrão continua JSON `{reply, model, provider, citations}`. Clientes podem enviar `"stream": true` para receber `text/event-stream` com deltas reais do provedor.
+
+## Memória
+
+O histórico enviado pelo cliente continua sendo a memória de conversa padrão. Com sessão administrativa, `DATABASE_URL` e `conversation_id`, o servidor recupera a conversa persistida se o cliente omitir `history`.
+
+Memórias, conversas e documentos ainda usam `owner_id='owner'`. Isolamento por conta individual depende da PR #155 e não faz parte desta alteração.
+
+## Avaliação offline
+
+`python -m unittest tests.test_chat_quality -v` verifica o contrato do prompt, citações, recusa sem fonte e os caminhos que não exigem chave viva.
