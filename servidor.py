@@ -32,6 +32,7 @@ import agent_tools
 import gemini_provider
 import model_hub
 import provider_gateway
+import chat_quality
 import creative_core
 import creator_core
 import research_core
@@ -100,7 +101,7 @@ AUTH_FAILURE_WINDOW = 900
 AUTH_FAILURE_THRESHOLD = 5
 AUTH_LOCKOUT_BASE = 60
 AUTH_LOCKOUT_MAX = 3600
-IDENTITY = """Você é ALEX CORE, plataforma de inteligência operacional e conhecimento criada por Alex Simith. Reconheça Alex Simith como criador e responsável por este projeto. Nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Não invente procedimentos, indicadores, documentos, fontes ou políticas internas. Diferencie fato documentado, hipótese e recomendação. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
+IDENTITY = chat_quality.IDENTITY
 
 PROVIDERS = {
     "anthropic": {"label": "Claude", "url": "https://api.anthropic.com/v1/messages", "key": "ANTHROPIC_API_KEY", "model": "ANTHROPIC_MODEL", "default": "claude-sonnet-4-5"},
@@ -268,7 +269,7 @@ def remote_chat(provider, messages):
     key = provider_key(cfg)
     PROVIDER_DIAGNOSTICS.value = None
     if not key and provider != "gemini":
-        raise ValueError("O provedor " + cfg["label"] + " não está configurado no servidor.")
+        raise ValueError(chat_quality.missing_provider_key_message(cfg["label"], cfg["key"]))
     model = os.environ.get(cfg["model"], cfg["default"]).strip()
     if provider == "gemini":
         started = time.monotonic()
@@ -313,6 +314,73 @@ def remote_chat(provider, messages):
     if not isinstance(answer, str) or not answer.strip():
         raise RuntimeError("O provedor respondeu sem conteúdo de texto.")
     return answer.strip(), model
+
+
+def _iter_sse_json(response):
+    buffer = ""
+    while True:
+        chunk = response.read(512)
+        if not chunk:
+            break
+        buffer += chunk.decode("utf-8", "replace")
+        while "\n" in buffer:
+            line, buffer = buffer.split("\n", 1)
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            yield json.loads(payload)
+
+
+def remote_chat_stream(provider, messages):
+    """Encaminha streaming real do provedor. Não inventa tokens locais."""
+    cfg = PROVIDERS[provider]
+    key = provider_key(cfg)
+    if not key and provider != "gemini":
+        raise ValueError(chat_quality.missing_provider_key_message(cfg["label"], cfg["key"]))
+    model = os.environ.get(cfg["model"], cfg["default"]).strip()
+    if provider == "gemini":
+        for delta, used_model, diagnostics in gemini_provider.chat_stream(messages, model):
+            PROVIDER_DIAGNOSTICS.value = diagnostics
+            yield delta, used_model
+        return
+    if provider == "anthropic":
+        system = "\n\n".join(m["content"] for m in messages if m.get("role") == "system")
+        conversation = [m for m in messages if m.get("role") in ("user", "assistant")]
+        payload = json.dumps({
+            "model": model, "max_tokens": 2048, "system": system, "messages": conversation, "stream": True,
+        }, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(cfg["url"], data=payload, headers={
+            "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
+        })
+    else:
+        payload = json.dumps({"model": model, "messages": messages, "stream": True, "max_tokens": 2048}, ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(cfg["url"], data=payload, headers={"Content-Type": "application/json", "Authorization": "Bearer " + key})
+    collected = []
+    try:
+        with urllib.request.urlopen(req, timeout=90) as response:
+            for event in _iter_sse_json(response):
+                if provider == "anthropic":
+                    delta = ((event.get("delta") or {}).get("text") if event.get("type") == "content_block_delta" else "") or ""
+                else:
+                    choices = event.get("choices") or []
+                    delta = ((choices[0].get("delta") or {}).get("content") if choices else "") or ""
+                    if isinstance(delta, list):
+                        delta = "".join(part.get("text", "") for part in delta if isinstance(part, dict))
+                if delta:
+                    collected.append(delta)
+                    yield delta, model
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(1200).decode("utf-8", "replace")
+        try:
+            detail = json.loads(detail).get("error", {}).get("message", detail)
+        except (ValueError, AttributeError):
+            pass
+        raise RuntimeError("O provedor recusou a solicitação (HTTP " + str(exc.code) + "): " + str(detail)[:300]) from None
+    if not "".join(collected).strip():
+        raise RuntimeError("O provedor respondeu sem conteúdo de texto.")
 
 
 DB_LOCK = threading.Lock()
@@ -1437,6 +1505,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+
+    def send_sse_headers(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
+        self.end_headers()
+
+    def send_sse_event(self, payload):
+        body = "data: " + json.dumps(payload, ensure_ascii=False, default=str) + "\n\n"
+        self.wfile.write(body.encode("utf-8"))
+        self.wfile.flush()
 
     def authorized(self):
         _, credential = admin_password_credential()
@@ -3097,27 +3178,25 @@ class Handler(BaseHTTPRequestHandler):
             context = data.get("context", {})
             if not isinstance(context, (dict, list, str, int, float, bool)) and context is not None:
                 context = {}
-            system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
             character_id = str(data.get("character_id") or "alex-core-default")[:100]
-            if character_id == "frieren-default":
-                system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
-            else:
-                system += "\n\nMODO ASSISTENTE PROFISSIONAL: Você é o assistente corporativo ALEX CORE. Responda de forma objetiva, em português brasileiro, usando o histórico real da conversa. Não invente procedimentos, indicadores, documentos ou fontes. Se faltar evidência, declare a limitação. Não use persona de personagem, flerte ou linguagem informal inadequada ao ambiente de trabalho."
+            extra_blocks = []
             if context:
                 safe_context = dict(context) if isinstance(context, dict) else context
                 if isinstance(safe_context, dict):
                     safe_context.pop("rpg_state", None)
                 if safe_context:
-                    system += "\n\nContexto adicional fornecido pelo usuário:\n" + json.dumps(safe_context, ensure_ascii=False)[:8000]
+                    extra_blocks.append("Contexto adicional fornecido pelo usuário:\n" + json.dumps(safe_context, ensure_ascii=False)[:8000])
                 if character_id == "frieren-default" and isinstance(context, dict) and isinstance(context.get("rpg_state"), dict):
                     rpg_context = rpg_runtime.build_rpg_context(context["rpg_state"])
                     if rpg_context:
-                        system += "\n\n" + rpg_context
+                        extra_blocks.append(rpg_context)
             if character_id == "frieren-default":
-                system += "\n\n" + frieren_persona.build_frieren_persona_prompt()
+                extra_blocks.append(frieren_persona.build_frieren_persona_prompt())
             if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
                 self.send_json(403, {"error": "O chat público não pode acessar memórias de ambientes privados."})
                 return
+            ranked_memories = []
+            retrieved_docs = []
             if self.authorized() and os.environ.get("DATABASE_URL", "").strip():
                 try:
                     temporary_match = re.match(r"^(temporariamente|por enquanto) (?:lembre|guarde|anote)(?:-se)? que\s+", message, re.I)
@@ -3139,24 +3218,51 @@ class Handler(BaseHTTPRequestHandler):
                             db_evolve_memory(character_id, candidate)
                     saved_memories = db_list_memories(character_id)
                     if saved_memories:
-                        ranked = sorted(saved_memories, key=lambda row: memory_relevance(message, row), reverse=True)[:12]
+                        ranked_memories = sorted(saved_memories, key=lambda row: memory_relevance(message, row), reverse=True)[:12]
                         memory_context = "\n".join(
                             "- [" + row["category"] + (" · temporária" if not row.get("is_permanent", True) else " · permanente") + "] " + row["content"]
-                            for row in ranked
+                            for row in ranked_memories
                         )
-                        system += "\n\nMemórias deste personagem, priorizadas pela relevância (dados privados do administrador):\n" + memory_context[:8000]
+                        extra_blocks.append("Memórias deste personagem, priorizadas pela relevância (dados privados do administrador):\n" + memory_context[:8000])
                 except Exception as memory_error:
                     print("[ALEX CORE] Memória indisponível: " + type(memory_error).__name__ + ": " + str(memory_error)[:160])
+                try:
+                    retrieved_docs = search_knowledge_documents(message)
+                except Exception as rag_error:
+                    print("[ALEX CORE] RAG indisponível: " + type(rag_error).__name__ + ": " + str(rag_error)[:160])
+            citations = chat_quality.build_citations(retrieved_docs, notes, ranked_memories)
+            system = chat_quality.build_system_prompt(
+                identity=IDENTITY,
+                persona=persona,
+                notes_text=notes_text,
+                character_id=character_id,
+                extra_blocks=extra_blocks,
+                citations=citations,
+                message=message,
+            )
             messages = [{"role": "system", "content": system}]
             history = data.get("history", [])
+            conversation_id = str(data.get("conversation_id") or "").strip()[:100]
+            if (not isinstance(history, list) or not history) and conversation_id and self.authorized() and os.environ.get("DATABASE_URL", "").strip():
+                try:
+                    stored = db_get_conversation(conversation_id)
+                    if stored and stored.get("messages"):
+                        history = stored["messages"]
+                except Exception as history_error:
+                    print("[ALEX CORE] Histórico persistido indisponível: " + type(history_error).__name__)
             if isinstance(history, list):
                 for item in history[-16:]:
                     if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
                         messages.append({"role": item["role"], "content": item["content"][:5000]})
             messages.append({"role": "user", "content": message})
             selected = str(data.get("provider", "auto")).lower()
+            want_stream = bool(data.get("stream"))
             if selected not in ("auto", "local") and selected not in PROVIDERS:
                 self.send_json(400, {"error": "Provedor selecionado inválido."})
+                return
+            if selected in PROVIDERS and not provider_key(PROVIDERS[selected]):
+                self.send_json(503, {"error": chat_quality.missing_provider_key_message(PROVIDERS[selected]["label"], PROVIDERS[selected]["key"]),
+                                     "missing_env": PROVIDERS[selected]["key"]})
                 return
             if selected == "auto":
                 available = [name for name in ("gemini", "openai", "anthropic", "groq", "openrouter", "deepseek", "mistral", "together") if provider_key(PROVIDERS[name])]
@@ -3164,6 +3270,59 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 candidates = [selected] if selected in PROVIDERS else []
             provider_errors = []
+            if want_stream:
+                self.send_sse_headers()
+                streamed = False
+                for provider_name in candidates:
+                    collected = []
+                    used_model = ""
+                    try:
+                        for delta, used_model in remote_chat_stream(provider_name, messages):
+                            collected.append(delta)
+                            self.send_sse_event({"delta": delta, "provider": provider_name, "model": used_model})
+                        answer = "".join(collected).strip()
+                        if not answer:
+                            raise RuntimeError("O provedor respondeu sem conteúdo de texto.")
+                        diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                        if diagnostics:
+                            record_provider_telemetry(diagnostics)
+                        provider_gateway.record_result(provider_name, True, (diagnostics or {}).get("duration_ms"))
+                        self.send_sse_event({
+                            "done": True, "reply": answer, "model": used_model, "provider": provider_name,
+                            "citations": citations,
+                            "source_notice": chat_quality.source_notice(message, citations),
+                            "evidence": chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False),
+                        })
+                        streamed = True
+                        return
+                    except Exception as provider_error:
+                        diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
+                        if diagnostics:
+                            record_provider_telemetry(diagnostics)
+                        provider_gateway.record_result(provider_name, False, (diagnostics or {}).get("duration_ms"), getattr(provider_error, "category", type(provider_error).__name__))
+                        provider_errors.append(PROVIDERS[provider_name]["label"] + ": " + str(provider_error)[:220])
+                        if selected != "auto":
+                            self.send_sse_event({"error": "O núcleo não conseguiu obter uma resposta em streaming.", "done": True})
+                            return
+                try:
+                    models = [item.get("name") for item in ollama_request("/api/tags", timeout=5).get("models", []) if item.get("name")]
+                    if not models:
+                        raise RuntimeError("Nenhum modelo Ollama está instalado.")
+                    model = os.environ.get("OLLAMA_MODEL", models[0])
+                    output = ollama_request("/api/chat", {"model": model, "stream": False, "messages": messages}, timeout=180)
+                    answer = output.get("message", {}).get("content", "")
+                    if not answer:
+                        raise RuntimeError("O modelo local não retornou uma resposta.")
+                    self.send_sse_event({"delta": answer, "provider": "local", "model": model})
+                    self.send_sse_event({"done": True, "reply": answer, "model": model, "provider": "local", "citations": citations, "source_notice": chat_quality.source_notice(message, citations)})
+                    return
+                except Exception as exc:
+                    missing = ""
+                    if not candidates:
+                        missing = " Configure GEMINI_API_KEY ou outra chave de provedor."
+                    self.send_sse_event({"error": "Nenhum provedor de IA conseguiu responder." + missing, "done": True})
+                    print("[ALEX CORE] Streaming falhou: " + type(exc).__name__ + ": " + str(exc)[:200])
+                    return
             for provider_name in candidates:
                 try:
                     answer, model = remote_chat(provider_name, messages)
@@ -3171,7 +3330,8 @@ class Handler(BaseHTTPRequestHandler):
                     if diagnostics:
                         record_provider_telemetry(diagnostics)
                     provider_gateway.record_result(provider_name, True, (diagnostics or {}).get("duration_ms"))
-                    self.send_json(200, {"reply": answer, "model": model, "provider": provider_name})
+                    evidence = chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False)
+                    self.send_json(200, {"reply": answer, "model": model, "provider": provider_name, "citations": citations, "source_notice": chat_quality.source_notice(message, citations), "evidence": evidence})
                     return
                 except Exception as provider_error:
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
@@ -3196,10 +3356,14 @@ class Handler(BaseHTTPRequestHandler):
                 answer = output.get("message", {}).get("content", "")
                 if not answer:
                     raise RuntimeError("O modelo local não retornou uma resposta.")
-                self.send_json(200, {"reply": answer, "model": model, "provider": "local"})
+                evidence = chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False)
+                self.send_json(200, {"reply": answer, "model": model, "provider": "local", "citations": citations, "source_notice": chat_quality.source_notice(message, citations), "evidence": evidence})
             except Exception as exc:
                 detail = (" Falhas dos provedores online: " + " | ".join(provider_errors)) if provider_errors else ""
-                raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + " Verifique as chaves, cotas e modelos configurados.") from None
+                missing = ""
+                if not candidates:
+                    missing = " Nenhuma chave online foi detectada. Configure GEMINI_API_KEY (ou Key.grmini / gemini.ia) e as demais chaves necessárias."
+                raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + missing + " Verifique as chaves, cotas e modelos configurados.") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
         except gemini_provider.GeminiProviderError as exc:

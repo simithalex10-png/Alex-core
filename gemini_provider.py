@@ -100,11 +100,7 @@ def _request(url, key, method="GET", payload=None, timeout=30):
 
 
 def chat(messages, model=None):
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not key:
-        key = os.environ.get("Key.grmini", "").strip() or os.environ.get("gemini.ia", "").strip()
-    if not key:
-        raise GeminiProviderError("missing_key", "Nenhuma chave Gemini foi encontrada no servidor.", None, False)
+    key = _gemini_key()
     model = str(model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
     if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
         raise GeminiProviderError("invalid_model", "O identificador do modelo Gemini contém caracteres inválidos.")
@@ -188,3 +184,93 @@ def chat(messages, model=None):
         "output_tokens": usage.get("candidatesTokenCount"),
         "result": "success", "error_category": None, "authenticated": True,
     }
+
+
+def _gemini_key():
+    key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not key:
+        key = os.environ.get("Key.grmini", "").strip() or os.environ.get("gemini.ia", "").strip()
+    if not key:
+        raise GeminiProviderError(
+            "missing_key",
+            "Nenhuma chave Gemini foi encontrada no servidor. Defina GEMINI_API_KEY (ou as variáveis legadas Key.grmini / gemini.ia).",
+            None,
+            False,
+        )
+    return key
+
+
+def _iter_sse_payloads(response):
+    buffer = ""
+    while True:
+        chunk = response.read(512)
+        if not chunk:
+            break
+        buffer += chunk.decode("utf-8", "replace")
+        while "\n" in buffer:
+            line, buffer = buffer.split("\n", 1)
+            line = line.strip()
+            if not line.startswith("data:"):
+                continue
+            data = line[5:].strip()
+            if not data or data == "[DONE]":
+                continue
+            try:
+                yield json.loads(data)
+            except ValueError:
+                raise GeminiProviderError("invalid_response", "O Gemini retornou um evento de streaming inválido.", getattr(response, "status", 200), True)
+    tail = buffer.strip()
+    if tail.startswith("data:"):
+        data = tail[5:].strip()
+        if data and data != "[DONE]":
+            try:
+                yield json.loads(data)
+            except ValueError:
+                raise GeminiProviderError("invalid_response", "O Gemini retornou um evento de streaming inválido.", getattr(response, "status", 200), True)
+
+
+def chat_stream(messages, model=None):
+    """Gera texto real do Gemini via streamGenerateContent. Não simula tokens."""
+    key = _gemini_key()
+    model = str(model or os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")).strip()
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", model):
+        raise GeminiProviderError("invalid_model", "O identificador do modelo Gemini contém caracteres inválidos.")
+    timeout = max(5, min(120, int(os.environ.get("GEMINI_TIMEOUT_SECONDS", "45"))))
+    payload = convert_messages(messages)
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        + urllib.parse.quote(model, safe="")
+        + ":streamGenerateContent?alt=sse"
+    )
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        url, data=data, headers={"Content-Type": "application/json", "x-goog-api-key": key}, method="POST"
+    )
+    started = time.monotonic()
+    collected = []
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status = getattr(response, "status", 200)
+            for event in _iter_sse_payloads(response):
+                feedback = event.get("promptFeedback") or {}
+                if feedback.get("blockReason"):
+                    raise GeminiProviderError("blocked", "A solicitação foi bloqueada pelas políticas de segurança do Gemini.", status, True)
+                for candidate in event.get("candidates") or []:
+                    for part in (candidate.get("content") or {}).get("parts", []):
+                        text = part.get("text") if isinstance(part, dict) else None
+                        if isinstance(text, str) and text:
+                            collected.append(text)
+                            yield text, model, {
+                                "provider": "gemini", "model": model, "http_status": status,
+                                "duration_ms": round((time.monotonic() - started) * 1000),
+                                "result": "streaming", "error_category": None, "authenticated": True,
+                            }
+    except urllib.error.HTTPError as exc:
+        body = exc.read(4000)
+        raise _error_from_http(exc.code, body) from None
+    except (TimeoutError, urllib.error.URLError) as exc:
+        if isinstance(exc, urllib.error.URLError) and not isinstance(exc.reason, TimeoutError):
+            raise GeminiProviderError("connection_error", "Não foi possível estabelecer conexão com a API Gemini.", None, None) from None
+        raise GeminiProviderError("timeout", "A API Gemini excedeu o tempo limite de resposta.", None, None) from None
+    if not "".join(collected).strip():
+        raise GeminiProviderError("empty_response", "O Gemini respondeu sem conteúdo de texto utilizável.", 200, True)
