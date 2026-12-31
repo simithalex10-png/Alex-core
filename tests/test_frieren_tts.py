@@ -72,6 +72,11 @@ class FrierenTtsTests(unittest.TestCase):
         self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
         fallback.assert_not_called()
 
+    def test_vertex_auth_short_circuits_when_render_has_no_google_cloud_configuration(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(frieren_tts.SpeechSynthesisError, "GOOGLE_CLOUD_PROJECT"):
+                frieren_tts._credentials()
+
     def test_missing_vertex_credentials_falls_back_to_gemini_api_key(self):
         response = {"candidates": []}
         with patch.object(
