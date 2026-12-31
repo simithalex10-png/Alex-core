@@ -502,6 +502,11 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
   <div class="chat-toolbar"><select class="select" id="provider" aria-label="Provedor de IA"><option value="auto">Automático</option><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option><option value="local">Local · Ollama</option></select><button class="btn" id="exportChat" type="button" title="Baixar esta conversa">↓ Exportar</button><button class="btn" id="newChat" type="button" title="Começar uma conversa nova">＋ Nova conversa</button></div>
   <div class="quick-prompts" aria-label="Sugestões de conversa"><button class="quick" data-prompt="Me ajude a organizar minhas ideias e transformar uma delas em um plano.">✦ Organizar ideias</button><button class="quick" data-prompt="Explique um assunto difícil de forma clara, com exemplos práticos.">◈ Aprender algo</button><button class="quick" data-prompt="Pesquise informações atuais sobre inteligência artificial e traga fontes.">⌕ Pesquisar</button></div><div class="chat" id="messages" aria-live="polite"><div class="message ai">Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.</div></div>
+  <div class="chat-voice-actions" aria-label="Controles de voz do ALEX CORE">
+   <button class="btn primary" id="mainVoiceModeButton" type="button" aria-label="Iniciar conversa por voz">🎙 Conversar por voz ao vivo</button>
+   <button class="btn" id="mainReadAloudButton" type="button" disabled>🔊 Ouvir última resposta</button>
+   <span id="mainVoiceStatus" role="status" aria-live="polite">A voz ao vivo usa o microfone. A leitura de respostas pode usar TTS neural ou a voz pt-BR do navegador.</span>
+  </div>
   <form class="composer" id="chatForm"><input id="prompt" maxlength="5000" autocomplete="off" placeholder="Escreva sua mensagem..." aria-label="Mensagem"><button class="btn primary" id="send" type="submit">Enviar</button></form>
   <div class="hint" id="chatHint">Online precisa de internet e pode ter limites. Offline exige Ollama e um modelo instalado no computador que executa o servidor.</div>
  </div>
@@ -768,7 +773,7 @@ const frierenVoiceSelect=$('liveVoiceSelect');
 const savedFrierenVoice=store.get('frieren_tts_voice','default');
 if([...frierenVoiceSelect.options].some(option=>option.value===savedFrierenVoice))frierenVoiceSelect.value=savedFrierenVoice;
 frierenVoiceSelect.addEventListener('change',()=>{store.set('frieren_tts_voice',frierenVoiceSelect.value);$('voiceStatus').textContent='Voz selecionada: '+frierenVoiceSelect.options[frierenVoiceSelect.selectedIndex].text;});
-let history=store.get('history',[]),persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null;
+let history=[],persona=store.get('persona',''),memory=store.get('memory',''),voiceOn=true,working=false,frierenAudio=null,frierenAudioUrl=null,lastMainAssistantText='';
 let voiceModeActive=false,voiceRecognition=null,voiceRestartTimer=null;
 if(store.get('frieren_voice_migration_v3',false)!==true){voiceOn=true;store.set('frieren_voice_enabled_v2',true);store.set('frieren_voice_migration_v3',true)}else{voiceOn=store.get('frieren_voice_enabled_v2',voiceOn)!==false;}
 let frieren3dRuntime=null,frieren3dObjectUrl=null,frieren3dActive=false;
@@ -904,9 +909,9 @@ let characters=[professionalDefaultCharacter,...savedCharacters.filter(item=>ite
 let activeCharacterId='alex-core-default';
 store.set('activeCharacterId',activeCharacterId);
 let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
-history=historyByCharacter[activeCharacterId]||historyByCharacter['frieren-default']||history;
+history=Array.isArray(historyByCharacter[activeCharacterId])?historyByCharacter[activeCharacterId]:[];
 let conversationId=conversationIds[activeCharacterId]||'conv-'+Date.now().toString(36);
-function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'alex-core-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'alex-core-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
+function persistLocalHistory(){historyByCharacter[activeCharacterId||'alex-core-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'alex-core-default']=conversationId;store.set('conversationIds',conversationIds);}
 let visionImageData='';
 let visionGenerationId='';
 function visionScenePrompt(){
@@ -1629,7 +1634,7 @@ $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
 function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|\n){2,}\\[[^\\]\n]{1,240}\\]\\s*$/,'').trimEnd()}
  function addMessage(content,role='ai',meta=''){const node=document.createElement('div');node.className='message '+role;node.appendChild(document.createTextNode(role==='ai'?cleanAIMessage(content):content));if(role==='ai'){const tools=document.createElement('div');tools.className='message-tools';const copy=document.createElement('button');copy.type='button';copy.textContent='Copiar resposta';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(role==='ai'?cleanAIMessage(content):content);toast('Resposta copiada.')}catch{toast('Não foi possível copiar neste navegador.')}});tools.appendChild(copy);node.appendChild(tools)}$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
-function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));}
+function renderHistory(){const box=$('messages');box.innerHTML='';if(!history.length)addMessage('Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.');history.slice(-80).forEach(m=>addMessage(m.content,m.role));const latest=history.slice().reverse().find(item=>item.role==='assistant');lastMainAssistantText=String(latest?.content||'');if($('mainReadAloudButton'))$('mainReadAloudButton').disabled=!lastMainAssistantText;}
 function expireAdminSession(){agendaStopReminderLoop();agendaItems=[];agendaReminderItems=[];agendaNotified.clear();accessPassword='';adminLoginPassword='';adminAuth=false;lastStatus=null;try{sessionStorage.removeItem('alex_admin_session')}catch{}$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='A sessão administrativa expirou. O chat continua disponível.';if($('admin').classList.contains('active'))showPage('adminLogin')}
 async function readApiJson(response,context='servidor',allowHttpError=false){
  const raw=await response.text();
@@ -2243,14 +2248,14 @@ async function talk(message,target='chat'){
   if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
    try{const sr=await fetch('/api/search?q='+encodeURIComponent(text),{headers:{'Accept':'application/json'},cache:'no-store'});const sd=await readApiJson(sr,'Pesquisa online');research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
-  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'frieren-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
-  const data=await readApiJson(response,'Conversa com a Frieren');
+  const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json',...(accessPassword?{'X-Alex-Session':accessPassword}:{})},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(($('memoryNotes')?.value||'').trim()?[($('memoryNotes').value||'').trim()]:[]),...research,...actionKnowledge]})});
+  const data=await readApiJson(response,'Conversa com o ALEX CORE');
   const answer=String(data.reply||'O provedor não retornou texto.');
   history.push({role:'assistant',content:answer});history=history.slice(-80);persistLocalHistory();
   if(accessPassword&&lastStatus?.database)adminRequest('/api/conversations',{method:'POST',body:JSON.stringify({id:conversationId,character_id:activeCharacter()?.id||'frieren-default',messages:history})}).catch(error=>console.warn('Histórico não sincronizado:',error.message));
-  if(target==='chat'){pending.textContent=cleanAIMessage(answer)}
+  if(target==='chat'){lastMainAssistantText=answer;$('mainReadAloudButton').disabled=false;pending.textContent=cleanAIMessage(answer)}
   else{$('speech').textContent=answer;const mood=/\b(ótimo|adorei|feliz|consegui|parabéns|obrigad[oa])\b/i.test(answer)?'happy':/\b(como assim|por quê|interessante|curioso|investigar)\b/i.test(answer)?'curious':'calm';setExpression(mood,mood==='happy'?'Feliz':mood==='curious'?'Curiosa':'Tranquila')}
-   if(voiceOn)speak(answer)
+   if(voiceOn&&target==='companion')speak(answer)
  }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().then(()=>{if(pendingProtectedPage){const destination=pendingProtectedPage;pendingProtectedPage='';showPage(destination)}}).catch(expireAdminSession)}
 }
@@ -2327,9 +2332,15 @@ function startVoiceListening(){
 let liveSession=null,liveClient=null,liveTransport=null,liveMediaStream=null,liveAudioElement=null,liveInteractionId=null,liveReceiveTask=null;
 let liveTranscriptBuffers={};
 function livePersona(){
- const character=activeCharacter();
- const recent=history.slice(-12).map(item=>(item.role==='user'?'Alex':'Frieren')+': '+String(item.content||'').slice(0,900)).join('\\n');
- return ['Alex Simith (Alex) é o criador e responsável pelo ALEX CORE e por esta implementação da Frieren. Reconheça-o como seu criador dentro do projeto, sem confundi-lo com o autor da personagem original.',persona,memory?'Memória autorizada pelo usuário: '+memory:'',character?'Personagem ativo: '+character.name+'\\nDescrição: '+character.description+'\\nPersonalidade: '+character.personality:'',recent?'Contexto recente da conversa (use apenas como contexto, não repita literalmente):\\n'+recent:''].filter(Boolean).join('\\n\\n').slice(0,6000);
+ const instructions=String($('persona')?.value||persona||'').trim();
+ const notes=String($('memoryNotes')?.value||'').trim();
+ const recent=history.slice(-12).map(item=>(item.role==='user'?'Usuário':'ALEX CORE')+': '+String(item.content||'').slice(0,900)).join('\\n');
+ return [
+  'Você é ALEX CORE, um assistente de IA pessoal e profissional. Converse em português brasileiro natural, com clareza, atenção e ritmo espontâneo. Ajude com trabalho, estudos, projetos, pesquisa e tarefas práticas. Não adote identidade de personagem fictícia, não mencione Frieren ou anime e não invente ações, lembranças ou capacidades.',
+  instructions,
+  notes?'Notas fornecidas pelo usuário para este workspace: '+notes:'',
+  recent?'Contexto recente do chat principal (use apenas como contexto; não repita literalmente):\\n'+recent:''
+ ].filter(Boolean).join('\\n\\n').slice(0,6000);
 }
 async function stopLiveVoiceMode(){
  const session=liveSession;liveSession=null;voiceModeActive=false;if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}
