@@ -30,10 +30,10 @@ try {
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
       await nav.click();
-      if (tab === "agents") {
+      if (tab === "agents" || tab === "memory") {
         await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
-        assert.equal(await mobile.locator("#agents.page.active").count(), 0,
-          "Agents workspace must require administrative authentication");
+        assert.equal(await mobile.locator("#" + tab + ".page.active").count(), 0,
+          tab + " workspace must require administrative authentication");
       } else {
         await mobile.locator("#" + tab + ".page.active").waitFor({ state: "visible" });
       }
