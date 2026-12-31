@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=12">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=13">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -369,7 +369,24 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div id="memoryList" class="memory-list"></div>
  </div>
 </section>
-<section class="page" id="files"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Arquivos</h2><p>O armazenamento persistente será conectado antes de habilitar uploads.</p><span class="coming-status">ARMAZENAMENTO PENDENTE</span></article></section>
+<section class="page" id="files" aria-label="Biblioteca privada de arquivos">
+ <div class="files-workspace">
+  <div class="files-toolbar">
+   <div><span class="dashboard-section-kicker">BIBLIOTECA PRIVADA</span><h2>Arquivos</h2><p>Guarde documentos e materiais com acesso administrativo protegido.</p></div>
+   <button class="dashboard-primary" id="filesUploadButton" type="button">↑ Enviar arquivo</button>
+   <input id="filesInput" type="file" hidden accept=".pdf,.txt,.md,.csv,.json,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.png,.jpg,.jpeg,.webp">
+  </div>
+  <div class="files-storage-note"><strong>Armazenamento privado</strong><span>Até 8 MB por arquivo. PostgreSQL é o padrão; S3 compatível é opcional.</span></div>
+  <div class="files-filters">
+   <input id="filesSearch" type="search" placeholder="Pesquisar pelo nome..." aria-label="Pesquisar arquivos">
+   <input id="filesFolderFilter" type="text" placeholder="Filtrar pasta..." aria-label="Filtrar pasta">
+   <input id="filesFolderInput" type="text" value="Geral" maxlength="60" placeholder="Pasta do próximo envio" aria-label="Pasta do próximo envio">
+   <button class="memory-secondary" id="filesRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="files-status" id="filesStatus" role="status">Carregando arquivos...</div>
+  <div class="files-list" id="filesList" aria-live="polite"><div class="files-empty">Carregando sua biblioteca...</div></div>
+ </div>
+</section>
 <section class="page" id="tools"><article class="dashboard-panel coming-soon"><span class="coming-icon">⌘</span><h2>Ferramentas</h2><p>Pesquisa, análise e ferramentas criativas existentes serão reunidas aqui.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
 <section class="page" id="agents" aria-label="Central de agentes e Autopilot">
  <div class="agents-workspace">
@@ -1261,12 +1278,93 @@ $('projectsList').addEventListener('click',async event=>{
   finally{del.disabled=false}
  }
 });
+let privateFiles=[];
+let filesSearchTimer=null;
+function filesSetStatus(message,isError=false){const el=$('filesStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
+function filesFormatSize(bytes){
+ const size=Number(bytes)||0;if(size<1024)return size+' B';if(size<1024*1024)return (size/1024).toFixed(1)+' KB';return (size/1024/1024).toFixed(2)+' MB';
+}
+function filesRender(){
+ const box=$('filesList');if(!box)return;box.replaceChildren();
+ if(!privateFiles.length){const empty=document.createElement('div');empty.className='files-empty';const title=document.createElement('strong');title.textContent='Sua biblioteca está vazia';const detail=document.createElement('p');detail.textContent='Envie um PDF, planilha, documento, imagem ou arquivo ZIP para começar.';empty.append(title,detail);box.appendChild(empty);return}
+ privateFiles.forEach(item=>{
+  const row=document.createElement('article');row.className='files-item';
+  const icon=document.createElement('div');icon.className='files-file-icon';icon.textContent=({ 'application/pdf':'PDF','text/plain':'TXT','text/csv':'CSV','application/zip':'ZIP','image/png':'IMG','image/jpeg':'IMG','image/webp':'IMG'})[item.mime_type]||'DOC';
+  const main=document.createElement('div');main.className='files-item-main';
+  const name=document.createElement('strong');name.textContent=item.file_name||'Arquivo sem nome';
+  const meta=document.createElement('p');meta.textContent=(item.folder||'Geral')+' · '+filesFormatSize(item.byte_size)+' · '+(item.mime_type||'tipo desconhecido');
+  main.append(name,meta);
+  const actions=document.createElement('div');actions.className='files-item-actions';
+  const download=document.createElement('button');download.type='button';download.className='memory-secondary';download.textContent='Baixar';download.dataset.fileDownload=item.id;
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.fileDelete=item.id;
+  actions.append(download,del);row.append(icon,main,actions);box.appendChild(row);
+ });
+}
+async function filesLoad(){
+ if(!adminAuth||!accessPassword){filesSetStatus('Entre na Administração para acessar seus arquivos.',true);return}
+ filesSetStatus('Consultando a biblioteca privada...');
+ const query=new URLSearchParams({q:$('filesSearch')?.value.trim()||'',folder:$('filesFolderFilter')?.value.trim()||''});
+ try{
+  const data=await adminRequest('/api/files?'+query.toString());
+  privateFiles=Array.isArray(data.files)?data.files:[];
+  filesRender();filesSetStatus(privateFiles.length+' arquivo(s) privado(s) encontrado(s).');
+ }catch(error){privateFiles=[];filesRender();filesSetStatus(error.message||'Não foi possível carregar a biblioteca.',true)}
+}
+function filesReadAsBase64(file){
+ return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>{const value=String(reader.result||'');const comma=value.indexOf(',');if(comma<0){reject(Error('Não foi possível ler o arquivo.'));return}resolve(value.slice(comma+1))};reader.onerror=()=>reject(Error('Falha ao ler o arquivo selecionado.'));reader.readAsDataURL(file)});
+}
+function filesMime(file){
+ if(file.type)return file.type;
+ const ext=(file.name.split('.').pop()||'').toLowerCase();
+ return ({pdf:'application/pdf',txt:'text/plain',md:'text/markdown',csv:'text/csv',json:'application/json',doc:'application/msword',docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document',xls:'application/vnd.ms-excel',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',ppt:'application/vnd.ms-powerpoint',pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',zip:'application/zip',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp'})[ext]||'application/octet-stream';
+}
+$('filesUploadButton').addEventListener('click',()=>$('filesInput').click());
+$('filesInput').addEventListener('change',async()=>{
+ const file=$('filesInput').files?.[0];if(!file)return;
+ if(file.size>8*1024*1024){filesSetStatus('O arquivo excede o limite de 8 MB.',true);$('filesInput').value='';return}
+ if(file.size===0){filesSetStatus('O arquivo está vazio.',true);$('filesInput').value='';return}
+ const button=$('filesUploadButton');button.disabled=true;button.textContent='Enviando...';
+ filesSetStatus('Lendo e enviando '+file.name+'...');
+ try{
+  const content_base64=await filesReadAsBase64(file);
+  const result=await adminRequest('/api/files',{method:'POST',body:JSON.stringify({file_name:file.name,mime_type:filesMime(file),folder:$('filesFolderInput').value.trim()||'Geral',content_base64})});
+  filesSetStatus('Arquivo enviado com segurança. ID: '+result.id);$('filesInput').value='';await filesLoad();
+ }catch(error){filesSetStatus(error.message||'Não foi possível enviar o arquivo.',true)}
+ finally{button.disabled=false;button.textContent='↑ Enviar arquivo'}
+});
+$('filesRefresh').addEventListener('click',filesLoad);
+$('filesSearch').addEventListener('input',()=>{clearTimeout(filesSearchTimer);filesSearchTimer=setTimeout(filesLoad,250)});
+$('filesFolderFilter').addEventListener('input',()=>{clearTimeout(filesSearchTimer);filesSearchTimer=setTimeout(filesLoad,250)});
+$('filesList').addEventListener('click',async event=>{
+ const download=event.target.closest('[data-file-download]'),del=event.target.closest('[data-file-delete]');
+ if(download){
+  const item=privateFiles.find(row=>String(row.id)===download.dataset.fileDownload);if(!item)return;
+  download.disabled=true;
+  try{
+   const response=await fetch('/api/files/download?id='+encodeURIComponent(item.id),{headers:{'X-Alex-Session':accessPassword},cache:'no-store'});
+   if(!response.ok){const error=await readApiJson(response,'Download privado',true);throw Error(error.error||'Download indisponível.')}
+   const blob=await response.blob(),url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download=item.file_name||'alex-core-file';document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+  }catch(error){filesSetStatus(error.message||'Não foi possível baixar o arquivo.',true)}
+  finally{download.disabled=false}
+  return;
+ }
+ if(del){
+  const item=privateFiles.find(row=>String(row.id)===del.dataset.fileDelete);if(!item)return;
+  if(!confirm('Excluir permanentemente "'+item.file_name+'"?'))return;
+  del.disabled=true;
+  try{await adminRequest('/api/files?id='+encodeURIComponent(item.id),{method:'DELETE'});filesSetStatus('Arquivo excluído.');await filesLoad()}
+  catch(error){filesSetStatus(error.message||'Não foi possível excluir o arquivo.',true)}
+  finally{del.disabled=false}
+ }
+});
 function showPage(id){
- if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
- if((id==='agents'||id==='memory'||id==='projects')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if((id==='agents'||id==='memory'||id==='projects'||id==='files')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='projects'&&adminAuth)projectsLoad();
+ if(id==='files'&&adminAuth)filesLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
