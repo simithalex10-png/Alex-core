@@ -75,7 +75,11 @@ class DatabaseBackupTests(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(dump).hexdigest(), checksum)
                 self.assertEqual(stored_manifest["dump_sha256"], checksum)
                 self.assertTrue(stored_manifest["verified"])
-                self.assertIn("banco de destino novo ou vazio", archive.read("RESTORE.txt").decode("utf-8"))
+                restore_guide = archive.read("RESTORE.txt").decode("utf-8")
+                self.assertIn("banco de destino separado e vazio", restore_guide)
+                self.assertIn("scripts/restore_postgres.sh", restore_guide)
+                self.assertIn("RESTORE_TO_SEPARATE_EMPTY_DATABASE", restore_guide)
+                self.assertNotIn("--dbname=", restore_guide)
         finally:
             temp_dir.cleanup()
 

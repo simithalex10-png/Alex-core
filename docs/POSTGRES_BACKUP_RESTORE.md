@@ -10,8 +10,9 @@ O Render pode disponibilizar snapshots automáticos conforme plano e configuraç
 
 ## Requisitos
 
-- PostgreSQL client tools compatíveis com PostgreSQL 18 (`pg_dump`, `pg_restore`, `psql`).
+- PostgreSQL client tools compatíveis com PostgreSQL 18 (`pg_dump`, `pg_restore`, `psql`) e `python3`.
 - Ambiente confiável com acesso de rede à origem e ao destino. Prefira ambiente temporário na rede privada do Render.
+- A URL fica só na variável de ambiente. Os scripts chamam `scripts/run_with_pg_env.py` para não colocar senha na linha de comando.
 - Destino PostgreSQL separado, compatível e vazio. Criar destino pago pode gerar cobrança e exige aprovação explícita.
 - Armazenamento privado e criptografado. Os scripts restringem permissões locais, mas não criptografam o volume.
 
@@ -25,7 +26,7 @@ Defina `DATABASE_URL` apenas no ambiente seguro e execute:
 bash scripts/backup_postgres.sh
 ```
 
-O script usa formato custom, não imprime a URL, aplica `umask 077`, valida o arquivo com `pg_restore --list` e gera SHA-256 portátil.
+O script usa formato custom, não imprime a URL, não coloca a senha em argv, aplica `umask 077`, recusa cliente mais antigo que o servidor, valida o arquivo com `pg_restore --list` e gera SHA-256 portátil.
 
 Copie o dump e o checksum para armazenamento privado criptografado. Mantenha uma cópia independente.
 
@@ -63,6 +64,8 @@ Não aponte produção para o destino antes de todas as verificações passarem.
 ## Estado conhecido
 
 - Banco: `alex-core-memory`, PostgreSQL 18, plano Free, região Virginia.
-- Expiração informada: 18/01/2027 18:02:22 UTC.
+- Expiração informada: 18/01/2027 18:02:22 UTC. Essa data foi registrada em 23/12/2026; reconfirme no painel Render antes de qualquer corte.
 - Nenhum dump ou restore validado ainda.
+- Em 31/12/2026 a produção pública ainda não expunha `/api/admin/database/backup`. O download autenticado só vale depois do deploy da `main` e da presença de `pg_dump`/`pg_restore` 18+ no runtime.
+- Avaliação de dependência e opções de continuidade: [POSTGRES_DEPENDENCY_ASSESSMENT.md](POSTGRES_DEPENDENCY_ASSESSMENT.md).
 - A issue #112 acompanha a preservação. Registre checksum, contagens, schema, destino e testes quando executado.
