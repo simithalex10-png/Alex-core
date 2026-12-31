@@ -101,14 +101,43 @@ class SecurityHardeningTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertEqual(body["error"]["code"], -32001)
 
+    def live_session_headers(self):
+        token = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        return {"Content-Type": "application/json", "X-Alex-Session": token}
+
+    def test_live_session_rejects_unauthenticated_requests_without_provider_token(self):
+        with patch("live_voice.create_live_session") as create_session:
+            status, _, raw = self.open(
+                "/api/live/session", method="POST",
+                data=b'{"voice":"Aoede"}',
+                headers={"Content-Type": "application/json"})
+        body = json.loads(raw.decode("utf-8"))
+        self.assertEqual(status, 401)
+        self.assertNotIn("authToken", body)
+        create_session.assert_not_called()
+
+    def test_live_session_succeeds_with_valid_admin_session(self):
+        with patch("live_voice.create_live_session", return_value={
+            "interactionId": "live-1", "authToken": "temp-live-token", "model": "gemini-live-1"
+        }) as create_session:
+            status, _, raw = self.open(
+                "/api/live/session", method="POST",
+                data=b'{"voice":"Aoede"}',
+                headers=self.live_session_headers())
+        body = json.loads(raw.decode("utf-8"))
+        self.assertEqual(status, 201)
+        self.assertEqual(body["authToken"], "temp-live-token")
+        create_session.assert_called_once()
+
     def test_live_session_has_a_tighter_rate_limit_than_public_chat(self):
+        headers = self.live_session_headers()
         with patch("live_voice.create_live_session", return_value={"interactionId": "i", "authToken": "t", "model": "m"}):
             statuses = []
             for _ in range(servidor.LIVE_SESSION_RATE_LIMIT + 1):
                 status, _, raw = self.open(
                     "/api/live/session", method="POST",
                     data=b'{"voice":"Aoede"}',
-                    headers={"Content-Type": "application/json"})
+                    headers=headers)
                 statuses.append(status)
         self.assertEqual(statuses[:servidor.LIVE_SESSION_RATE_LIMIT],
                          [201] * servidor.LIVE_SESSION_RATE_LIMIT)
