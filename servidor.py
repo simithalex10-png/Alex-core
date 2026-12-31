@@ -1066,8 +1066,8 @@ def record_auth_attempt(client_ip, success, now=None):
 
 def record_security_audit(event, outcome, client_ip="", path="", method=""):
     """Persist only allowlisted security metadata; never store request bodies, passwords or tokens."""
-    allowed_events = {"admin_login", "admin_api_access"}
-    allowed_outcomes = {"success", "failure", "throttled", "allowed", "denied"}
+    allowed_events = {"admin_login", "admin_api_access", "database_backup_download"}
+    allowed_outcomes = {"success", "failure", "throttled", "allowed", "denied", "interrupted"}
     safe_event = str(event or "")
     safe_outcome = str(outcome or "")
     if safe_event not in allowed_events:
