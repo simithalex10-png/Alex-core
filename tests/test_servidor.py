@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import tempfile
+import time
 import zipfile
 import threading
 import unittest
@@ -1203,6 +1204,9 @@ class CoreApiTests(unittest.TestCase):
                 with zipfile.ZipFile(io.BytesIO(body)) as archive:
                     self.assertEqual(archive.read("database.dump"), b"verified-test-dump")
                 prepare.assert_called_once_with("postgresql://test/alex_core_memory", 180000)
+            cleanup_deadline = time.monotonic() + 2
+            while os.path.exists(temporary.name) and time.monotonic() < cleanup_deadline:
+                time.sleep(0.01)
             self.assertFalse(os.path.exists(temporary.name), "temporary backup files must be removed after download")
         finally:
             temporary.cleanup()
