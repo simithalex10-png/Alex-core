@@ -46,39 +46,40 @@ class SearchParserTests(unittest.TestCase):
     def test_challenge_page_yields_no_results(self):
         self.assertEqual(servidor.parse_search_results(CHALLENGE_PAGE), [])
 
+    def _response(self, status, body):
+        class Ctx:
+            def __enter__(self_inner):
+                return self_inner
+
+            def __exit__(self_inner, *args):
+                return False
+
+            def read(self_inner, _limit):
+                return body
+
+        ctx = Ctx()
+        ctx.status = status
+        return ctx
+
     def test_search_web_uses_html_results_with_browser_headers(self):
         with patch("servidor.urllib.request.urlopen") as urlopen:
             response = urlopen.return_value.__enter__.return_value
             response.status = 200
             response.read.return_value = HTML_PAGE.encode("utf-8")
             results = servidor.search_web("manual")
-        request = urlopen.call_args[0][0]
+        requested = [call.args[0] for call in urlopen.call_args_list]
         self.assertEqual(results[0]["url"], "https://docs.example/manual")
-        self.assertIn("html.duckduckgo.com", request.full_url)
-        self.assertIn("Chrome/", request.get_header("User-agent"))
+        self.assertTrue(any("html.duckduckgo.com" in request.full_url for request in requested))
+        self.assertTrue(any("Chrome/" in request.get_header("User-agent") for request in requested))
+        self.assertTrue(all(call.kwargs.get("timeout", 6) <= 6 for call in urlopen.call_args_list))
 
     def test_search_web_falls_back_when_html_is_challenged(self):
-        responses = [
-            (202, CHALLENGE_PAGE.encode("utf-8")),
-            (200, LITE_PAGE.encode("utf-8")),
-        ]
-
-        def fake_urlopen(request, timeout=12):
-            status, body = responses.pop(0)
-
-            class Ctx:
-                def __enter__(self_inner):
-                    return self_inner
-
-                def __exit__(self_inner, *args):
-                    return False
-
-                def read(self_inner, _limit):
-                    return body
-
-            ctx = Ctx()
-            ctx.status = status
-            return ctx
+        def fake_urlopen(request, timeout=6):
+            if "html.duckduckgo.com" in request.full_url:
+                return self._response(202, CHALLENGE_PAGE.encode("utf-8"))
+            if "lite.duckduckgo.com" in request.full_url:
+                return self._response(200, LITE_PAGE.encode("utf-8"))
+            return self._response(200, BING_PAGE.encode("utf-8"))
 
         with patch("servidor.urllib.request.urlopen", side_effect=fake_urlopen):
             results = servidor.search_web("recebimento")
@@ -95,28 +96,10 @@ class SearchParserTests(unittest.TestCase):
         self.assertIn("PostgreSQL", results[0]["snippet"])
 
     def test_search_web_falls_back_to_bing_when_duckduckgo_is_challenged(self):
-        responses = [
-            (202, CHALLENGE_PAGE.encode("utf-8")),
-            (202, CHALLENGE_PAGE.encode("utf-8")),
-            (200, BING_PAGE.encode("utf-8")),
-        ]
-
-        def fake_urlopen(request, timeout=12):
-            status, body = responses.pop(0)
-
-            class Ctx:
-                def __enter__(self_inner):
-                    return self_inner
-
-                def __exit__(self_inner, *args):
-                    return False
-
-                def read(self_inner, _limit):
-                    return body
-
-            ctx = Ctx()
-            ctx.status = status
-            return ctx
+        def fake_urlopen(request, timeout=6):
+            if "duckduckgo.com" in request.full_url:
+                return self._response(202, CHALLENGE_PAGE.encode("utf-8"))
+            return self._response(200, BING_PAGE.encode("utf-8"))
 
         with patch("servidor.urllib.request.urlopen", side_effect=fake_urlopen):
             results = servidor.search_web("postgres")
@@ -131,8 +114,8 @@ class SearchParserTests(unittest.TestCase):
             calls_after_first = urlopen.call_count
             second = servidor.search_web("manual")
         self.assertEqual(first, second)
-        self.assertEqual(calls_after_first, 1)
-        self.assertEqual(urlopen.call_count, 1)
+        self.assertGreaterEqual(calls_after_first, 1)
+        self.assertEqual(urlopen.call_count, calls_after_first)
 
 
 if __name__ == "__main__":

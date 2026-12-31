@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -353,11 +354,12 @@ def _fetch_search_page(url, timeout):
     return status, page
 
 
-def search_web(query, timeout=12):
-    """Pesquisa pública com DuckDuckGo, fallback Bing e cache curto."""
+def search_web(query, timeout=6):
+    """Pesquisa pública em paralelo: HTML, Lite e Bing, com a mesma ordem de preferência."""
     cached = _search_cache_get(query)
     if cached is not None:
         return cached
+    timeout = max(2, min(6, int(timeout)))
     encoded = urllib.parse.urlencode({"q": query})
     attempts = (
         ("https://html.duckduckgo.com/html/?" + encoded, parse_search_results),
@@ -365,19 +367,27 @@ def search_web(query, timeout=12):
         ("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "pt-BR"}), parse_bing_results),
     )
     last_error = None
-    for url, parser in attempts:
-        try:
-            status, page = _fetch_search_page(url, timeout)
-            if search_page_blocked(page, status):
-                last_error = RuntimeError("A pesquisa pública recusou a consulta.")
-                continue
-            results = parser(page)
-            if results:
-                _search_cache_put(query, results)
-                return results
-            last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
-        except Exception as exc:
-            last_error = exc
+    pool = ThreadPoolExecutor(max_workers=3)
+    try:
+        pending = [
+            (pool.submit(_fetch_search_page, url, timeout), parser)
+            for url, parser in attempts
+        ]
+        for future, parser in pending:
+            try:
+                status, page = future.result()
+                if search_page_blocked(page, status):
+                    last_error = RuntimeError("A pesquisa pública recusou a consulta.")
+                    continue
+                results = parser(page)
+                if results:
+                    _search_cache_put(query, results)
+                    return results
+                last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
+            except Exception as exc:
+                last_error = exc
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     raise RuntimeError("A pesquisa online está indisponível no momento.") from last_error
 
 
