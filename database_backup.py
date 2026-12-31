@@ -56,7 +56,8 @@ def _connection_environment(database_url):
     for variable in (
         "PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE",
         "PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY",
-        "PGCONNECT_TIMEOUT", "PGAPPNAME", "PGOPTIONS", "PGTARGETSESSIONATTRS",\n        "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE", "DATABASE_URL",
+        "PGCONNECT_TIMEOUT", "PGAPPNAME", "PGOPTIONS", "PGTARGETSESSIONATTRS",
+        "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE", "DATABASE_URL",
     ):
         environment.pop(variable, None)
     if parsed.hostname:
