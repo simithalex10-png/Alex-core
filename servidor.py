@@ -14,6 +14,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from datetime import date
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http import HTTPStatus
@@ -333,7 +334,17 @@ def ensure_db_schema():
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 UNIQUE(owner_id, digest)
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_knowledge_documents_recent ON alex_knowledge_documents(owner_id, updated_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_knowledge_documents_recent ON alex_knowledge_documents(owner_id, updated_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_projects (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active',
+                priority TEXT NOT NULL DEFAULT 'normal', due_date DATE NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, id),
+                CHECK (status IN ('active', 'paused', 'completed', 'archived')),
+                CHECK (priority IN ('low', 'normal', 'high'))
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_projects_recent ON alex_projects(owner_id, updated_at DESC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -555,6 +566,81 @@ def db_delete_memory(memory_id):
     ensure_db_schema()
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM alex_memories WHERE id=%s AND owner_id=%s", (memory_id, "owner"))
+        return cur.rowcount > 0
+
+
+PROJECT_STATUSES = {"active", "paused", "completed", "archived"}
+PROJECT_PRIORITIES = {"low", "normal", "high"}
+
+
+def normalize_project_payload(data):
+    if not isinstance(data, dict):
+        raise ValueError("O projeto deve ser um objeto válido.")
+    name = str(data.get("name") or "").strip()[:120]
+    if not name:
+        raise ValueError("Informe o nome do projeto.")
+    description = str(data.get("description") or "").strip()[:2000]
+    status = str(data.get("status") or "active").strip().lower()
+    priority = str(data.get("priority") or "normal").strip().lower()
+    if status not in PROJECT_STATUSES:
+        raise ValueError("Selecione um status de projeto válido.")
+    if priority not in PROJECT_PRIORITIES:
+        raise ValueError("Selecione uma prioridade válida.")
+    due_date = str(data.get("due_date") or "").strip()
+    if due_date:
+        try:
+            due_date = date.fromisoformat(due_date).isoformat()
+        except ValueError as exc:
+            raise ValueError("A data de entrega deve estar no formato AAAA-MM-DD.") from exc
+    else:
+        due_date = None
+    return name, description, status, priority, due_date
+
+
+def db_list_projects(search="", status=""):
+    ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    status = str(status or "").strip().lower()
+    if status and status not in PROJECT_STATUSES:
+        raise ValueError("Filtro de status inválido.")
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id, name, description, status, priority, due_date, created_at, updated_at
+            FROM alex_projects WHERE owner_id=%s
+            AND (%s='' OR name ILIKE %s OR description ILIKE %s)
+            AND (%s='' OR status=%s)
+            ORDER BY CASE status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 WHEN 'completed' THEN 2 ELSE 3 END,
+            updated_at DESC LIMIT 200""",
+            ("owner", search, "%" + search + "%", "%" + search + "%", status, status))
+        return cur.fetchall()
+
+
+def db_save_project(data):
+    name, description, status, priority, due_date = normalize_project_payload(data)
+    ensure_db_schema()
+    project_id = str(uuid.uuid4())
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_projects
+            (id, owner_id, name, description, status, priority, due_date)
+            VALUES(%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (project_id, "owner", name, description, status, priority, due_date))
+        return cur.fetchone()["id"]
+
+
+def db_update_project(project_id, data):
+    name, description, status, priority, due_date = normalize_project_payload(data)
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_projects SET name=%s, description=%s, status=%s,
+            priority=%s, due_date=%s, updated_at=NOW()
+            WHERE id=%s AND owner_id=%s RETURNING id""",
+            (name, description, status, priority, due_date, project_id, "owner"))
+        return cur.fetchone() is not None
+
+
+def db_delete_project(project_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_projects WHERE id=%s AND owner_id=%s", (project_id, "owner"))
         return cur.rowcount > 0
 
 def db_list_characters():
@@ -1359,12 +1445,14 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX CORE] Falha ao consultar agentes: " + type(exc).__name__ + ": " + str(exc)[:200])
                 self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
             return
-        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations"):
+        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects"):
             if not self.require_access():
                 return
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                if path == "/api/memory":
+                if path == "/api/projects":
+                    self.send_json(200, {"projects": db_list_projects(query.get("q", [""])[0], query.get("status", [""])[0])})
+                elif path == "/api/memory":
                     self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
                 elif path == "/api/memory/history":
                     self.send_json(200, {"history": db_list_memory_history(query.get("character_id", ["frieren-default"])[0][:100], query.get("memory_id", [None])[0])})
@@ -1375,6 +1463,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200 if item else 404, {"conversation": item} if item else {"error": "Conversa não encontrada."})
                 else:
                     self.send_json(200, {"conversations": db_list_conversations(query.get("character_id", ["frieren-default"])[0][:100])})
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)[:200]})
             except Exception as exc:
                 print("[ALEX CORE] Falha ao consultar armazenamento: " + type(exc).__name__ + ": " + str(exc)[:200])
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
@@ -1506,7 +1596,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1521,6 +1611,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = creative_assets.delete_asset(item_id)
             elif path == "/api/memory":
                 deleted = db_delete_memory(item_id)
+            elif path == "/api/projects":
+                deleted = db_delete_project(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
                     self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
@@ -1535,7 +1627,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path != "/api/memory":
+        if path not in ("/api/memory", "/api/projects"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1556,6 +1648,14 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                return
+            if path == "/api/projects":
+                project_id = str(data.get("id", ""))[:100]
+                if not project_id:
+                    self.send_json(400, {"error": "Informe o identificador do projeto."})
+                    return
+                updated = db_update_project(project_id, data)
+                self.send_json(200 if updated else 404, {"ok": updated})
                 return
             memory_id = str(data.get("id", ""))[:100]
             if not memory_id:
@@ -1613,7 +1713,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
@@ -2227,6 +2327,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     task = agent_store.task_action(task_id, action, actor="admin", note=data.get("note", ""))
                 self.send_json(200 if task else 404, {"ok": bool(task), "task": task} if task else {"error": "Tarefa não encontrada."})
+                return
+            if request_path == "/api/projects":
+                try:
+                    project_id = db_save_project(data)
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                    return
+                self.send_json(201, {"ok": True, "id": project_id})
                 return
             if request_path == "/api/memory":
                 memory_id = db_save_memory(

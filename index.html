@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=11">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=12">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -320,7 +320,35 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <article class="dashboard-panel dashboard-services"><header><div><span class="dashboard-section-kicker">INFRAESTRUTURA</span><h3>Status dos serviços</h3></div><span class="dashboard-muted-label">Verificação pendente</span></header><div class="service-status-grid"><div><i class="service-dot pending"></i><b>Aplicação web</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>API</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>PostgreSQL</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Provedores IA</b><span>Não verificado</span></div><div><i class="service-dot pending"></i><b>Agentes</b><span>Não verificado</span></div></div></article>
  </div>
 </section>
-<section class="page" id="projects"><article class="dashboard-panel coming-soon"><span class="coming-icon">▣</span><h2>Projetos</h2><p>Estrutura visual preparada. A API e a persistência serão implementadas na próxima etapa.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
+<section class="page" id="projects" aria-label="Projetos persistentes">
+ <div class="projects-workspace">
+  <div class="projects-toolbar">
+   <div><span class="dashboard-section-kicker">PORTFÓLIO · ORGANIZAÇÃO</span><h2>Projetos</h2><p>Organize objetivos, prioridades, prazos e andamento em um só lugar.</p></div>
+   <button class="dashboard-primary" id="projectsNewButton" type="button">＋ Novo projeto</button>
+  </div>
+  <div class="projects-filters">
+   <input id="projectsSearch" type="search" placeholder="Pesquisar projetos..." aria-label="Pesquisar projetos">
+   <select id="projectsStatusFilter" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="active">Em andamento</option><option value="paused">Pausados</option><option value="completed">Concluídos</option><option value="archived">Arquivados</option></select>
+   <button class="memory-secondary" id="projectsRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="projects-status" id="projectsStatus" role="status">Carregando projetos...</div>
+  <section class="projects-editor" id="projectsEditor" hidden aria-label="Editor de projeto">
+   <div class="projects-editor-heading"><h3 id="projectsEditorTitle">Novo projeto</h3><button class="memory-icon-button" id="projectsEditorClose" type="button" aria-label="Fechar editor">×</button></div>
+   <form id="projectsForm">
+    <input id="projectsId" type="hidden">
+    <div class="projects-form-grid">
+     <div class="wide"><label for="projectsName">Nome do projeto</label><input id="projectsName" maxlength="120" required placeholder="Ex.: ALEX CORE"></div>
+     <div class="wide"><label for="projectsDescription">Descrição e objetivo</label><textarea id="projectsDescription" maxlength="2000" rows="3" placeholder="Descreva o resultado esperado..."></textarea></div>
+     <div><label for="projectsStatusInput">Status</label><select id="projectsStatusInput"><option value="active">Em andamento</option><option value="paused">Pausado</option><option value="completed">Concluído</option><option value="archived">Arquivado</option></select></div>
+     <div><label for="projectsPriorityInput">Prioridade</label><select id="projectsPriorityInput"><option value="low">Baixa</option><option value="normal" selected>Normal</option><option value="high">Alta</option></select></div>
+     <div><label for="projectsDateInput">Data de entrega</label><input id="projectsDateInput" type="date"></div>
+    </div>
+    <div class="projects-form-actions"><button class="memory-secondary" id="projectsCancel" type="button">Cancelar</button><button class="dashboard-primary" id="projectsSave" type="submit">Salvar projeto</button></div>
+   </form>
+  </section>
+  <div class="projects-list" id="projectsList" aria-live="polite"><div class="projects-empty">Carregando seus projetos...</div></div>
+ </div>
+</section>
 <section class="page" id="memory" aria-label="Memória persistente">
  <div class="memory-workspace">
   <div class="memory-toolbar">
@@ -1145,11 +1173,100 @@ $('memoryList').addEventListener('click',async event=>{
  if(edit){const item=memoryItems.find(row=>String(row.id)===edit.dataset.memoryEdit);if(item)memoryEditorOpen(item);return}
  if(del){const item=memoryItems.find(row=>String(row.id)===del.dataset.memoryDelete);if(!item)return;if(!confirm('Excluir esta memória permanentemente?'))return;del.disabled=true;try{await memoryRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});memoryStatus('Memória excluída.');await memoryLoad()}catch(error){memoryStatus(error.message,true)}finally{del.disabled=false}}
 });
+let projectItems=[];
+let projectsSearchTimer=null;
+function projectsSetStatus(message,isError=false){
+ const status=$('projectsStatus');if(!status)return;
+ status.textContent=message;status.classList.toggle('is-error',!!isError);
+}
+function projectsRender(){
+ const box=$('projectsList');if(!box)return;
+ box.replaceChildren();
+ if(!projectItems.length){
+  const empty=document.createElement('div');empty.className='projects-empty';
+  const title=document.createElement('strong');title.textContent='Nenhum projeto encontrado';
+  const detail=document.createElement('p');detail.textContent='Crie seu primeiro projeto ou ajuste os filtros da pesquisa.';
+  empty.append(title,detail);box.appendChild(empty);return;
+ }
+ projectItems.forEach(item=>{
+  const card=document.createElement('article');card.className='projects-item';
+  const main=document.createElement('div');main.className='projects-item-main';
+  const title=document.createElement('h3');title.textContent=item.name||'Projeto sem nome';
+  const description=document.createElement('p');description.textContent=item.description||'Sem descrição cadastrada.';
+  const meta=document.createElement('div');meta.className='projects-item-meta';
+  const status=document.createElement('span');status.className='projects-chip status-'+item.status;status.textContent=({active:'Em andamento',paused:'Pausado',completed:'Concluído',archived:'Arquivado'})[item.status]||item.status;
+  const priority=document.createElement('span');priority.className='projects-chip priority-'+item.priority;priority.textContent='Prioridade '+({low:'baixa',normal:'normal',high:'alta'})[item.priority];
+  meta.append(status,priority);
+  if(item.due_date){const due=document.createElement('span');due.className='projects-due';const raw=String(item.due_date).slice(0,10);due.textContent='Entrega: '+raw.split('-').reverse().join('/');meta.appendChild(due)}
+  main.append(title,description,meta);
+  const actions=document.createElement('div');actions.className='projects-item-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='memory-secondary';edit.textContent='Editar';edit.dataset.projectEdit=item.id;
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.projectDelete=item.id;
+  actions.append(edit,del);card.append(main,actions);box.appendChild(card);
+ });
+}
+async function projectsLoad(){
+ if(!adminAuth||!accessPassword){projectsSetStatus('Entre na Administração para acessar seus projetos.',true);return}
+ projectsSetStatus('Consultando projetos salvos no PostgreSQL...');
+ const query=new URLSearchParams({q:$('projectsSearch')?.value.trim()||'',status:$('projectsStatusFilter')?.value||''});
+ try{
+  const data=await adminRequest('/api/projects?'+query.toString());
+  projectItems=Array.isArray(data.projects)?data.projects:[];
+  projectsRender();
+  projectsSetStatus(projectItems.length+' projeto(s) carregado(s) do PostgreSQL.');
+ }catch(error){projectItems=[];projectsRender();projectsSetStatus(error.message||'Não foi possível carregar os projetos.',true)}
+}
+function projectsEditorClose(){
+ $('projectsEditor').hidden=true;$('projectsForm').reset();$('projectsId').value='';
+ $('projectsStatusInput').value='active';$('projectsPriorityInput').value='normal';
+}
+function projectsEditorOpen(item=null){
+ $('projectsEditor').hidden=false;$('projectsEditorTitle').textContent=item?'Editar projeto':'Novo projeto';
+ $('projectsId').value=item?.id||'';$('projectsName').value=item?.name||'';
+ $('projectsDescription').value=item?.description||'';
+ $('projectsStatusInput').value=item?.status||'active';$('projectsPriorityInput').value=item?.priority||'normal';
+ $('projectsDateInput').value=item?.due_date?String(item.due_date).slice(0,10):'';
+ $('projectsName').focus();
+}
+$('projectsNewButton').addEventListener('click',()=>projectsEditorOpen());
+$('projectsEditorClose').addEventListener('click',projectsEditorClose);
+$('projectsCancel').addEventListener('click',projectsEditorClose);
+$('projectsRefresh').addEventListener('click',projectsLoad);
+$('projectsSearch').addEventListener('input',()=>{
+ clearTimeout(projectsSearchTimer);projectsSearchTimer=setTimeout(projectsLoad,250);
+});
+$('projectsStatusFilter').addEventListener('change',projectsLoad);
+$('projectsForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const id=$('projectsId').value;
+ const payload={name:$('projectsName').value.trim(),description:$('projectsDescription').value.trim(),
+  status:$('projectsStatusInput').value,priority:$('projectsPriorityInput').value,due_date:$('projectsDateInput').value||null};
+ const button=$('projectsSave');button.disabled=true;button.textContent='Salvando...';
+ try{
+  if(id){payload.id=id;await adminRequest('/api/projects',{method:'PUT',body:JSON.stringify(payload)})}
+  else await adminRequest('/api/projects',{method:'POST',body:JSON.stringify(payload)});
+  projectsEditorClose();projectsSetStatus('Projeto salvo com sucesso.');await projectsLoad();
+ }catch(error){projectsSetStatus(error.message||'Não foi possível salvar o projeto.',true)}
+ finally{button.disabled=false;button.textContent='Salvar projeto'}
+});
+$('projectsList').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-project-edit]'),del=event.target.closest('[data-project-delete]');
+ if(edit){const item=projectItems.find(row=>String(row.id)===edit.dataset.projectEdit);if(item)projectsEditorOpen(item);return}
+ if(del){
+  const item=projectItems.find(row=>String(row.id)===del.dataset.projectDelete);if(!item)return;
+  if(!confirm('Excluir permanentemente o projeto "'+item.name+'"?'))return;
+  del.disabled=true;
+  try{await adminRequest('/api/projects?id='+encodeURIComponent(item.id),{method:'DELETE'});projectsSetStatus('Projeto excluído.');await projectsLoad()}
+  catch(error){projectsSetStatus(error.message||'Não foi possível excluir o projeto.',true)}
+  finally{del.disabled=false}
+ }
+});
 function showPage(id){
- if(id!=='agents'&&id!=='memory'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
- if((id==='agents'||id==='memory')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if((id==='agents'||id==='memory'||id==='projects')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
+ if(id==='projects'&&adminAuth)projectsLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
