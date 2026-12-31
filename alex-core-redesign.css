@@ -1561,16 +1561,16 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid #fb92
 
 @media(max-width:760px){
  .sidebar-agents,.sidebar-user,.side-note{display:none!important}
- .nav:not(.mobile-expanded) button:nth-of-type(3),
  .nav:not(.mobile-expanded) button:nth-of-type(4),
  .nav:not(.mobile-expanded) button:nth-of-type(5),
  .nav:not(.mobile-expanded) button:nth-of-type(6),
+ .nav:not(.mobile-expanded) button:nth-of-type(8),
  .nav:not(.mobile-expanded) button:nth-of-type(9),
  .nav:not(.mobile-expanded) button:nth-of-type(10){display:none}
  .nav button[data-page="dashboard"]{order:1}
  .nav button[data-page="chat"]{order:2}
- .nav button[data-page="agents"]{order:3}
- .nav button[data-page="agenda"]{order:4}
+ .nav button[data-page="projects"]{order:3}
+ .nav button[data-page="agents"]{order:4}
  .nav .mobile-menu-toggle{order:5;display:flex!important}
  .nav.mobile-expanded{grid-template-columns:repeat(5,minmax(0,1fr));max-height:55dvh;overflow:auto}
  .nav.mobile-expanded button{display:flex!important;order:initial}
@@ -2106,3 +2106,5 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .dashboard-model-dot{width:7px;height:7px;border-radius:50%}
 .dashboard-model-list>strong{font-size:10px}
 .dashboard-model-list>p{font-size:9px;color:#718399;line-height:1.5}
+
+@media(max-width:760px){.dashboard-kpis{grid-template-columns:1fr!important}.dashboard-main-grid{grid-template-columns:1fr!important}}
