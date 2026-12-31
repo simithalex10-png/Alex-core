@@ -1146,10 +1146,10 @@ $('memoryList').addEventListener('click',async event=>{
  if(del){const item=memoryItems.find(row=>String(row.id)===del.dataset.memoryDelete);if(!item)return;if(!confirm('Excluir esta memória permanentemente?'))return;del.disabled=true;try{await memoryRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});memoryStatus('Memória excluída.');await memoryLoad()}catch(error){memoryStatus(error.message,true)}finally{del.disabled=false}}
 });
 function showPage(id){
- if(id!=='agents'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
- if(id==='agents'&&!adminAuth){pendingProtectedPage='agents';id='adminLogin';}
+ if(id!=='agents'&&id!=='memory'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if((id==='agents'||id==='memory')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
- if(id==='memory'&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
+ if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
