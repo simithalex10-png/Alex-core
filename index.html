@@ -836,6 +836,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     <button class="btn primary auth-submit" id="accessButton" type="submit">Entrar no painel <span>→</span></button>
    </form>
    <div id="accessFeedback" class="auth-feedback" role="status" aria-live="polite">A autenticação é validada diretamente pelo servidor.</div>
+   <button class="auth-back" type="button" data-page="settings">Entrar com conta pessoal</button>
    <button class="auth-back" type="button" data-page="chat">← Voltar ao chat</button>
   </div>
  </div>
@@ -1733,7 +1734,7 @@ function showPage(id){
  if(['companion','characters'].includes(id))id='chat';
  if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if(id==='agents'&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
- if((id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!privateSessionReady()){pendingProtectedPage=id;id='settings';}
+ if((id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!privateSessionReady()){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='dashboard'&&adminAuth)dashboardLoad().catch(()=>{});
  if(id==='memory'&&privateSessionReady()&&$('memoryList')){$('memoryList').dataset.loaded='1';memoryLoad();}
@@ -2364,6 +2365,8 @@ $('accountLoginForm')?.addEventListener('submit',async event=>{
   renderAccountState();
   await loadAccountConversations();
   if($('memoryList'))$('memoryList').dataset.loaded='';
+  const destination=pendingProtectedPage;pendingProtectedPage='';
+  if(destination)showPage(destination);
   toast('Conta conectada.');
  }catch(error){setAccountStatus(error.message,true)}
  finally{button.disabled=false}
