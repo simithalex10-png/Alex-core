@@ -54,9 +54,9 @@ class UIContractTests(unittest.TestCase):
     def test_current_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=14", html)
-        self.assertIn("--bg:#050409", css)
-        self.assertIn("--violet:#bd5cff", css)
+        self.assertIn("/alex-core-redesign.css?v=15", html)
+        self.assertIn("ALEX CORE · Reference fidelity pass · navy / orange", css)
+        self.assertIn("--violet:#ff7a1a", css)
         self.assertIn(".frieren-dashboard .frieren-stage", css)
         self.assertIn("grid-template-columns:repeat(5,minmax(0,1fr))", css)
 
@@ -126,6 +126,31 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("duration_seconds:requestedDuration", html)
         self.assertIn('<option value="8">8 segundos</option>', html[html.index('id="visionVideoDuration"'):html.index('id="visionVideoRatio"')])
         self.assertNotIn('<option value="8">8 segundos</option>', html[html.index('id="studioDuration"'):html.index('id="studioRatio"')])
+
+    def test_professional_workspace_identity_retires_character_pages_without_deleting_data(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        server = (ROOT / "servidor.py").read_text(encoding="utf-8")
+        tools = (ROOT / "agent_tools.py").read_text(encoding="utf-8")
+        self.assertIn("id:'alex-core-default'", html)
+        self.assertIn("activeCharacterId='alex-core-default'", html)
+        self.assertIn("historyByCharacter['frieren-default']||history", html)
+        self.assertIn("if(['companion','characters'].includes(id))id='chat';", html)
+        self.assertIn('data.get("character_id") or "alex-core-default"', server)
+        self.assertIn('query.get("character_id", ["alex-core-default"])', server)
+        self.assertIn('args.get("character_id") or "alex-core-default"', tools)
+        self.assertIn('id="companion"', html)
+        self.assertIn('/assets/frieren-hero.webp', html)
+
+    def test_mobile_navigation_has_five_primary_destinations_and_more_menu(self):
+        html = (ROOT / "index.html").read_text(encoding="utf-8")
+        css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
+        self.assertIn('id="mobileMenuToggle"', html)
+        self.assertIn('aria-label="Mais seções"', html)
+        self.assertIn('>Mais</button>', html)
+        self.assertIn('button[data-page="agents"]{order:3}', css)
+        self.assertIn('button[data-page="agenda"]{order:4}', css)
+
+
 
 if __name__ == "__main__":
     unittest.main()
