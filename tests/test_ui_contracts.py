@@ -147,10 +147,10 @@ class UIContractTests(unittest.TestCase):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
         self.assertIn('id="mobileMenuToggle"', html)
-        self.assertIn('aria-label="Mais seções"', html)
-        self.assertIn('>Mais</button>', html)
-        self.assertIn('button[data-page="agents"]{order:3}', css)
-        self.assertIn('button[data-page="agenda"]{order:4}', css)
+        self.assertIn('aria-label="Abrir menu"', html)
+        self.assertIn('>Menu</button>', html)
+        self.assertIn('button[data-page="projects"]{order:3}', css)
+        self.assertIn('button[data-page="agents"]{order:4}', css)
 
 
 
