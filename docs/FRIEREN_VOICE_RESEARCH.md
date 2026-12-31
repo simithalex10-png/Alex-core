@@ -58,9 +58,9 @@ Esta pesquisa não é uma análise espectrográfica de todos os episódios. Não
 
 ## Síntese neural padrão no ALEX CORE
 
-A leitura de respostas usa `/api/voice/synthesize` e o Gemini 3.8 Flash TTS pela Gemini API Interactions (`v1beta`). O padrão é Achernar, uma voz predefinida feminina descrita pelo Google como suave. O texto recebe uma direção curta de estilo em português brasileiro para favorecer cadência conversacional, articulação clara, calor discreto e variação natural de entonação.
+A leitura de respostas usa `/api/voice/synthesize`. O provedor principal é Gemini 3.8 Flash TTS por `generateContent` no Vertex AI, autenticado com OAuth. O modelo 3.8 não aceita Interactions API. O padrão é Achernar, uma voz predefinida feminina descrita pelo Google como suave. A solicitação inclui direção de estilo em português brasileiro para favorecer cadência conversacional, articulação clara, calor discreto e variação natural de entonação.
 
-A síntese padrão usa a mesma chave Gemini do chat (`GEMINI_API_KEY` ou a variável legada `Key.grmini`) e não exige service account nem projeto Google Cloud. O modelo pode exigir acesso habilitado, verificação da conta e cobrança ativa; respostas 403/429 são convertidas em mensagens claras. Se o provedor não liberar a síntese, a interface usa a voz pt-BR disponível no navegador como alternativa, aguardando o carregamento da lista de vozes antes de selecionar uma opção. A alternativa do navegador pode variar entre iPhone, Safari, Android e desktop.
+O Gemini 3.8 exige projeto Google Cloud, Vertex AI API habilitada, billing e credenciais OAuth com papel Vertex AI User (`roles/aiplatform.user`). O servidor aceita `GOOGLE_SERVICE_ACCOUNT_JSON` ou Application Default Credentials. Quando essas credenciais não estão disponíveis ou o Vertex falha, o adaptador tenta `gemini-2.5-flash-preview-tts` pela Gemini Developer API usando `GEMINI_API_KEY` ou a variável legada `Key.grmini`. A disponibilidade do fallback depende do acesso e da cota da chave. A resposta PCM do modelo 2.5 é convertida em WAV antes de ser entregue ao navegador. Se ambos os provedores falharem, a interface usa a voz pt-BR disponível no navegador. A alternativa do navegador pode variar entre iPhone, Safari, Android e desktop.
 
 ### Voz personalizada original
 
