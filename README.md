@@ -45,7 +45,8 @@ A síntese neural padrão usa `gemini-3.8-flash-tts` pela Gemini API Interaction
 | `ALEX_ACCESS_PASSWORD` | Variável legada ignorada; remova somente após confirmar o novo deploy e validar o login Argon2id |
 | `GEMINI_API_KEY` | Chave do Google Gemini (texto, imagens e TTS) |
 | `GEMINI_IMAGE_MODEL` | Modelo Gemini de geração de imagens; padrão `gemini-2.5-flash-image` |
-| `GEMINI_TTS_MODEL` | Modelo Gemini TTS; padrão `gemini-3.8-flash-tts` |\n| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
+| `GEMINI_TTS_MODEL` | Modelo Gemini TTS; padrão `gemini-3.8-flash-tts` |
+| `FRIEREN_TTS_VOICE_ID` | ID opcional de voz personalizada Gemini TTS (`voice_...` ou `voicekey_...`); sem ID, usa Achernar |
 | `GOOGLE_CLOUD_PROJECT` | Projeto Google Cloud opcional para Voice Design/Vertex AI e Veo |
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | JSON privado da service account; opcional para Voice Design/Vertex AI e Veo, não necessário para TTS padrão |
 | `FRIEREN_TTS_LOCATION` | Região do Voice Design opcional: `global` (padrão), `us` ou `eu` |
