@@ -290,6 +290,55 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 
 </style>
   <link rel="stylesheet" href="/alex-core-redesign.css?v=17">
+<style id="alex-mobile-functional-fixes">
+/* Layout and tap-target fixes only. Color tokens stay in alex-core-redesign.css. */
+.tools-workspace{display:grid;gap:12px}
+.tools-actions{display:flex;flex-wrap:wrap;gap:8px}
+.tools-actions .btn,.tools-actions .dashboard-primary{min-height:44px}
+.sidebar-user-more{margin-left:auto;border:0;background:transparent;color:inherit;font-size:18px;min-width:44px;min-height:44px;cursor:pointer}
+@media(max-width:760px){
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="memory"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="files"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="tools"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="agenda"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="settings"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="diagnostics"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="training"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="incidents"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="indicators"],
+ .shell>aside .nav:not(.mobile-expanded) button[data-page="reports"],
+ .shell>aside .nav:not(.mobile-expanded) #adminNav{display:none!important}
+ .shell>aside .nav.mobile-expanded{max-height:min(55dvh,420px);overflow:auto;padding-bottom:calc(8px + env(safe-area-inset-bottom))}
+ .shell>aside .nav.mobile-expanded button[data-page],
+ .shell>aside .nav.mobile-expanded .mobile-menu-toggle{display:flex!important}
+ .shell>aside .nav.mobile-expanded #adminNav[hidden]{display:none!important}
+ main{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}
+ .page .btn,.page button,.page input,.page select,.page textarea,
+ .dashboard-primary,.dashboard-text-action,.memory-secondary,.auth-submit,.auth-back,
+ .realtime-toggle,.realtime-refresh,.quick,.header-icon,.profile-entry,.admin-entry{
+  min-height:44px!important
+ }
+ .global-search button,#globalSearchFocus{width:44px!important;height:44px!important;min-height:44px!important}
+ .notifications-panel>header button,#notificationsClose{min-width:44px;min-height:44px}
+ .notifications-panel,.global-search-results{
+  position:fixed!important;left:8px!important;right:8px!important;top:108px!important;
+  width:auto!important;max-width:none!important;max-height:min(55dvh,420px)
+ }
+ .chat-toolbar .btn,.composer .btn,.composer input,.chat-toolbar .select{min-height:44px!important}
+ .skip-link{min-height:44px}
+ .auth-layout{margin-bottom:12px;min-height:0!important}
+ #adminLogin .auth-art{display:none!important}
+ #adminLogin .auth-card{padding:18px 16px 20px}
+ #adminLogin .auth-form{margin-top:16px}
+ #chat .chat-panel{height:auto!important;min-height:0!important;max-height:none}
+ #chat .chat{min-height:180px;max-height:42dvh}
+ #chat .composer{position:sticky;bottom:calc(76px + env(safe-area-inset-bottom));z-index:5;padding-top:8px;background:inherit}
+ .header-actions{align-items:center}
+}
+@media(max-width:430px){
+ .nav button{font-size:10px!important;line-height:1.15}
+}
+</style>
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -329,7 +378,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="sidebar-agent-foot">5 especialistas registrados no núcleo</div>
  </section>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
- <div class="sidebar-user"><span class="sidebar-avatar">A</span><span><strong>Alex</strong><small>Proprietário</small></span><span class="sidebar-user-more">⋯</span></div>
+ <div class="sidebar-user"><span class="sidebar-avatar">A</span><span><strong>Alex</strong><small>Proprietário</small></span><button class="sidebar-user-more" id="sidebarUserMore" type="button" aria-label="Abrir administração">⋯</button></div>
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top">
@@ -459,7 +508,24 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="files-list" id="filesList" aria-live="polite"><div class="files-empty">Carregando sua biblioteca...</div></div>
  </div>
 </section>
-<section class="page" id="tools"><article class="dashboard-panel coming-soon"><span class="coming-icon">⌘</span><h2>Ferramentas</h2><p>Pesquisa, análise e ferramentas criativas existentes serão reunidas aqui.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="tools" aria-label="Ferramentas do workspace">
+ <div class="tools-workspace">
+  <article class="dashboard-panel">
+   <span class="dashboard-section-kicker">ATALHOS · RECURSOS ATIVOS</span>
+   <h2>Ferramentas</h2>
+   <p>Use os recursos que já estão ligados ao núcleo: conversa com pesquisa online, arquivos privados, agentes e preferências deste aparelho.</p>
+   <div class="tools-actions">
+    <button class="dashboard-primary" type="button" data-open-page="chat">Abrir chat e pesquisa</button>
+    <button class="btn" type="button" id="toolsSearchFocus">Pesquisar no workspace</button>
+    <button class="btn" type="button" data-open-page="files">Abrir arquivos</button>
+    <button class="btn" type="button" data-open-page="agents">Abrir agentes</button>
+    <button class="btn" type="button" data-open-page="settings">Abrir configurações</button>
+    <button class="btn" type="button" id="toolsRefreshStatus">Atualizar conexão</button>
+   </div>
+   <p class="foot" id="toolsStatus" role="status">A pesquisa do chat consulta /api/search. Arquivos, agentes e dados privados pedem autenticação administrativa.</p>
+  </article>
+ </div>
+</section>
 <section class="page" id="agents" aria-label="Central de agentes e Autopilot">
  <div class="agents-workspace">
   <article class="dashboard-panel agents-page-intro">
@@ -939,7 +1005,7 @@ document.addEventListener('visibilitychange',()=>frieren3dRuntime?.setActive(!do
 async function mountAvatar(){const mount=$('avatarMount');if(!mount)return;const image=document.createElement('img');image.src='/assets/frieren-hero.webp';image.alt='Retrato semirrealista da Frieren, com cabelos prateados, olhos verdes e roupa branca com detalhes dourados';image.decoding='async';image.fetchPriority='high';image.loading='eager';image.className='frieren-2d-portrait';image.addEventListener('load',()=>{$('portrait').classList.add('avatar-ready')},{once:true});image.addEventListener('error',()=>{if(image.dataset.fallback!=='1'){image.dataset.fallback='1';image.src='/assets/frieren-2d.jpg';return}mount.textContent='Não foi possível carregar o retrato da Frieren.'});mount.replaceChildren(image)}
 function trackGaze(event){const svg=$('avatarMount').querySelector('svg');const eyes=svg&&svg.querySelector('.eyes');if(!eyes)return;const rect=$('portrait').getBoundingClientRect();const x=(event.clientX-rect.left)/rect.width-.5;const y=(event.clientY-rect.top)/rect.height-.36;eyes.style.translate=(Math.max(-1,Math.min(1,x))*5)+'px '+(Math.max(-1,Math.min(1,y))*3)+'px'}
 $('portrait').addEventListener('pointermove',trackGaze);$('portrait').addEventListener('pointerleave',()=>{const eyes=$('avatarMount').querySelector('.eyes');if(eyes)eyes.style.translate='0 0'});
-$('persona').value=persona;$('memory').value=memory;
+$('persona').value=persona;if($('memoryNotes'))$('memoryNotes').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let pendingProtectedPage='';let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
@@ -1677,6 +1743,9 @@ mobileMenuToggle?.addEventListener('click',()=>{
  mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
 });
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
+$('sidebarUserMore')?.addEventListener('click',()=>showPage('admin'));
+$('toolsRefreshStatus')?.addEventListener('click',async()=>{try{if(accessPassword&&adminAuth){await requestStatus();$('toolsStatus').textContent='Conexão administrativa atualizada.';toast('Status atualizado.');return}const response=await fetch('/health',{cache:'no-store'});if(!response.ok)throw Error('O núcleo não respondeu.');$('connection').textContent='Núcleo conectado';$('toolsStatus').textContent='Núcleo online. Entre na Administração para ver provedores, arquivos e agentes.';toast('Núcleo conectado.')}catch(error){$('toolsStatus').textContent=error.message||'Não foi possível atualizar a conexão.';toast(error.message)}});
+$('toolsSearchFocus')?.addEventListener('click',()=>{document.querySelector('.global-search-wrap')?.classList.add('search-expanded');$('globalSearch')?.focus()});
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
 function cleanAIMessage(content){return String(content??'').replace(/(?:(?:\\n)|\n){2,}\\[(?!fonte:)[^\\]\n]{1,240}\\]\\s*$/,'').trimEnd()}
 function formatChatDisplay(answer,data,userText){const reply=cleanAIMessage(answer);const citations=Array.isArray(data?.citations)?data.citations:[];const citationLines=citations.map(item=>{const id=String(item?.id||'').trim();if(!id)return '';const title=String(item?.title||'').trim();return '[fonte:'+id+']'+(title?' '+title:'')}).filter(Boolean);const parts=[reply];if(citationLines.length)parts.push('Citações:\\n'+citationLines.join('\\n'));const notice=String(data?.source_notice||'').trim();if(notice)parts.push(notice);else if(!citations.length&&/\\b(procedimento|passo a passo|pol[ií]tica interna)\\b/i.test(String(userText||'')))parts.push('Sem fonte recuperada: não apresento procedimento oficial sem documento. Envie a fonte oficial ou o arquivo correspondente.');return parts.filter(Boolean).join('\\n\\n')}
@@ -2149,7 +2218,7 @@ async function syncAdminData(){
   const memories=await adminRequest('/api/memory?character_id='+encodeURIComponent(activeCharacterId));
   if(Array.isArray(memories.memories)&&memories.memories.length){
    memory=memories.memories.map(x=>x.content).join('\\n');
-   store.set('memory',memory);$('memory').value=memory;
+   store.set('memory',memory);if($('memoryNotes'))$('memoryNotes').value=memory;
   }else if(memory.trim()){
    await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4})});
   }
@@ -2267,7 +2336,7 @@ $('cancelCharacter').addEventListener('click',resetCharacterForm);
 $('characterForm').addEventListener('submit',event=>{event.preventDefault();const name=$('characterName').value.trim(),personality=$('characterPersonality').value.trim();if(!name||!personality){$('characterFeedback').textContent='Preencha o nome e a personalidade.';return}const id=$('characterId').value||('char-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7));const previous=characters.find(c=>c.id===id);const item={id,name,description:$('characterDescription').value.trim(),personality,greeting:$('characterGreeting').value.trim(),voice_settings:previous?.voice_settings||{}};const index=characters.findIndex(c=>c.id===id);if(index>=0)characters[index]=item;else characters.push(item);if(!activeCharacterId)activeCharacterId=id;store.set('characters',characters);store.set('activeCharacterId',activeCharacterId);if(activeCharacterId===id)$('speech').textContent=item.greeting||('Agora conversando como '+item.name+'.');renderCharacters();resetCharacterForm();if(accessPassword&&lastStatus?.database)adminRequest('/api/characters',{method:'POST',body:JSON.stringify(item)}).then(()=>toast('Personagem salvo e sincronizado.')).catch(error=>toast('Personagem salvo localmente; sincronização: '+error.message));else toast('Personagem salvo neste aparelho.')});
 renderCharacters();
 document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>{$('prompt').value=b.dataset.prompt;$('prompt').focus()}));$('exportChat').addEventListener('click',()=>{const transcript=history.map(m=>(m.role==='user'?'Você':'ALEX CORE')+':\n'+m.content).join('\n\n');if(!transcript){toast('Ainda não há conversa para exportar.');return}const blob=new Blob([transcript],{type:'text/plain;charset=utf-8'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='alex-core-conversa.txt';a.click();URL.revokeObjectURL(url);toast('Conversa exportada.')});
-$('saveSettings').addEventListener('click',async()=>{persona=$('persona').value;memory=$('memory').value;store.set('persona',persona);store.set('memory',memory);if(accessPassword&&lastStatus?.database&&memory.trim()){try{await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4,memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value)||30})});toast('Instruções e memória salvas no servidor.')}catch(error){toast('Salvo localmente; servidor: '+error.message)}}else toast('Salvo neste aparelho. Para sincronizar, conecte o banco e entre como administrador.')});
+$('saveSettings').addEventListener('click',async()=>{persona=$('persona').value;memory=$('memoryNotes')?$('memoryNotes').value:'';store.set('persona',persona);store.set('memory',memory);if(accessPassword&&lastStatus?.database&&memory.trim()){try{await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4,memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value)||30})});toast('Instruções e memória salvas no servidor.')}catch(error){toast('Salvo localmente; servidor: '+error.message)}}else toast('Salvo neste aparelho. Para sincronizar, conecte o banco e entre como administrador.')});
 function resetConversation(){history=[];conversationId='conv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);persistLocalHistory();renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
 async function talk(message,target='chat'){

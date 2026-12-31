@@ -29,8 +29,16 @@ try {
   }
   assert.equal(await mobile.locator("#mobileMenuToggle").isVisible(), true,
     "mobile bottom navigation must expose the More control");
+  assert.equal(await mobile.locator(".mobile-brand").isVisible(), true,
+    "compact iPhone header brand must stay visible");
+  assert.equal(await mobile.locator(".top-heading").isVisible(), false,
+    "compact iPhone header must keep the page heading collapsed");
+  for (const hiddenTab of ["memory", "files", "tools", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports", "admin"]) {
+    assert.equal(await mobile.locator('.nav button[data-page="' + hiddenTab + '"]').isVisible(), false,
+      "collapsed mobile menu must hide " + hiddenTab);
+  }
 
-  const expectedTabs = ["dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings"];
+  const expectedTabs = ["dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings", "diagnostics", "training", "incidents", "indicators", "reports"];
   for (const tab of expectedTabs) {
     const nav = mobile.locator('.nav button[data-page="' + tab + '"]');
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
@@ -71,6 +79,10 @@ try {
     });
   });
   await prompt.fill("Teste funcional do envio de mensagem.");
+  const sendBox = await mobile.locator("#chatForm button[type=submit]").boundingBox();
+  const chatNavBox = await mobile.locator(".nav").boundingBox();
+  assert.ok(sendBox && chatNavBox && sendBox.y + sendBox.height <= chatNavBox.y + 1,
+    "chat send control must stay visible above the iPhone tab bar");
   await mobile.locator("#chatForm button[type=submit]").click();
   await mobile.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
@@ -81,6 +93,10 @@ try {
   await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
   assert.equal(await mobile.locator("#admin.page.active").count(), 0,
     "admin dashboard must remain locked before authentication");
+  const passwordBox = await mobile.locator("#accessPassword").boundingBox();
+  const navBox = await mobile.locator(".nav").boundingBox();
+  assert.ok(passwordBox && navBox && passwordBox.y + passwordBox.height <= navBox.y + 1,
+    "admin password field must stay visible above the iPhone tab bar");
 
   const json = value => ({status:200,contentType:"application/json",body:JSON.stringify(value)});
   await mobile.route("**/api/admin/database/backup", route => route.fulfill({
@@ -174,6 +190,34 @@ try {
     "ending the admin session must clear private dashboard metrics");
   assert.equal(await mobile.locator("#notificationsPanel").isHidden(), true,
     "ending the admin session must close notifications");
+
+  await mobile.locator('.nav button[data-page="chat"]').click();
+  await mobile.locator("#chat.page.active").waitFor({ state: "visible" });
+  await mobile.locator("#memoryNotes").fill("nota persistida pelo teste");
+  await mobile.locator("#saveSettings").click();
+  assert.equal(await mobile.evaluate(() => localStorage.getItem("alex_memory")), JSON.stringify("nota persistida pelo teste"),
+    "save settings must persist the notes field");
+  await mobile.locator("#notificationsButton").click();
+  const notificationsBox = await mobile.locator("#notificationsPanel").boundingBox();
+  assert.ok(notificationsBox && notificationsBox.x >= 0 && notificationsBox.x + notificationsBox.width <= 391,
+    "notifications panel must stay inside the mobile viewport");
+  await mobile.locator("#notificationsClose").click();
+  await mobile.locator('.nav button[data-page="tools"]').click({ trial: true }).catch(() => {});
+  if (!(await mobile.locator('.nav button[data-page="tools"]').isVisible())) await mobile.locator("#mobileMenuToggle").click();
+  await mobile.locator('.nav button[data-page="tools"]').click();
+  await mobile.locator("#tools.page.active").waitFor({ state: "visible" });
+  await mobile.locator("#toolsSearchFocus").click();
+  assert.equal(await mobile.locator("#globalSearch").isVisible(), true, "tools search shortcut must expand workspace search");
+
+  for (const width of [320, 375, 430]) {
+    await mobile.setViewportSize({ width, height: 844 });
+    await mobile.locator('.nav button[data-page="dashboard"]').click();
+    await mobile.locator("#dashboard.page.active").waitFor({ state: "visible" });
+    await checkResponsive(mobile, "mobile dashboard " + width);
+    assert.equal(await mobile.locator(".mobile-brand").isVisible(), true, "compact brand must stay visible at " + width);
+    assert.equal(await mobile.locator('.nav button[data-page="settings"]').isVisible(), false,
+      "collapsed menu must hide settings at " + width);
+  }
 
   assert.deepEqual(errors, [], "mobile browser must not emit uncaught JavaScript errors");
 
