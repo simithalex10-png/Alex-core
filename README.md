@@ -2,7 +2,7 @@
 
 Workspace pessoal de inteligência artificial com dashboard modular, chat profissional, projetos, memória, arquivos, ferramentas, agentes, agenda e administração.
 
-## Workspace principal\n\nA interface principal segue o dashboard navy/laranja da referência, com menu lateral no desktop e navegação inferior compacta no celular. Os módulos incluem Início, Chat, Projetos, Memória, Arquivos, Ferramentas, Agentes/Autopilot, Agenda, Configurações e Administração. Indicadores operacionais só são preenchidos quando há dados reais disponíveis; estados indisponíveis não são substituídos por números fictícios.\n\n## O que existe neste projeto
+## Backup e recuperação\n\nNa Administração, o botão **Baixar backup verificado** gera um arquivo custom do PostgreSQL, valida a leitura com `pg_restore --list` e inclui manifesto e checksum SHA-256. O ZIP deve ser guardado fora do Render. A restauração deve ocorrer em um banco novo ou vazio; nunca execute o comando de restauração sobre um banco com dados que deseja preservar.\n\n## Workspace principal\n\nA interface principal segue o dashboard navy/laranja da referência, com menu lateral no desktop e navegação inferior compacta no celular. A barra superior oferece pesquisa global autenticada, notificações de serviços e acesso ao perfil. O dashboard usa indicadores reais e não preenche números demonstrativos. Os módulos incluem Início, Chat, Projetos, Memória, Arquivos, Ferramentas, Agentes/Autopilot, Agenda, Configurações e Administração. Indicadores operacionais só são preenchidos quando há dados reais disponíveis; estados indisponíveis não são substituídos por números fictícios.\n\n## O que existe neste projeto
 
 - Interface responsiva para celular e computador.
 - Chat com seleção automática ou manual de provedor.
