@@ -1067,12 +1067,12 @@ class CoreApiTests(unittest.TestCase):
         rows = [{"id": "agenda-123", "title": "Reunião de planejamento", "status": "scheduled"}]
         with patch("servidor.db_list_agenda", return_value=rows) as list_items:
             status, body = self.request(
-                "/api/agenda?q=planejamento&status=scheduled&from=2027-01-05&to=2027-01-05",
+                "/api/agenda?q=planejamento&status=scheduled&from=2027-01-05T03:00:00Z&to=2027-01-06T03:00:00Z",
                 headers={"X-Alex-Password": "test-admin-password"},
             )
         self.assertEqual(status, 200)
         self.assertEqual(body["items"], rows)
-        list_items.assert_called_once_with("planejamento", "scheduled", "2027-01-05", "2027-01-05")
+        list_items.assert_called_once_with("planejamento", "scheduled", "2027-01-05T03:00:00Z", "2027-01-06T03:00:00Z")
 
     def test_authenticated_agenda_update_and_delete(self):
         session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
