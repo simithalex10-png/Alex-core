@@ -26,7 +26,7 @@ Antes de copiar, contar as linhas com `owner_id = 'owner'` e as linhas já exist
 
 | Grupo | Tabelas | Chave |
 | --- | --- | --- |
-| Histórico principal | `alex_conversations`, `alex_characters`, `alex_projects`, `alex_files`, `alex_agenda_items`, `alex_training_items`, `alex_private_conversations` | `(owner_id, id)` ou `(owner_id, environment, id)` |
+| Histórico principal | `alex_conversations`, `alex_characters`, `alex_projects`, `alex_files`, `alex_agenda_items`, `alex_training_items`, `alex_incidents`, `alex_private_conversations` | `(owner_id, id)` ou `(owner_id, environment, id)` |
 | Memória e conhecimento | `alex_memories`, `alex_knowledge_documents`, `alex_memory_history` | `alex_memories.id` e `alex_knowledge_documents.id` são globais; o histórico de memória usa `BIGSERIAL` |
 | Visual e vídeo | `alex_visual_characters`, `alex_visual_character_versions`, `alex_visual_memory`, `alex_visual_memory_history`, `alex_visual_assets`, `alex_visual_generations`, `alex_cinematic_projects`, `alex_cinematic_project_versions`, `alex_video_tasks`, `alex_gpu_jobs` | várias chaves `id` são globais |
 | Agentes | `alex_agents`, `alex_agent_tasks`, `alex_agent_steps`, `alex_agent_runs`, `alex_agent_activity`, `alex_agent_approvals`, `alex_agent_results`, `alex_agent_messages`, `alex_agent_memory` | `alex_agents` usa `(owner_id, id)`; as demais tarefas usam `id` global |

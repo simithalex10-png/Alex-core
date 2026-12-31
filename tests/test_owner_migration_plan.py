@@ -24,6 +24,7 @@ class OwnerHistoryMigrationPlanTests(unittest.TestCase):
         self.assertIn("não apaga `owner_id = 'owner'`", self.text)
         self.assertIn("livro de migração", self.text)
         self.assertIn("alex_training_items", self.text)
+        self.assertIn("alex_incidents", self.text)
         self.assertIn("chave primária é só `id`", self.text)
 
 
