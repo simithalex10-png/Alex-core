@@ -1213,8 +1213,8 @@ class CoreApiTests(unittest.TestCase):
                 with zipfile.ZipFile(io.BytesIO(body)) as archive:
                     self.assertEqual(archive.read("database.dump"), b"verified-test-dump")
                 prepare.assert_called_once_with("postgresql://test/alex_core_memory", 180000)
-            self.assertTrue(temporary.cleaned.wait(timeout=2), "backup handler must clean up temporary files before returning")
-            self.assertFalse(os.path.exists(temporary.name), "temporary backup files must be removed after download")
+                self.assertTrue(temporary.cleaned.wait(timeout=2), "backup handler must clean up temporary files before returning")
+                self.assertFalse(os.path.exists(temporary.name), "temporary backup files must be removed after download")
         finally:
             temporary.cleanup()
 
