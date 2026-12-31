@@ -53,6 +53,12 @@ def _connection_environment(database_url):
     if parsed.scheme != "postgresql":
         raise DatabaseBackupError("DATABASE_URL não está configurada para PostgreSQL.", 503)
     environment = os.environ.copy()
+    for variable in (
+        "PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGDATABASE",
+        "PGSSLMODE", "PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY",
+        "PGCONNECT_TIMEOUT", "PGAPPNAME", "PGOPTIONS", "PGTARGETSESSIONATTRS",
+    ):
+        environment.pop(variable, None)
     if parsed.hostname:
         environment["PGHOST"] = urllib.parse.unquote(parsed.hostname)
     if parsed.port:
