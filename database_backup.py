@@ -63,7 +63,7 @@ def prepare_backup_archive(database_url, server_version_num, *, which=None, run=
     except (TypeError, ValueError):
         raise DatabaseBackupError("Não foi possível confirmar a versão do PostgreSQL.", 503) from None
     server_major = server_version_num // 10000
-    server_minor = (server_version_num // 100) % 100
+    server_minor = server_version_num % 10000
 
     dump_version_result = _run(run, [pg_dump, "--version"], 15, "consulta da versão pg_dump")
     restore_version_result = _run(run, [pg_restore, "--version"], 15, "consulta da versão pg_restore")
