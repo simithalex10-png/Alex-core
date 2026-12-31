@@ -16,7 +16,7 @@ async function checkResponsive(page, label) {
 
 try {
   const mobile = await browser.newPage({
-    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true
+    viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, acceptDownloads: true
   });
   mobile.on("pageerror", error => errors.push("mobile: " + error.message));
   const response = await mobile.goto(baseURL, { waitUntil: "domcontentloaded" });
@@ -83,6 +83,11 @@ try {
     "admin dashboard must remain locked before authentication");
 
   const json = value => ({status:200,contentType:"application/json",body:JSON.stringify(value)});
+  await mobile.route("**/api/admin/database/backup", route => route.fulfill({
+    status:200,contentType:"application/zip",
+    headers:{"Content-Disposition":'attachment; filename="alex-core-backup-test.zip"',"X-Backup-Verified":"true","X-Backup-SHA256":"abc123"},
+    body:Buffer.from("test-zip-content")
+  }));
   await mobile.route("**/api/status", route => route.fulfill(json({
     session_token:"ci-dashboard-session",database:true,database_configured:true,ollama:false,models:[],
     providers:[{id:"gemini",label:"Google Gemini",configured:true}]
@@ -121,6 +126,14 @@ try {
   await mobile.locator("#accessPassword").fill("ci-test-password");
   await mobile.locator("#accessForm button[type=submit]").click();
   await mobile.locator("#admin.page.active").waitFor({state:"visible"});
+  const [backupDownload] = await Promise.all([
+    mobile.waitForEvent("download"),
+    mobile.locator("#downloadDatabaseBackup").click()
+  ]);
+  assert.equal(backupDownload.suggestedFilename(), "alex-core-backup-test.zip",
+    "admin backup control must download the verified archive");
+  assert.match(await mobile.locator("#databaseBackupStatus").textContent(), /SHA-256: abc123/,
+    "admin backup control must display the archive checksum");
   await mobile.locator('.nav button[data-page="dashboard"]').click();
   await mobile.waitForFunction(() => document.querySelector("#dashboardKpiConversations")?.textContent === "1");
   assert.equal(await mobile.locator("#dashboardKpiProjects").textContent(), "1",
