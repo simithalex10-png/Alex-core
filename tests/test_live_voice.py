@@ -18,6 +18,13 @@ class LiveVoiceTests(unittest.TestCase):
         self.assertIn("português brasileiro", payload["system_instruction"])
         self.assertIn("Tom mais descontraído", payload["system_instruction"])
 
+    def test_live_voice_identity_is_alex_core_not_a_fictional_character(self):
+        instruction = live_voice.build_system_instruction()
+        self.assertIn("Você é ALEX CORE", instruction)
+        self.assertNotIn("Frieren", instruction)
+        self.assertIn("português brasileiro", instruction)
+        self.assertIn("Não adote identidade de personagem fictícia", instruction)
+
     def test_default_live_model_supports_multilingual_portuguese_sessions(self):
         with patch.dict("os.environ", {"GEMINI_LIVE_MODEL": ""}):
             payload = live_voice.build_interaction_payload("Aoede")
