@@ -133,6 +133,16 @@ try {
     "dashboard must calculate token usage from provider telemetry");
   assert.equal(await mobile.locator("#dashboardServiceSummary").textContent(), "5/5 serviços disponíveis",
     "dashboard must derive service health from API responses");
+  await mobile.locator("#notificationsButton").click();
+  await mobile.locator("#notificationsPanel").getByText("Tudo em ordem. Nenhum alerta ativo.").waitFor();
+  await mobile.locator("#notificationsClose").click();
+  await mobile.locator("#globalSearch").fill("projeto teste");
+  await mobile.locator("#globalSearch").press("Enter");
+  await mobile.locator("#globalSearchResults").getByText("Projeto teste").waitFor();
+  await mobile.locator('[data-search-kind="project"]').click();
+  await mobile.locator("#projects.page.active").waitFor({state:"visible"});
+  await mobile.locator('.nav button[data-page="dashboard"]').click();
+  await mobile.locator("#dashboard.page.active").waitFor({state:"visible"});
   assert.equal(await mobile.locator("#dashboardConversationList").getByText("Conversa de teste").count(), 1,
     "dashboard must render recent persisted conversations");
   assert.equal(await mobile.locator("#dashboardAgentList").getByText("Tarefa real de teste").count(), 1,
