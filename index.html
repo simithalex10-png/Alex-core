@@ -1817,7 +1817,7 @@ async function dashboardLoad(force=false){
   const summary=$('dashboardServiceSummary');if(summary)summary.textContent=onlineCount+'/5 serviços disponíveis';
   if(status?.database&&health?.ok&&!requests.slice(0,7).some(result=>result.status==='rejected'))dashboardSetStatus('Dados atualizados do PostgreSQL e dos serviços conectados.');
   else dashboardSetStatus('Dados parciais: confira a conexão com o banco, a sessão administrativa e os provedores.',true);
-  const live=$('dashboardLiveLabel');if(live)live.textContent='Núcleo · '+(webOnline?'conectado':'indisponível');
+  const live=$('dashboardLiveLabel');if(live)live.innerHTML='<i></i> Núcleo · '+(webOnline?'conectado':'indisponível');
  }catch(error){
   dashboardSetStatus(error.message||'Não foi possível atualizar o dashboard.',true);
  }finally{
@@ -2521,7 +2521,7 @@ async function refreshRealtimeData(manual=false){
   }else{
    const response=await fetch('/health',{cache:'no-store'});
    if(!response.ok)throw Error('Núcleo indisponível · HTTP '+response.status);
-   $('connection').textContent='Núcleo conectado';dashboardSetService('web',true,'Online');if($('dashboardLiveLabel'))$('dashboardLiveLabel').textContent='Núcleo · conectado';
+   $('connection').textContent='Núcleo conectado';dashboardSetService('web',true,'Online');if($('dashboardLiveLabel'))$('dashboardLiveLabel').innerHTML='<i></i> Núcleo · conectado';
   }
   lastRealtimeSync=Date.now();
   if(label)label.textContent='Atualizado às '+new Date(lastRealtimeSync).toLocaleTimeString('pt-BR');
