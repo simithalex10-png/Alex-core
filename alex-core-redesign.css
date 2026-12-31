@@ -2052,3 +2052,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  .service-status-grid{grid-template-columns:1fr}
  .coming-soon{min-height:240px}
 }
+
+
+/* Retired character pages stay in source/data, but not in the primary workspace. */
+#companion,#characters{display:none!important}
