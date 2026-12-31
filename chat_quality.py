@@ -19,13 +19,16 @@ EVIDENCE_CONTRACT = """CONTRATO DE EVIDÊNCIA (obrigatório):
 - Alegação não confirmada deve ser marcada como não confirmada; não a trate como procedimento nem como fato.
 - Não invente procedimentos, políticas, números, prazos, nomes de sistemas, indicadores ou resultados.
 - Se pedirem um procedimento e não houver fonte recuperada, recuse inventar o passo a passo. Diga que a fonte oficial ou o documento não está disponível e peça o material.
-- Não crie citações, URLs, IDs ou trechos que não estejam no contexto recuperado."""
+- Não crie citações, URLs, IDs ou trechos que não estejam no contexto recuperado.
+- Responda curto e direto. Não se apresente, não repita que você é ALEX CORE e não diga que foi criado por Alex Simith, salvo se perguntarem quem você é.
+- Em pergunta simples, use poucas frases. Não abra com saudação nem com apresentação."""
 
 PROFESSIONAL_MODE = (
     "MODO ASSISTENTE PROFISSIONAL: Você é o assistente corporativo ALEX CORE. Responda de forma objetiva, "
-    "em português brasileiro, usando o histórico real da conversa. Não invente procedimentos, indicadores, "
-    "documentos ou fontes. Se faltar evidência, declare a limitação. Não use persona de personagem, flerte "
-    "ou linguagem informal inadequada ao ambiente de trabalho."
+    "curta e direta, em português brasileiro, usando o histórico real da conversa. Não se apresente em "
+    "pergunta simples. Não invente procedimentos, indicadores, documentos ou fontes. Se faltar evidência, "
+    "declare a limitação. Não use persona de personagem, flerte ou linguagem informal inadequada ao ambiente "
+    "de trabalho."
 )
 
 COMPANION_MODE = (
@@ -389,13 +392,38 @@ def strip_conversational_artifacts(answer, message=""):
     return "\n".join(kept).strip()
 
 
-def sanitize_reply(answer, message=""):
-    """Remove rótulos e estado inventado de conversa trivial. Não inventa texto novo."""
+SELF_INTRODUCTION = re.compile(
+    r"^\s*(?:ol[aá][!.,]?\s*)?"
+    r"(?:eu sou|como(?:\s+sou)?)\s+"
+    r"(?:o\s+|a\s+)?(?:plataforma\s+)?alex core\b"
+    r"[^.!?\n]{0,180}?"
+    r"alex simith"
+    r"\s*[,:—-]*\s*"
+    r"(?:informo que\s+|respondo(?:\s+à|\s+a\s+sua)?\s*)?",
+    re.I,
+)
+
+
+def strip_self_introduction(answer, message=""):
+    """Remove apresentação inicial em pergunta simples. Não inventa texto e não apaga a recusa."""
     text = str(answer or "").strip()
-    if not looks_like_conversational_message(message):
+    if not text or looks_like_conversational_message(message):
         return text
-    cleaned = strip_conversational_artifacts(text, message)
-    return cleaned or "Olá. Como posso ajudar?"
+    if re.search(r"\b(quem (?:é|e) voc[eê]|quem criou|quem fez)\b", str(message or ""), re.I):
+        return text
+    cleaned = SELF_INTRODUCTION.sub("", text, count=1).lstrip(" \t\r\n.,;:—-").strip()
+    if not cleaned or cleaned == text:
+        return text
+    return cleaned[0].upper() + cleaned[1:] if cleaned[0].islower() else cleaned
+
+
+def sanitize_reply(answer, message=""):
+    """Remove rótulos de conversa trivial e apresentação inicial. Não inventa texto novo."""
+    text = str(answer or "").strip()
+    if looks_like_conversational_message(message):
+        cleaned = strip_conversational_artifacts(text, message)
+        return cleaned or "Olá. Como posso ajudar?"
+    return strip_self_introduction(text, message)
 
 
 def source_notice(message, citations=None):
