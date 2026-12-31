@@ -835,7 +835,8 @@ def db_list_agenda(search="", status="", start_date="", end_date=""):
             AND (%s::timestamptz IS NULL OR starts_at >= %s::timestamptz)
             AND (%s::timestamptz IS NULL OR starts_at < %s::timestamptz)
             AND (%s='' OR status=%s)
-            ORDER BY CASE WHEN starts_at >= NOW() THEN 0 ELSE 1 END,\n            CASE WHEN starts_at >= NOW() THEN starts_at END ASC, starts_at DESC LIMIT 300""",
+            ORDER BY CASE WHEN starts_at >= NOW() THEN 0 ELSE 1 END,
+            CASE WHEN starts_at >= NOW() THEN starts_at END ASC, starts_at DESC LIMIT 300""",
             ("owner", search, "%" + search + "%", "%" + search + "%",
              start_bound, start_bound, end_bound, end_bound, status, status))
         return cur.fetchall()
