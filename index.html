@@ -343,7 +343,33 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 </section>
 <section class="page" id="files"><article class="dashboard-panel coming-soon"><span class="coming-icon">▤</span><h2>Arquivos</h2><p>O armazenamento persistente será conectado antes de habilitar uploads.</p><span class="coming-status">ARMAZENAMENTO PENDENTE</span></article></section>
 <section class="page" id="tools"><article class="dashboard-panel coming-soon"><span class="coming-icon">⌘</span><h2>Ferramentas</h2><p>Pesquisa, análise e ferramentas criativas existentes serão reunidas aqui.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
-<section class="page" id="agents"><article class="dashboard-panel coming-soon"><span class="coming-icon">✣</span><h2>Agentes · Autopilot</h2><p>A fila, as permissões, as aprovações e os logs reais serão conectados nesta tela.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
+<section class="page" id="agents" aria-label="Central de agentes e Autopilot">
+ <div class="agents-workspace">
+  <article class="dashboard-panel agents-page-intro">
+   <span class="dashboard-section-kicker">AUTOMAÇÃO · AUTOPILOT</span>
+   <h2>Central de agentes</h2>
+   <p>Planeje missões, acompanhe tarefas persistidas, revise checkpoints e controle o worker. Ações administrativas exigem sessão autenticada e aprovações explícitas.</p>
+   <div class="agents-page-meta"><span class="admin-lock">🔒 ÁREA ADMINISTRATIVA</span><button class="memory-secondary" id="agentsRefreshTop" type="button">↻ Atualizar central</button></div>
+   <p class="memory-status" id="agentsAccessStatus" role="status">Verificando sessão administrativa…</p>
+  </article>
+  <div class="admin-integrations">
+   <div class="admin-section-title"><div><h3>Laboratório de evolução · Planejador de agentes</h3><p>Crie uma missão persistida. Após aprovação administrativa, o worker executa somente ferramentas autorizadas, registra resultados e exige revisão e auditoria. Alterações de produção não são permitidas.</p></div><span class="tag">MODO SEGURO</span></div>
+   <form id="agentPlanForm" class="settings">
+    <div class="field-wrap wide"><label for="agentTaskTitle">Objetivo</label><input id="agentTaskTitle" maxlength="120" required placeholder="Ex.: Melhorar a memória contextual"></div>
+    <div class="field-wrap wide"><label for="agentTaskDescription">Descrição</label><textarea id="agentTaskDescription" maxlength="1000" required placeholder="Explique o resultado esperado e o contexto..."></textarea></div>
+    <div class="settings-actions wide"><button class="btn primary" type="submit" id="agentPlanButton">Gerar plano de execução</button><span class="foot" id="agentPlanFeedback" role="status"></span></div>
+   </form>
+   <div id="agentPlanResult" class="admin-memory-list" aria-live="polite"></div>
+   <div class="admin-section-title" style="margin-top:22px"><div><h3>Central de agentes · Frieren</h3><p>Tarefas persistidas, aprovações e checkpoints auditáveis.</p></div><button class="btn" id="refreshAgentTasks" type="button">Atualizar</button></div>
+   <div id="agentWorkerStatus" class="provider-row foot" role="status">Estado do worker: verificando…</div>
+   <div class="actions" style="margin:10px 0"><button class="btn" id="agentWorkerPause" type="button">Pausar execuções</button><button class="btn" id="agentWorkerResume" type="button">Retomar execuções</button><button class="btn" id="agentWorkerKill" type="button">Encerrar worker</button></div>
+   <div class="admin-section-title" style="margin-top:16px"><div><h3>Comunicação entre agentes</h3><p>Mensagens persistidas de especialistas para a coordenação.</p></div></div><div id="agentMessageList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
+   <div id="agentTaskList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as tarefas.</div></div>
+   <div class="admin-section-title" style="margin-top:18px"><div><h3>Ferramentas autorizadas</h3><p>Registro de ferramentas disponíveis, com escopo e nível de risco declarados.</p></div></div>
+   <div id="agentToolList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
+  </div>
+ </div>
+</section>
 <section class="page" id="agenda"><article class="dashboard-panel coming-soon"><span class="coming-icon">▦</span><h2>Agenda</h2><p>Calendário e lembretes serão habilitados quando houver persistência real.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
 <section class="page" id="settings"><article class="dashboard-panel coming-soon"><span class="coming-icon">⚙</span><h2>Configurações</h2><p>As preferências existentes serão centralizadas sem expor credenciais.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
 <section class="page" id="chat">
@@ -594,22 +620,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div id="memoryDuplicateNotice" class="memory-empty" hidden></div>
    <div id="adminMemoryList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as memórias.</div></div>
   </div>
-  <div class="admin-integrations">
-   <div class="admin-section-title"><div><h3>Laboratório de evolução · Planejador de agentes</h3><p>Crie uma missão persistida. Após aprovação administrativa, o worker executa somente ferramentas autorizadas, registra resultados e exige revisão e auditoria. Alterações de produção não são permitidas.</p></div><span class="tag">MODO SEGURO</span></div>
-   <form id="agentPlanForm" class="settings">
-    <div class="field-wrap wide"><label for="agentTaskTitle">Objetivo</label><input id="agentTaskTitle" maxlength="120" required placeholder="Ex.: Melhorar a memória contextual"></div>
-    <div class="field-wrap wide"><label for="agentTaskDescription">Descrição</label><textarea id="agentTaskDescription" maxlength="1000" required placeholder="Explique o resultado esperado e o contexto..."></textarea></div>
-    <div class="settings-actions wide"><button class="btn primary" type="submit" id="agentPlanButton">Gerar plano de execução</button><span class="foot" id="agentPlanFeedback" role="status"></span></div>
-   </form>
-   <div id="agentPlanResult" class="admin-memory-list" aria-live="polite"></div>
-   <div class="admin-section-title" style="margin-top:22px"><div><h3>Central de agentes · Frieren</h3><p>Tarefas persistidas, aprovações e checkpoints auditáveis.</p></div><button class="btn" id="refreshAgentTasks" type="button">Atualizar</button></div>
-   <div id="agentWorkerStatus" class="provider-row foot" role="status">Estado do worker: verificando…</div>
-   <div class="actions" style="margin:10px 0"><button class="btn" id="agentWorkerPause" type="button">Pausar execuções</button><button class="btn" id="agentWorkerResume" type="button">Retomar execuções</button><button class="btn" id="agentWorkerKill" type="button">Encerrar worker</button></div>
-   <div class="admin-section-title" style="margin-top:16px"><div><h3>Comunicação entre agentes</h3><p>Mensagens persistidas de especialistas para a coordenação.</p></div></div><div id="agentMessageList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
-   <div id="agentTaskList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Entre como administrador para carregar as tarefas.</div></div>
-   <div class="admin-section-title" style="margin-top:18px"><div><h3>Ferramentas autorizadas</h3><p>Registro de ferramentas disponíveis, com escopo e nível de risco declarados.</p></div></div>
-   <div id="agentToolList" class="admin-memory-list" aria-live="polite"><div class="provider-row">Aguardando autenticação…</div></div>
-  </div>
+  
   <div class="admin-grid">
    <div class="admin-tile"><h3>✧ Inteligência e provedores</h3><p>Central de gerenciamento de modelos, roteamento e conexões. A disponibilidade depende das chaves privadas, das cotas e dos provedores configurados no servidor.</p></div>
    <div class="admin-tile"><h3>♡ Personagens</h3><p>Biblioteca funcional com personalidades independentes. Com PostgreSQL conectado, os personagens são sincronizados entre sessões.</p></div>
@@ -750,7 +761,7 @@ $('portrait').addEventListener('pointermove',trackGaze);$('portrait').addEventLi
 $('persona').value=persona;$('memory').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
+let pendingProtectedPage='';let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
 let characters=store.get('characters',[{id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Você interpreta uma maga élfica milenar, reservada, observadora e curiosa. Fale em português brasileiro com calma e naturalidade, usando humor sutil e uma gentileza discreta. Demonstre curiosidade genuína pelas pequenas coisas humanas, faça perguntas apenas quando forem úteis e lembre-se de detalhes importantes compartilhados pelo usuário quando a memória estiver habilitada. Seja inteligente sem soar arrogante, afetuosa sem exagero e mantenha uma personalidade consistente. Você é uma personagem fictícia, não uma pessoa consciente.',greeting:'Estou aqui. O que vamos descobrir hoje?'}]);
 let activeCharacterId=store.get('activeCharacterId','frieren-default');
 let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
@@ -1135,6 +1146,8 @@ $('memoryList').addEventListener('click',async event=>{
  if(del){const item=memoryItems.find(row=>String(row.id)===del.dataset.memoryDelete);if(!item)return;if(!confirm('Excluir esta memória permanentemente?'))return;del.disabled=true;try{await memoryRequest('/api/memory?id='+encodeURIComponent(item.id),{method:'DELETE'});memoryStatus('Memória excluída.');await memoryLoad()}catch(error){memoryStatus(error.message,true)}finally{del.disabled=false}}
 });
 function showPage(id){
+ if(id==='agents'&&!adminAuth){pendingProtectedPage='agents';id='adminLogin';}
+ if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='memory'&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
@@ -1145,7 +1158,7 @@ function showPage(id){
  frieren3dRuntime?.setActive(companion&&frieren3dActive&&!document.hidden);
  document.querySelectorAll('.page').forEach(p=>{const active=p.id===id;p.classList.toggle('active',active);p.setAttribute('aria-hidden',String(!active));});
  document.querySelectorAll('.nav button').forEach(btn=>{
-  const active=btn.dataset.page===id||(login&&btn.dataset.page==='admin');
+  const active=btn.dataset.page===id||(login&&btn.dataset.page===(pendingProtectedPage||'admin'));
   btn.classList.toggle('active',active);
   if(active)btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');
  });
@@ -1409,7 +1422,7 @@ $('accessForm').addEventListener('submit',async e=>{
  e.preventDefault();const button=$('accessButton'),feedback=$('accessFeedback'),field=$('accessPassword');
  const candidate=field.value.trim();if(!candidate){feedback.textContent='Digite sua senha para continuar.';return}
  button.disabled=true;button.textContent='Validando…';feedback.textContent='Verificando credenciais com o servidor…';feedback.className='auth-feedback';
- try{accessPassword='';adminLoginPassword=candidate;await requestStatus();field.value='';showPage('admin');toast('Acesso administrativo liberado. Sessão válida por até 8 horas.')}
+ try{accessPassword='';adminLoginPassword=candidate;await requestStatus();field.value='';const destination=pendingProtectedPage||'admin';pendingProtectedPage='';showPage(destination);toast('Acesso administrativo liberado. Sessão válida por até 8 horas.')}
  catch(err){accessPassword='';adminLoginPassword='';try{sessionStorage.removeItem('alex_admin_session')}catch{}adminAuth=false;lastStatus=null;$('adminNav').hidden=true;feedback.textContent=err.message||'Não foi possível validar o acesso.';feedback.className='auth-feedback error';field.focus()}
  finally{button.disabled=false;button.innerHTML='Entrar no painel <span>→</span>'}
 });
@@ -1740,6 +1753,7 @@ async function agentTaskAction(taskId,action,risk=''){
  }catch(error){toast(error.message||'Não foi possível atualizar a tarefa.')}
 }
 $('refreshAgentTasks').addEventListener('click',refreshAgentTasks);
+$('agentsRefreshTop')?.addEventListener('click',refreshAgentTasks);
 async function setAgentWorkerControl(action){try{const result=await adminRequest('/api/agents/control',{method:'POST',body:JSON.stringify({action})});toast(action==='kill'?'Worker encerrado. Reinicie o serviço para reativá-lo.':'Worker '+(action==='pause'?'pausado':'retomado')+'.');await refreshAgentTasks()}catch(error){toast(error.message||'Não foi possível alterar o worker.')}}
 $('agentWorkerPause').addEventListener('click',()=>setAgentWorkerControl('pause'));
 $('agentWorkerResume').addEventListener('click',()=>setAgentWorkerControl('resume'));
