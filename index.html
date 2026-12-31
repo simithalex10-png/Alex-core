@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=13">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=14">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -415,7 +415,39 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   </div>
  </div>
 </section>
-<section class="page" id="agenda"><article class="dashboard-panel coming-soon"><span class="coming-icon">▦</span><h2>Agenda</h2><p>Calendário e lembretes serão habilitados quando houver persistência real.</p><span class="coming-status">EM IMPLEMENTAÇÃO</span></article></section>
+<section class="page" id="agenda" aria-label="Agenda e lembretes">
+ <div class="agenda-workspace">
+  <div class="agenda-toolbar">
+   <div><span class="dashboard-section-kicker">ROTINA · COMPROMISSOS</span><h2>Agenda</h2><p>Organize reuniões, prazos e lembretes com persistência no PostgreSQL.</p></div>
+   <div class="agenda-toolbar-actions"><button class="memory-secondary" id="agendaEnableAlerts" type="button">♧ Ativar alertas</button><button class="dashboard-primary" id="agendaNewButton" type="button">＋ Novo compromisso</button></div>
+  </div>
+  <div class="agenda-reminder-note">Os lembretes aparecem enquanto o ALEX CORE estiver aberto neste navegador. Notificações do sistema dependem da permissão do navegador.</div>
+  <div class="agenda-filters">
+   <input id="agendaSearch" type="search" placeholder="Pesquisar compromissos..." aria-label="Pesquisar compromissos">
+   <input id="agendaDayFilter" type="date" aria-label="Filtrar por dia">
+   <select id="agendaStatusFilter" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="scheduled">Agendados</option><option value="done">Concluídos</option><option value="cancelled">Cancelados</option></select>
+   <button class="memory-secondary" id="agendaRefresh" type="button">↻ Atualizar</button>
+  </div>
+  <div class="agenda-status" id="agendaStatus" role="status">Carregando agenda...</div>
+  <section class="agenda-editor" id="agendaEditor" hidden aria-label="Editor de compromisso">
+   <div class="agenda-editor-heading"><h3 id="agendaEditorTitle">Novo compromisso</h3><button class="memory-icon-button" id="agendaEditorClose" type="button" aria-label="Fechar editor">×</button></div>
+   <form id="agendaForm">
+    <input id="agendaId" type="hidden">
+    <div class="agenda-form-grid">
+     <div class="wide"><label for="agendaTitle">Título</label><input id="agendaTitle" maxlength="140" required placeholder="Ex.: Reunião de planejamento"></div>
+     <div class="wide"><label for="agendaDescription">Descrição</label><textarea id="agendaDescription" rows="3" maxlength="2000" placeholder="Pauta, local, links ou observações..."></textarea></div>
+     <div><label for="agendaStartInput">Início</label><input id="agendaStartInput" type="datetime-local" required></div>
+     <div><label for="agendaEndInput">Término</label><input id="agendaEndInput" type="datetime-local"></div>
+     <div><label for="agendaStatusInput">Status</label><select id="agendaStatusInput"><option value="scheduled">Agendado</option><option value="done">Concluído</option><option value="cancelled">Cancelado</option></select></div>
+     <div><label for="agendaPriorityInput">Prioridade</label><select id="agendaPriorityInput"><option value="low">Baixa</option><option value="normal" selected>Normal</option><option value="high">Alta</option></select></div>
+     <div><label for="agendaReminderInput">Lembrar antes</label><select id="agendaReminderInput"><option value="0">Sem lembrete</option><option value="5">5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option><option value="30">30 minutos</option><option value="60">1 hora</option><option value="1440">1 dia</option></select></div>
+    </div>
+    <div class="agenda-form-actions"><button class="memory-secondary" id="agendaCancel" type="button">Cancelar</button><button class="dashboard-primary" id="agendaSave" type="submit">Salvar compromisso</button></div>
+   </form>
+  </section>
+  <div class="agenda-list" id="agendaList" aria-live="polite"><div class="agenda-empty">Carregando compromissos...</div></div>
+ </div>
+</section>
 <section class="page" id="settings"><article class="dashboard-panel coming-soon"><span class="coming-icon">⚙</span><h2>Configurações</h2><p>As preferências existentes serão centralizadas sem expor credenciais.</p><span class="coming-status">INTEGRAÇÃO PENDENTE</span></article></section>
 <section class="page" id="chat">
  <div class="panel chat-panel">
@@ -1358,13 +1390,132 @@ $('filesList').addEventListener('click',async event=>{
   finally{del.disabled=false}
  }
 });
+let agendaItems=[];
+let agendaSearchTimer=null,agendaReminderTimer=null;
+const agendaNotified=new Set();
+function agendaSetStatus(message,isError=false){const el=$('agendaStatus');if(!el)return;el.textContent=message;el.classList.toggle('is-error',!!isError)}
+function agendaLocalInput(value){
+ if(!value)return '';const dateValue=new Date(value);if(Number.isNaN(dateValue.getTime()))return '';
+ return new Date(dateValue.getTime()-dateValue.getTimezoneOffset()*60000).toISOString().slice(0,16);
+}
+function agendaFormatDate(value){
+ const parsed=new Date(value);if(Number.isNaN(parsed.getTime()))return 'Data inválida';
+ return new Intl.DateTimeFormat('pt-BR',{dateStyle:'medium',timeStyle:'short'}).format(parsed);
+}
+function agendaReminderLabel(value){const minutes=Number(value)||0;return minutes===0?'Sem lembrete':minutes===1440?'1 dia antes':minutes===60?'1 hora antes':minutes+' min antes'}
+function agendaRender(){
+ const box=$('agendaList');if(!box)return;box.replaceChildren();
+ if(!agendaItems.length){const empty=document.createElement('div');empty.className='agenda-empty';const title=document.createElement('strong');title.textContent='Nenhum compromisso encontrado';const detail=document.createElement('p');detail.textContent='Adicione reuniões, tarefas com horário ou lembretes para organizar sua rotina.';empty.append(title,detail);box.appendChild(empty);return}
+ agendaItems.forEach(item=>{
+  const card=document.createElement('article');card.className='agenda-item';
+  const dateBox=document.createElement('div');dateBox.className='agenda-date-box';
+  const date=new Date(item.starts_at);dateBox.textContent=Number.isNaN(date.getTime())?'--':new Intl.DateTimeFormat('pt-BR',{day:'2-digit',month:'short'}).format(date);
+  const main=document.createElement('div');main.className='agenda-item-main';
+  const title=document.createElement('h3');title.textContent=item.title||'Compromisso sem título';
+  const description=document.createElement('p');description.textContent=item.description||'Sem descrição.';
+  const meta=document.createElement('div');meta.className='agenda-item-meta';
+  const time=document.createElement('span');time.textContent=agendaFormatDate(item.starts_at)+(item.ends_at?' · até '+new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit'}).format(new Date(item.ends_at)):'');
+  const status=document.createElement('span');status.className='agenda-chip status-'+item.status;status.textContent=({scheduled:'Agendado',done:'Concluído',cancelled:'Cancelado'})[item.status]||item.status;
+  const priority=document.createElement('span');priority.className='agenda-chip priority-'+item.priority;priority.textContent='Prioridade '+({low:'baixa',normal:'normal',high:'alta'})[item.priority];
+  const reminder=document.createElement('span');reminder.className='agenda-reminder';reminder.textContent='Lembrete: '+agendaReminderLabel(item.reminder_minutes);
+  meta.append(time,status,priority,reminder);main.append(title,description,meta);
+  const actions=document.createElement('div');actions.className='agenda-item-actions';
+  const edit=document.createElement('button');edit.type='button';edit.className='memory-secondary';edit.textContent='Editar';edit.dataset.agendaEdit=item.id;actions.appendChild(edit);
+  if(item.status==='scheduled'){const done=document.createElement('button');done.type='button';done.className='memory-secondary';done.textContent='Concluir';done.dataset.agendaDone=item.id;actions.appendChild(done)}
+  const del=document.createElement('button');del.type='button';del.className='memory-danger';del.textContent='Excluir';del.dataset.agendaDelete=item.id;actions.appendChild(del);
+  card.append(dateBox,main,actions);box.appendChild(card);
+ });
+}
+async function agendaLoad(){
+ if(!adminAuth||!accessPassword){agendaSetStatus('Entre na Administração para acessar sua agenda.',true);return}
+ agendaSetStatus('Consultando compromissos salvos no PostgreSQL...');
+ const day=$('agendaDayFilter').value;
+ const query=new URLSearchParams({q:$('agendaSearch').value.trim(),status:$('agendaStatusFilter').value,from:day,to:day});
+ try{
+  const data=await adminRequest('/api/agenda?'+query.toString());
+  agendaItems=Array.isArray(data.items)?data.items:[];
+  agendaRender();agendaSetStatus(agendaItems.length+' compromisso(s) encontrado(s).');
+  agendaCheckReminders();agendaStartReminderLoop();
+ }catch(error){agendaItems=[];agendaRender();agendaSetStatus(error.message||'Não foi possível carregar a agenda.',true)}
+}
+function agendaEditorClose(){$('agendaEditor').hidden=true;$('agendaForm').reset();$('agendaId').value=''}
+function agendaEditorOpen(item=null){
+ const defaultStart=new Date(Date.now()+60*60*1000);
+ $('agendaEditor').hidden=false;$('agendaEditorTitle').textContent=item?'Editar compromisso':'Novo compromisso';
+ $('agendaId').value=item?.id||'';$('agendaTitle').value=item?.title||'';
+ $('agendaDescription').value=item?.description||'';
+ $('agendaStartInput').value=item?agendaLocalInput(item.starts_at):agendaLocalInput(defaultStart);
+ $('agendaEndInput').value=item?.ends_at?agendaLocalInput(item.ends_at):'';
+ $('agendaStatusInput').value=item?.status||'scheduled';$('agendaPriorityInput').value=item?.priority||'normal';
+ $('agendaReminderInput').value=String(item?.reminder_minutes??15);$('agendaTitle').focus();
+}
+async function agendaSaveStatus(item,status){
+ const payload={id:item.id,title:item.title,description:item.description||'',starts_at:item.starts_at,ends_at:item.ends_at||'',
+  status,priority:item.priority||'normal',reminder_minutes:Number(item.reminder_minutes)||0};
+ await adminRequest('/api/agenda',{method:'PUT',body:JSON.stringify(payload)});
+}
+$('agendaNewButton').addEventListener('click',()=>agendaEditorOpen());
+$('agendaEditorClose').addEventListener('click',agendaEditorClose);
+$('agendaCancel').addEventListener('click',agendaEditorClose);
+$('agendaRefresh').addEventListener('click',agendaLoad);
+$('agendaSearch').addEventListener('input',()=>{clearTimeout(agendaSearchTimer);agendaSearchTimer=setTimeout(agendaLoad,250)});
+$('agendaDayFilter').addEventListener('change',agendaLoad);
+$('agendaStatusFilter').addEventListener('change',agendaLoad);
+$('agendaForm').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const id=$('agendaId').value;
+ const payload={title:$('agendaTitle').value.trim(),description:$('agendaDescription').value.trim(),
+  starts_at:new Date($('agendaStartInput').value).toISOString(),
+  ends_at:$('agendaEndInput').value?new Date($('agendaEndInput').value).toISOString():null,
+  status:$('agendaStatusInput').value,priority:$('agendaPriorityInput').value,
+  reminder_minutes:Number($('agendaReminderInput').value)};
+ const button=$('agendaSave');button.disabled=true;button.textContent='Salvando...';
+ try{
+  if(id){payload.id=id;await adminRequest('/api/agenda',{method:'PUT',body:JSON.stringify(payload)})}
+  else await adminRequest('/api/agenda',{method:'POST',body:JSON.stringify(payload)});
+  agendaEditorClose();agendaSetStatus('Compromisso salvo.');await agendaLoad();
+ }catch(error){agendaSetStatus(error.message||'Não foi possível salvar o compromisso.',true)}
+ finally{button.disabled=false;button.textContent='Salvar compromisso'}
+});
+$('agendaList').addEventListener('click',async event=>{
+ const edit=event.target.closest('[data-agenda-edit]'),done=event.target.closest('[data-agenda-done]'),del=event.target.closest('[data-agenda-delete]');
+ if(edit){const item=agendaItems.find(row=>String(row.id)===edit.dataset.agendaEdit);if(item)agendaEditorOpen(item);return}
+ if(done||del){
+  const id=(done||del).dataset.agendaDone||(done||del).dataset.agendaDelete;
+  const item=agendaItems.find(row=>String(row.id)===id);if(!item)return;
+  if(del&&!confirm('Excluir permanentemente "'+item.title+'"?'))return;
+  const button=done||del;button.disabled=true;
+  try{if(done)await agendaSaveStatus(item,'done');else await adminRequest('/api/agenda?id='+encodeURIComponent(item.id),{method:'DELETE'});agendaSetStatus(done?'Compromisso concluído.':'Compromisso excluído.');await agendaLoad()}
+  catch(error){agendaSetStatus(error.message||'Não foi possível atualizar o compromisso.',true)}
+  finally{button.disabled=false}
+ }
+});
+function agendaCheckReminders(){
+ const now=Date.now();
+ agendaItems.forEach(item=>{
+  if(item.status!=='scheduled'||!Number(item.reminder_minutes))return;
+  const start=new Date(item.starts_at).getTime(),notifyAt=start-Number(item.reminder_minutes)*60000;
+  if(now>=notifyAt&&now<start&&!agendaNotified.has(item.id)){
+   agendaNotified.add(item.id);const message='Lembrete: '+item.title+' começa '+agendaReminderLabel(item.reminder_minutes)+'.';
+   toast(message);
+   if('Notification'in window&&Notification.permission==='granted')new Notification('ALEX CORE · Agenda',{body:message,tag:'agenda-'+item.id});
+  }
+ });
+}
+function agendaStartReminderLoop(){if(agendaReminderTimer)return;agendaReminderTimer=setInterval(agendaCheckReminders,30000)}
+$('agendaEnableAlerts').addEventListener('click',async()=>{
+ if(!('Notification'in window)){toast('Este navegador não oferece notificações do sistema.');return}
+ try{const permission=await Notification.requestPermission();toast(permission==='granted'?'Alertas do navegador ativados.':'Permissão de notificações não concedida.');agendaCheckReminders()}
+ catch(error){toast('Não foi possível ativar notificações neste navegador.')}
+});
 function showPage(id){
- if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
- if((id==='agents'||id==='memory'||id==='projects'||id==='files')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
+ if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
+ if((id==='agents'||id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
  if(id==='memory'&&adminAuth&&$('memoryList')&&!$('memoryList').dataset.loaded){$('memoryList').dataset.loaded='1';memoryLoad();}
  if(id==='projects'&&adminAuth)projectsLoad();
  if(id==='files'&&adminAuth)filesLoad();
+ if(id==='agenda'&&adminAuth)agendaLoad();
  if(id==='adultStudio'&&!adminAuth)id='adminLogin';
  if(id==='adultStudio'&&adminAuth)studioLoad().catch(()=>{});
  if(id==='vision'&&adminAuth){loadVisualCharacters().catch(error=>{$('visionIdentityStatus').textContent='Perfis indisponíveis: '+error.message});loadVideoCapabilities().catch(()=>{});loadVisualStorageStatus().catch(()=>{})}
