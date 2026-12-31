@@ -1854,3 +1854,31 @@ a:focus-visible{
 .memory-empty{padding:48px 20px;text-align:center;background:#0d1926;border:1px dashed rgba(148,163,184,.22);border-radius:12px;color:#94a3b8}
 .memory-empty span{display:block;color:#fb923c;font-size:28px;margin-bottom:10px}.memory-empty strong{color:#e2e8f0}
 @media(max-width:760px){.memory-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.memory-toolbar .dashboard-primary{width:100%}.memory-filters{grid-template-columns:1fr 1fr}.memory-filters input{grid-column:1/-1}.memory-form-grid{grid-template-columns:1fr 1fr}.memory-item{flex-direction:column}.memory-item-actions{width:100%}.memory-item-actions button{flex:1}.memory-form-actions>*{flex:1}}
+
+
+/* PostgreSQL-backed project workspace */
+.projects-workspace{display:flex;flex-direction:column;gap:16px}
+.projects-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:22px 24px;background:#0d1926;border:1px solid rgba(148,163,184,.17);border-radius:14px}
+.projects-toolbar h2{margin:6px 0;color:#f8fafc;font-size:24px}.projects-toolbar p{margin:0;color:#94a3b8}
+.projects-filters{display:grid;grid-template-columns:minmax(180px,1fr) 220px auto;gap:10px}
+.projects-filters input,.projects-filters select,.projects-editor input,.projects-editor select,.projects-editor textarea{width:100%;min-width:0;padding:12px 13px;color:#f3f6fa;background:#091522;border:1px solid rgba(148,163,184,.22);border-radius:9px}
+.projects-editor{padding:22px;background:#0d1926;border:1px solid rgba(249,115,22,.3);border-radius:14px}
+.projects-editor[hidden]{display:none}.projects-editor-heading,.projects-form-actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.projects-editor-heading h3{margin:0 0 16px;color:#f8fafc}.projects-editor form{display:flex;flex-direction:column;gap:12px}
+.projects-editor label{display:block;margin-bottom:7px;color:#cbd5e1;font-size:13px;font-weight:600}
+.projects-editor textarea{resize:vertical}.projects-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.projects-form-grid>div{min-width:0}.projects-form-grid .wide{grid-column:1/-1}
+.projects-form-actions{justify-content:flex-end;margin-top:8px}
+.projects-status{padding:8px 2px;color:#94a3b8;font-size:13px}.projects-status.is-error{color:#fca5a5}
+.projects-list{display:flex;flex-direction:column;gap:10px}
+.projects-item{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:18px 20px;background:#0d1926;border:1px solid rgba(148,163,184,.16);border-radius:12px}
+.projects-item-main{min-width:0}.projects-item h3{margin:0;color:#f3f6fa;font-size:16px}.projects-item p{margin:8px 0 12px;color:#aab8c9;white-space:pre-wrap;overflow-wrap:anywhere}
+.projects-item-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.projects-chip{padding:4px 9px;border-radius:20px;font-size:11px;color:#cbd5e1;background:#17283a}
+.projects-chip.status-active{color:#86efac;background:rgba(34,197,94,.1)}.projects-chip.status-paused{color:#fcd34d;background:rgba(234,179,8,.1)}
+.projects-chip.status-completed{color:#93c5fd;background:rgba(59,130,246,.12)}.projects-chip.status-archived{color:#cbd5e1;background:#202b39}
+.projects-chip.priority-high{color:#fca5a5;background:rgba(239,68,68,.1)}.projects-chip.priority-low{color:#cbd5e1;background:#17283a}
+.projects-due{color:#94a3b8;font-size:11px}.projects-item-actions{display:flex;gap:8px;flex-shrink:0}
+.projects-empty{padding:42px 20px;text-align:center;background:#0d1926;border:1px dashed rgba(148,163,184,.22);border-radius:12px;color:#94a3b8}
+.projects-empty strong{display:block;color:#e2e8f0;margin-bottom:7px}.projects-empty p{margin:0}
+@media(max-width:760px){.projects-toolbar{align-items:flex-start;flex-direction:column;padding:18px}.projects-toolbar .dashboard-primary{width:100%}.projects-filters{grid-template-columns:1fr 1fr}.projects-filters input{grid-column:1/-1}.projects-form-grid{grid-template-columns:1fr 1fr}.projects-item{flex-direction:column}.projects-item-actions{width:100%}.projects-item-actions button{flex:1}.projects-form-actions>*{flex:1}}
