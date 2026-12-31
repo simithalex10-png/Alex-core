@@ -1720,7 +1720,7 @@ class Handler(BaseHTTPRequestHandler):
                         query.get("q", [""])[0], query.get("status", [""])[0],
                         query.get("from", [""])[0], query.get("to", [""])[0])})
                 elif path == "/api/projects":
-                    self.send_json(200, {"projects": db_list_projects(query.get("q", [""])[0], query.get("status", [""])[0])}
+                    self.send_json(200, {"projects": db_list_projects(query.get("q", [""])[0], query.get("status", [""])[0])})
                 elif path == "/api/memory":
                     self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
                 elif path == "/api/memory/history":
