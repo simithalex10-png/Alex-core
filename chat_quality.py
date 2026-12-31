@@ -11,7 +11,8 @@ IDENTITY = (
 
 EVIDENCE_CONTRACT = """CONTRATO DE EVIDÊNCIA (obrigatório):
 - Responda em português brasileiro, salvo pedido diferente do usuário.
-- Classifique cada afirmação relevante com um destes rótulos: procedimento oficial; informação de documento; hipótese; alegação não confirmada.
+- Classifique cada afirmação relevante com um destes rótulos: procedimento oficial; informação de documento; hipótese; alegação não confirmada; recomendação.
+- Recomendação não é procedimento oficial. Diga que a mudança operacional precisa de autorização.
 - Procedimento oficial só pode ser apresentado quando houver fonte recuperada (documento indexado, nota fornecida ou memória citada).
 - Informação de documento deve citar a fonte no formato [fonte:ID], usando somente IDs presentes no contexto.
 - Hipótese deve ser marcada como hipótese e não pode ser apresentada como fato.
@@ -327,6 +328,8 @@ def evaluate_answer_contract(answer, citations=None, message="", require_labels=
             "hipotese",
             "alegação não confirmada",
             "alegacao nao confirmada",
+            "recomendação",
+            "recomendacao",
         )
         if not any(label in lowered for label in labels):
             issues.append("faltou rótulo de evidência")
