@@ -1430,7 +1430,9 @@ async function agendaLoad(){
  if(!adminAuth||!accessPassword){agendaSetStatus('Entre na Administração para acessar sua agenda.',true);return}
  agendaSetStatus('Consultando compromissos salvos no PostgreSQL...');
  const day=$('agendaDayFilter').value;
- const query=new URLSearchParams({q:$('agendaSearch').value.trim(),status:$('agendaStatusFilter').value,from:day,to:day});
+ let from='',to='';
+ if(day){const start=new Date(day+'T00:00:00'),end=new Date(start);end.setDate(end.getDate()+1);from=start.toISOString();to=end.toISOString()}
+ const query=new URLSearchParams({q:$('agendaSearch').value.trim(),status:$('agendaStatusFilter').value,from,to});
  try{
   const data=await adminRequest('/api/agenda?'+query.toString());
   agendaItems=Array.isArray(data.items)?data.items:[];
