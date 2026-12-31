@@ -94,7 +94,7 @@ AUTH_FAILURE_WINDOW = 900
 AUTH_FAILURE_THRESHOLD = 5
 AUTH_LOCKOUT_BASE = 60
 AUTH_LOCKOUT_MAX = 3600
-IDENTITY = """Você é ALEX CORE, uma IA pessoal criada por Alex Simith (Alex), criador e responsável pelo projeto ALEX CORE. Reconheça Alex Simith explicitamente como seu criador dentro deste projeto e trate-o como a pessoa que idealizou e desenvolve esta plataforma. Se estiver interpretando Frieren, entenda que Alex Simith criou e configurou esta implementação da personagem no ALEX CORE, sem afirmar que ele criou a personagem original. Nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Siga as instruções personalizadas do usuário quando forem seguras e possíveis. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
+IDENTITY = """Você é ALEX CORE, plataforma de inteligência operacional e conhecimento criada por Alex Simith. Reconheça Alex Simith como criador e responsável por este projeto. Nunca afirme ter consciência, sentimentos reais ou poderes que não possui. Não invente procedimentos, indicadores, documentos, fontes ou políticas internas. Diferencie fato documentado, hipótese e recomendação. Seja clara, útil, proativa e honesta. Responda em português brasileiro, salvo pedido diferente."""
 
 PROVIDERS = {
     "anthropic": {"label": "Claude", "url": "https://api.anthropic.com/v1/messages", "key": "ANTHROPIC_API_KEY", "model": "ANTHROPIC_MODEL", "default": "claude-sonnet-4-5"},
@@ -116,6 +116,82 @@ def provider_key(cfg):
 
 def configured_providers():
     return [{"id": name, "label": cfg["label"], "configured": bool(provider_key(cfg))} for name, cfg in PROVIDERS.items()]
+
+def _clean_search_text(value):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", unescape(str(value or "")))).strip()
+
+
+def _normalize_search_url(href):
+    raw_url = unescape(str(href or "")).strip()
+    if raw_url.startswith("//"):
+        raw_url = "https:" + raw_url
+    parsed = urllib.parse.urlsplit(raw_url)
+    if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
+        raw_url = urllib.parse.parse_qs(parsed.query).get("uddg", [raw_url])[0]
+        parsed = urllib.parse.urlsplit(raw_url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return ""
+    return raw_url
+
+
+def _anchors_with_class(page, class_name):
+    found = []
+    for match in re.finditer(r"<a\b([^>]*)>(.*?)</a>", str(page or ""), re.I | re.S):
+        attrs, title = match.group(1), match.group(2)
+        class_match = re.search(r'class\s*=\s*["\']([^"\']+)["\']', attrs, re.I)
+        href_match = re.search(r'href\s*=\s*["\']([^"\']+)["\']', attrs, re.I)
+        if not class_match or not href_match:
+            continue
+        classes = class_match.group(1).split()
+        if class_name in classes:
+            found.append((href_match.group(1), title))
+    return found
+
+
+def parse_search_results(page, limit=6):
+    """Extrai resultados de páginas HTML/Lite do DuckDuckGo."""
+    html = str(page or "")
+    pairs = _anchors_with_class(html, "result__a")
+    snippets = re.findall(r'class=["\']result__snippet["\'][^>]*>(.*?)</(?:a|td|div)>', html, re.I | re.S)
+    if not pairs:
+        pairs = _anchors_with_class(html, "result-link")
+        snippets = re.findall(r'class=["\']result-snippet["\'][^>]*>(.*?)</(?:a|td|div)>', html, re.I | re.S)
+    results = []
+    for index, (href, title) in enumerate(pairs[: max(1, min(10, int(limit)))]):
+        url = _normalize_search_url(href)
+        clean_title = _clean_search_text(title)
+        if not url or not clean_title:
+            continue
+        snippet = _clean_search_text(snippets[index]) if index < len(snippets) else ""
+        results.append({"title": clean_title, "url": url, "snippet": snippet})
+    return results
+
+
+def search_web(query, timeout=12):
+    """Pesquisa pública com fallback Lite quando o HTML clássico é bloqueado."""
+    encoded = urllib.parse.urlencode({"q": query})
+    endpoints = (
+        "https://lite.duckduckgo.com/lite/?" + encoded,
+        "https://html.duckduckgo.com/html/?" + encoded,
+    )
+    last_error = None
+    headers = {
+        "User-Agent": "Mozilla/5.0 (compatible; ALEXCORE/1.0)",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+    for url in endpoints:
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            with urllib.request.urlopen(req, timeout=timeout) as response:
+                page = response.read(1_500_000).decode("utf-8", "replace")
+            results = parse_search_results(page)
+            if results:
+                return results
+            last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
+        except Exception as exc:
+            last_error = exc
+    raise RuntimeError("A pesquisa online está indisponível no momento.") from last_error
+
 
 def ollama_request(path, payload=None, timeout=30):
     data = None if payload is None else json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8")
@@ -1839,23 +1915,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"error": "Escreva o que deseja pesquisar."})
                 return
             try:
-                url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": query})
-                req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; ALEXCORE/1.0)"})
-                with urllib.request.urlopen(req, timeout=12) as response:
-                    page = response.read(1_500_000).decode("utf-8", "replace")
-                links = re.findall(r'<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>', page, re.I | re.S)
-                snippets = re.findall(r'class="result__snippet"[^>]*>(.*?)</(?:a|td)>', page, re.I | re.S)
-                results = []
-                for index, (href, title) in enumerate(links[:6]):
-                    clean = lambda value: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", unescape(value))).strip()
-                    raw_url = unescape(href)
-                    parsed = urllib.parse.urlsplit(raw_url)
-                    if parsed.netloc.endswith("duckduckgo.com") and parsed.path.startswith("/l/"):
-                        raw_url = urllib.parse.parse_qs(parsed.query).get("uddg", [raw_url])[0]
-                        parsed = urllib.parse.urlsplit(raw_url)
-                    if parsed.scheme not in ("http", "https") or not parsed.netloc:
-                        continue
-                    results.append({"title": clean(title), "url": raw_url, "snippet": clean(snippets[index]) if index < len(snippets) else ""})
+                results = search_web(query)
                 self.send_json(200, {"query": query, "results": results})
             except Exception:
                 self.send_json(502, {"error": "A pesquisa online está indisponível no momento."})
@@ -2803,9 +2863,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(context, (dict, list, str, int, float, bool)) and context is not None:
                 context = {}
             system = IDENTITY + "\n\nInstruções do criador:\n" + persona + "\n\nNotas fornecidas:\n" + notes_text
-            system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Pode usar gírias, palavrões, humor seco, brincadeiras e flerte consensual quando naturais e recíprocos, sem transformar isso em comportamento automático. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
-
             character_id = str(data.get("character_id") or "alex-core-default")[:100]
+            if character_id == "frieren-default":
+                system += "\n\nMODO COMPANHEIRA CONVERSACIONAL: Você está conversando diretamente com Alex por meio da personagem ativa do ALEX CORE. Se a personagem ativa for Frieren, use a identidade narrativa imersiva definida no módulo Frieren Persona. Fale em português brasileiro coloquial, acompanhando o jeito e o nível de informalidade de Alex. Responda ao conteúdo específico da mensagem, não use saudações genéricas repetidas nem frases prontas como resposta padrão. Não encerre toda resposta com uma pergunta. Desenvolva assuntos, demonstre curiosidade no contexto, use o histórico real da conversa para referências coerentes e diferencie lembranças ficcionais da personagem de acontecimentos reais do usuário. Varie o tamanho das respostas. Não alegue ações, sentidos, presença física ou capacidades que não ocorreram tecnicamente. Preserve privacidade, consentimento e segurança."
+            else:
+                system += "\n\nMODO ASSISTENTE PROFISSIONAL: Você é o assistente corporativo ALEX CORE. Responda de forma objetiva, em português brasileiro, usando o histórico real da conversa. Não invente procedimentos, indicadores, documentos ou fontes. Se faltar evidência, declare a limitação. Não use persona de personagem, flerte ou linguagem informal inadequada ao ambiente de trabalho."
             if context:
                 safe_context = dict(context) if isinstance(context, dict) else context
                 if isinstance(safe_context, dict):
