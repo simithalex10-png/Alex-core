@@ -16,6 +16,7 @@ O prompt de sistema exige distinguir:
 - informação de documento
 - hipótese
 - alegação não confirmada
+- recomendação, sempre com a exigência de autorização
 
 Citações usam o formato `[fonte:ID]` e só podem apontar para fontes recuperadas. Sem fonte, o assistente deve recusar inventar procedimento.
 
@@ -42,6 +43,8 @@ Memórias, conversas e documentos ainda usam `owner_id='owner'`. Isolamento por 
 O conjunto logístico fica em `tests/fixtures/logistics_eval.json`, com perguntas de Recebimento, Picking, Packing, Expedição, Inventário, Cubscan e Qualidade. Cobre saudação, pergunta sem documento, pergunta com fixture de documento e pedido de recomendação.
 
 `python -m unittest tests.test_logistics_eval -v` roda no CI sem chamar o modelo. As respostas desse teste são mocks explícitos, não saída de provedor.
+
+`python -m unittest tests.test_chat_document_e2e -v` sobe o servidor local, cria uma conta, envia um documento de fixture, pergunta sobre ele e confere citação, rótulo de confiança, recusa sem fonte e isolamento entre contas. O provedor continua mockado.
 
 A avaliação com modelo real é manual:
 
