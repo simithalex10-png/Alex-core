@@ -1894,7 +1894,7 @@ async function globalSearchRun(query){
  globalSearchRender(results,query,requests.some(result=>result.status==='rejected'));
 }
 $('globalSearchForm')?.addEventListener('submit',event=>{event.preventDefault();globalSearchRun($('globalSearch').value).catch(error=>globalSearchMessage(error.message||'Falha na pesquisa.'))});
-$('globalSearchFocus')?.addEventListener('click',()=>$('globalSearch')?.focus());
+$('globalSearchFocus').addEventListener('click',()=>$('globalSearch')?.focus());
 $('globalSearch')?.addEventListener('input',()=>{if(!$('globalSearch').value.trim())$('globalSearchResults').hidden=true});
 $('globalSearchResults')?.addEventListener('click',async event=>{
  if(event.target.closest('[data-search-login]')){ $('globalSearchResults').hidden=true;showPage('adminLogin');return }
@@ -1913,11 +1913,11 @@ $('globalSearchResults')?.addEventListener('click',async event=>{
   else if(kind==='task'){showPage('agents');toast('Tarefa encontrada: '+title)}
  }catch(error){globalSearchMessage(error.message||'Não foi possível abrir o resultado.')}
 });
-$('notificationsButton')?.addEventListener('click',()=>{
+$('notificationsButton').addEventListener('click',()=>{
  const panel=$('notificationsPanel'),button=$('notificationsButton');if(!panel)return;
  panel.hidden=!panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));if(!panel.hidden)renderNotifications();
 });
-$('notificationsClose')?.addEventListener('click',()=>{$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')});
+$('notificationsClose').addEventListener('click',()=>{$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')});
 document.addEventListener('click',event=>{
  if(!event.target.closest('.notifications-wrap')){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')}
  if(!event.target.closest('.global-search-wrap'))$('globalSearchResults').hidden=true;
