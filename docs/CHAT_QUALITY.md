@@ -21,7 +21,7 @@ Citações usam o formato `[fonte:ID]` e só podem apontar para fontes recuperad
 
 ## RAG e citações
 
-Com sessão administrativa e `DATABASE_URL`, o chat consulta `alex_knowledge_documents` e devolve `citations` no JSON. O chat público não lê a base privada.
+Com sessão administrativa e `DATABASE_URL`, o chat consulta `alex_knowledge_documents` e o texto extraído dos arquivos indexados, e devolve `citations` no JSON. A interface do chat mostra as citações `[fonte:ID]` e o aviso de recusa quando não há fonte. O chat público não lê a base privada.
 
 A recuperação atual é lexical (`knowledge_core.rank_documents`), não embeddings.
 

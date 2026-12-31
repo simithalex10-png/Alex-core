@@ -67,6 +67,11 @@ class ChatQualityContractTests(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertTrue(any("citação inventada" in issue for issue in result["issues"]))
 
+    def test_source_notice_refuses_procedure_without_citation(self):
+        notice = chat_quality.source_notice("Qual o procedimento oficial de backup?", [])
+        self.assertIn("Sem fonte recuperada", notice)
+        self.assertEqual(chat_quality.source_notice("Qual o procedimento oficial de backup?", [{"id": "doc-1"}]), "")
+
     def test_missing_key_message_names_exact_env_var(self):
         message = chat_quality.missing_provider_key_message("Google Gemini", "GEMINI_API_KEY")
         self.assertIn("GEMINI_API_KEY", message)
@@ -164,6 +169,7 @@ class ChatQualityHttpTests(unittest.TestCase):
         self.assertEqual(status, 200)
         search.assert_not_called()
         self.assertEqual(body["citations"], [])
+        self.assertIn("Sem fonte recuperada", body["source_notice"])
 
     def test_missing_gemini_key_names_env_var_and_does_not_invent_reply(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "", "Key.grmini": "", "gemini.ia": ""}):

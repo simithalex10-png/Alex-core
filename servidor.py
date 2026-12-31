@@ -3290,6 +3290,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_sse_event({
                             "done": True, "reply": answer, "model": used_model, "provider": provider_name,
                             "citations": citations,
+                            "source_notice": chat_quality.source_notice(message, citations),
                             "evidence": chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False),
                         })
                         streamed = True
@@ -3313,7 +3314,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not answer:
                         raise RuntimeError("O modelo local não retornou uma resposta.")
                     self.send_sse_event({"delta": answer, "provider": "local", "model": model})
-                    self.send_sse_event({"done": True, "reply": answer, "model": model, "provider": "local", "citations": citations})
+                    self.send_sse_event({"done": True, "reply": answer, "model": model, "provider": "local", "citations": citations, "source_notice": chat_quality.source_notice(message, citations)})
                     return
                 except Exception as exc:
                     missing = ""
@@ -3330,7 +3331,7 @@ class Handler(BaseHTTPRequestHandler):
                         record_provider_telemetry(diagnostics)
                     provider_gateway.record_result(provider_name, True, (diagnostics or {}).get("duration_ms"))
                     evidence = chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False)
-                    self.send_json(200, {"reply": answer, "model": model, "provider": provider_name, "citations": citations, "evidence": evidence})
+                    self.send_json(200, {"reply": answer, "model": model, "provider": provider_name, "citations": citations, "source_notice": chat_quality.source_notice(message, citations), "evidence": evidence})
                     return
                 except Exception as provider_error:
                     diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None)
@@ -3356,7 +3357,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not answer:
                     raise RuntimeError("O modelo local não retornou uma resposta.")
                 evidence = chat_quality.evaluate_answer_contract(answer, citations, message, require_labels=False)
-                self.send_json(200, {"reply": answer, "model": model, "provider": "local", "citations": citations, "evidence": evidence})
+                self.send_json(200, {"reply": answer, "model": model, "provider": "local", "citations": citations, "source_notice": chat_quality.source_notice(message, citations), "evidence": evidence})
             except Exception as exc:
                 detail = (" Falhas dos provedores online: " + " | ".join(provider_errors)) if provider_errors else ""
                 missing = ""

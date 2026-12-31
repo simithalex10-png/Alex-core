@@ -227,6 +227,17 @@ def evaluate_answer_contract(answer, citations=None, message="", require_labels=
     return {"ok": not issues, "issues": issues, "cited_ids": cited}
 
 
+def source_notice(message, citations=None):
+    if citations:
+        return ""
+    if looks_like_procedure_request(message):
+        return (
+            "Sem fonte recuperada: não apresento procedimento oficial sem documento. "
+            "Envie a fonte oficial ou o arquivo correspondente."
+        )
+    return ""
+
+
 def missing_provider_key_message(provider, env_key):
     names = [env_key]
     if env_key == "GEMINI_API_KEY":

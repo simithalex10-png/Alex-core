@@ -18,6 +18,11 @@ class UIContractTests(unittest.TestCase):
         self.assertIn("Ação da Frieren", html)
         self.assertIn("Conversa com o ALEX CORE", html)
         self.assertIn("esperado JSON, recebido HTML", html)
+        self.assertIn("function formatChatDisplay(answer,data,userText)", html)
+        self.assertIn("[fonte:", html)
+        self.assertIn("Citações:", html)
+        self.assertIn("Sem fonte recuperada: não apresento procedimento oficial sem documento.", html)
+        self.assertIn("pending.textContent=visibleAnswer", html)
 
     def test_autopilot_admin_status_displays_live_worker_heartbeats(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
