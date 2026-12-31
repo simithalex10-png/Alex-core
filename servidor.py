@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
-from datetime import date
+from datetime import date, datetime, timezone
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from http import HTTPStatus
@@ -356,7 +356,19 @@ def ensure_db_schema():
                 content BYTEA NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
                 PRIMARY KEY(owner_id, id)
             )""",
-            "CREATE INDEX IF NOT EXISTS alex_files_recent ON alex_files(owner_id, folder, created_at DESC)"
+            "CREATE INDEX IF NOT EXISTS alex_files_recent ON alex_files(owner_id, folder, created_at DESC)",
+            """CREATE TABLE IF NOT EXISTS alex_agenda_items (
+                id TEXT NOT NULL, owner_id TEXT NOT NULL, title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '', starts_at TIMESTAMPTZ NOT NULL,
+                ends_at TIMESTAMPTZ NULL, status TEXT NOT NULL DEFAULT 'scheduled',
+                priority TEXT NOT NULL DEFAULT 'normal', reminder_minutes INTEGER NOT NULL DEFAULT 0,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY(owner_id, id),
+                CHECK (status IN ('scheduled', 'done', 'cancelled')),
+                CHECK (priority IN ('low', 'normal', 'high')),
+                CHECK (reminder_minutes IN (0,5,10,15,30,60,1440))
+            )""",
+            "CREATE INDEX IF NOT EXISTS alex_agenda_items_upcoming ON alex_agenda_items(owner_id, starts_at ASC)"
         ]
         with db_connect() as conn:
             with conn.cursor() as cur:
@@ -757,6 +769,107 @@ def db_delete_file(file_id):
     asset_storage.delete(item["storage_backend"], item["object_key"])
     with db_connect() as conn, conn.cursor() as cur:
         cur.execute("DELETE FROM alex_files WHERE id=%s AND owner_id=%s", (file_id, "owner"))
+        return cur.rowcount > 0
+
+
+AGENDA_STATUSES = {"scheduled", "done", "cancelled"}
+AGENDA_PRIORITIES = {"low", "normal", "high"}
+AGENDA_REMINDERS = {0, 5, 10, 15, 30, 60, 1440}
+
+
+def normalize_agenda_datetime(value, field_name):
+    raw = str(value or "").strip()
+    if not raw:
+        raise ValueError("Informe a data e hora de " + field_name + ".")
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Data e hora inválidas para " + field_name + ".") from exc
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def normalize_agenda_payload(data):
+    if not isinstance(data, dict):
+        raise ValueError("O compromisso deve ser um objeto válido.")
+    title = str(data.get("title") or "").strip()[:140]
+    if not title:
+        raise ValueError("Informe o título do compromisso.")
+    description = str(data.get("description") or "").strip()[:2000]
+    starts_at = normalize_agenda_datetime(data.get("starts_at"), "início")
+    ends_raw = str(data.get("ends_at") or "").strip()
+    ends_at = normalize_agenda_datetime(ends_raw, "término") if ends_raw else None
+    if ends_at and ends_at <= starts_at:
+        raise ValueError("O término deve ser posterior ao início.")
+    status = str(data.get("status") or "scheduled").strip().lower()
+    priority = str(data.get("priority") or "normal").strip().lower()
+    if status not in AGENDA_STATUSES:
+        raise ValueError("Selecione um status de agenda válido.")
+    if priority not in AGENDA_PRIORITIES:
+        raise ValueError("Selecione uma prioridade válida.")
+    try:
+        reminder_minutes = int(data.get("reminder_minutes", 0) or 0)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Antecedência do lembrete inválida.") from exc
+    if reminder_minutes not in AGENDA_REMINDERS:
+        raise ValueError("Selecione uma antecedência de lembrete válida.")
+    return title, description, starts_at, ends_at, status, priority, reminder_minutes
+
+
+def db_list_agenda(search="", status="", start_date="", end_date=""):
+    ensure_db_schema()
+    search = str(search or "").strip()[:120]
+    status = str(status or "").strip().lower()
+    if status and status not in AGENDA_STATUSES:
+        raise ValueError("Filtro de status inválido.")
+    start_date = str(start_date or "").strip()
+    end_date = str(end_date or "").strip()
+    if start_date:
+        date.fromisoformat(start_date)
+    if end_date:
+        date.fromisoformat(end_date)
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""SELECT id,title,description,starts_at,ends_at,status,priority,
+            reminder_minutes,created_at,updated_at FROM alex_agenda_items
+            WHERE owner_id=%s
+            AND (%s='' OR title ILIKE %s OR description ILIKE %s)
+            AND (%s='' OR starts_at >= %s::date)
+            AND (%s='' OR starts_at < (%s::date + INTERVAL '1 day'))
+            AND (%s='' OR status=%s)
+            ORDER BY starts_at ASC LIMIT 300""",
+            ("owner", search, "%" + search + "%", "%" + search + "%",
+             start_date, start_date, end_date, end_date, status, status))
+        return cur.fetchall()
+
+
+def db_save_agenda_item(data):
+    title, description, starts_at, ends_at, status, priority, reminder_minutes = normalize_agenda_payload(data)
+    ensure_db_schema()
+    item_id = str(uuid.uuid4())
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""INSERT INTO alex_agenda_items
+            (id,owner_id,title,description,starts_at,ends_at,status,priority,reminder_minutes)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (item_id, "owner", title, description, starts_at, ends_at, status, priority, reminder_minutes))
+        return cur.fetchone()["id"]
+
+
+def db_update_agenda_item(item_id, data):
+    title, description, starts_at, ends_at, status, priority, reminder_minutes = normalize_agenda_payload(data)
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("""UPDATE alex_agenda_items SET title=%s,description=%s,starts_at=%s,
+            ends_at=%s,status=%s,priority=%s,reminder_minutes=%s,updated_at=NOW()
+            WHERE id=%s AND owner_id=%s RETURNING id""",
+            (title, description, starts_at, ends_at, status, priority, reminder_minutes, item_id, "owner"))
+        return cur.fetchone() is not None
+
+
+def db_delete_agenda_item(item_id):
+    ensure_db_schema()
+    with db_connect() as conn, conn.cursor() as cur:
+        cur.execute("DELETE FROM alex_agenda_items WHERE id=%s AND owner_id=%s", (item_id, "owner"))
         return cur.rowcount > 0
 
 def db_list_characters():
@@ -1598,13 +1711,17 @@ class Handler(BaseHTTPRequestHandler):
                 print("[ALEX CORE] Falha ao consultar agentes: " + type(exc).__name__ + ": " + str(exc)[:200])
                 self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
             return
-        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects"):
+        if path in ("/api/memory", "/api/memory/history", "/api/characters", "/api/conversations", "/api/projects", "/api/agenda"):
             if not self.require_access():
                 return
             try:
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                if path == "/api/projects":
-                    self.send_json(200, {"projects": db_list_projects(query.get("q", [""])[0], query.get("status", [""])[0])})
+                if path == "/api/agenda":
+                    self.send_json(200, {"items": db_list_agenda(
+                        query.get("q", [""])[0], query.get("status", [""])[0],
+                        query.get("from", [""])[0], query.get("to", [""])[0])})
+                elif path == "/api/projects":
+                    self.send_json(200, {"projects": db_list_projects(query.get("q", [""])[0], query.get("status", [""])[0])}
                 elif path == "/api/memory":
                     self.send_json(200, {"memories": db_list_memories(query.get("character_id", ["frieren-default"])[0][:100], query.get("q", [""])[0], query.get("category", [""])[0])})
                 elif path == "/api/memory/history":
@@ -1749,7 +1866,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files"):
+        if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1768,6 +1885,8 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_project(item_id)
             elif path == "/api/files":
                 deleted = db_delete_file(item_id)
+            elif path == "/api/agenda":
+                deleted = db_delete_agenda_item(item_id)
             elif path == "/api/characters":
                 if item_id == "frieren-default":
                     self.send_json(400, {"error": "A personagem principal não pode ser excluída."})
@@ -1782,7 +1901,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_PUT(self):
         path = urllib.parse.urlsplit(self.path).path
-        if path not in ("/api/memory", "/api/projects"):
+        if path not in ("/api/memory", "/api/projects", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         if not self.require_access():
@@ -1803,6 +1922,14 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             if not isinstance(data, dict):
                 self.send_json(400, {"error": "O corpo deve ser um objeto JSON."})
+                return
+            if path == "/api/agenda":
+                item_id = str(data.get("id", ""))[:100]
+                if not item_id:
+                    self.send_json(400, {"error": "Informe o identificador do compromisso."})
+                    return
+                updated = db_update_agenda_item(item_id, data)
+                self.send_json(200 if updated else 404, {"ok": updated})
                 return
             if path == "/api/projects":
                 project_id = str(data.get("id", ""))[:100]
@@ -1868,14 +1995,14 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(content)
             return
-        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
+        if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action", "/api/provider-test", "/api/memory", "/api/projects", "/api/files", "/api/agenda", "/api/characters", "/api/conversations", "/api/agents/plan", "/api/agents/tasks", "/api/agents/action", "/api/agents/tool", "/api/agents/profile", "/api/agents/memory", "/api/agents/control", "/api/images/generate", "/api/admin/chat", "/api/admin/adult/chat", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/creative/gpu/worker/heartbeat", "/api/creative/gpu/worker/claim", "/api/creative/gpu/worker/finish", "/mcp"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
         worker_route = request_path.startswith("/api/creative/gpu/worker/")
         mcp_route = request_path == "/mcp"
         if request_path not in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not worker_route and not mcp_route and not self.require_access():
             return
-        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files")) and not self.allow_chat_request():
+        if not worker_route and not mcp_route and (request_path.startswith("/api/agents/") or request_path in ("/api/admin/chat", "/api/admin/adult/chat", "/api/provider-test", "/api/images/generate", "/api/omnibrain/knowledge", "/api/omnibrain/research", "/api/omnibrain/evolution", "/api/creative/characters", "/api/creative/assets", "/api/creative/assets/primary", "/api/creative/assets/review", "/api/creative/generations/review", "/api/creative/video-projects", "/api/creative/pipeline/plan", "/api/creative/scenes/generate", "/api/creative/video/generate", "/api/creative/gpu/jobs", "/api/files", "/api/agenda")) and not self.allow_chat_request():
             self.send_json(429, {"error": "Limite de solicitações administrativas atingido. Aguarde um minuto."})
             return
         if request_path in ("/api/chat", "/api/live/session", "/api/voice/synthesize", "/api/frieren/action") and not self.allow_chat_request():
@@ -2490,6 +2617,14 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)[:200]})
                     return
                 self.send_json(201, {"ok": True, "id": project_id})
+                return
+            if request_path == "/api/agenda":
+                try:
+                    item_id = db_save_agenda_item(data)
+                except ValueError as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                    return
+                self.send_json(201, {"ok": True, "id": item_id})
                 return
             if request_path == "/api/files":
                 encoded = str(data.get("content_base64") or "")
