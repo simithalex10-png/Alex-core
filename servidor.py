@@ -172,6 +172,8 @@ API_ROUTE_METHODS = {
     "/api/admin/users": {"GET"},
     "/api/admin/sectors": {"GET", "POST", "DELETE"},
     "/api/admin/sector-members": {"POST", "DELETE"},
+    "/api/indicators": {"GET"},
+    "/api/reports": {"GET"},
 }
 
 
@@ -1769,6 +1771,287 @@ def db_list_conversations(character_id):
         cur.execute("SELECT id, character_id, title, updated_at FROM alex_conversations WHERE owner_id=%s AND character_id=%s ORDER BY updated_at DESC LIMIT 50", (current_data_owner(), character_id))
         return cur.fetchall()
 
+
+WORKSPACE_METRIC_KEYS = (
+    "conversations", "memories", "projects", "files", "file_bytes",
+    "agenda", "knowledge_documents", "characters",
+)
+ADMIN_METRIC_KEYS = ("agent_tasks", "active_workers", "ai_tokens", "ai_calls")
+PROJECT_STATUS_LABELS = {
+    "active": "Em andamento", "paused": "Pausados",
+    "completed": "Concluídos", "archived": "Arquivados",
+}
+AGENDA_STATUS_LABELS = {"scheduled": "Agendados", "done": "Concluídos", "cancelled": "Cancelados"}
+
+
+def _metric(value, source, detail, available=True, unit=""):
+    payload = {
+        "available": bool(available) and value is not None,
+        "value": None if (not available or value is None) else value,
+        "source": source,
+        "detail": detail,
+    }
+    if unit:
+        payload["unit"] = unit
+    return payload
+
+
+def _unavailable_metric(detail, source=""):
+    return _metric(None, source, detail, available=False)
+
+
+def _unavailable_workspace_metrics(detail):
+    return {key: _unavailable_metric(detail, "postgresql") for key in WORKSPACE_METRIC_KEYS}
+
+
+def _unavailable_admin_metrics(detail):
+    return {key: _unavailable_metric(detail, "admin") for key in ADMIN_METRIC_KEYS}
+
+
+def _count_value(row):
+    if not row:
+        return 0
+    if isinstance(row, dict):
+        return int(next(iter(row.values())) or 0)
+    return int(row[0] or 0)
+
+
+def db_collect_workspace_snapshot():
+    """Agrega somente contagens e listas reais do proprietário autenticado."""
+    snapshot = {
+        "database": False,
+        "metrics": _unavailable_workspace_metrics("PostgreSQL não configurado."),
+        "breakdowns": {"projects": {}, "agenda": {}, "memories": {}},
+        "recent": {"conversations": [], "projects": [], "agenda": [], "files": []},
+    }
+    if not os.environ.get("DATABASE_URL", "").strip():
+        return snapshot
+    owner = current_data_owner()
+    try:
+        ensure_db_schema()
+        with db_connect() as conn, conn.cursor() as cur:
+            snapshot["database"] = True
+            cur.execute("SELECT COUNT(*) AS total FROM alex_conversations WHERE owner_id=%s", (owner,))
+            snapshot["metrics"]["conversations"] = _metric(
+                _count_value(cur.fetchone()), "alex_conversations", "Conversas persistidas desta conta")
+            cur.execute("""SELECT COUNT(*) AS total FROM alex_memories
+                WHERE owner_id=%s AND (expires_at IS NULL OR expires_at > NOW())""", (owner,))
+            snapshot["metrics"]["memories"] = _metric(
+                _count_value(cur.fetchone()), "alex_memories", "Memórias ativas desta conta")
+            cur.execute("SELECT COUNT(*) AS total FROM alex_projects WHERE owner_id=%s", (owner,))
+            snapshot["metrics"]["projects"] = _metric(
+                _count_value(cur.fetchone()), "alex_projects", "Projetos persistidos desta conta")
+            cur.execute("SELECT COUNT(*) AS total, COALESCE(SUM(byte_size),0) AS bytes FROM alex_files WHERE owner_id=%s", (owner,))
+            files_row = cur.fetchone() or {}
+            snapshot["metrics"]["files"] = _metric(
+                int(files_row.get("total") or 0), "alex_files", "Arquivos persistidos desta conta")
+            snapshot["metrics"]["file_bytes"] = _metric(
+                int(files_row.get("bytes") or 0), "alex_files", "Bytes armazenados desta conta", unit="bytes")
+            cur.execute("SELECT COUNT(*) AS total FROM alex_agenda_items WHERE owner_id=%s", (owner,))
+            snapshot["metrics"]["agenda"] = _metric(
+                _count_value(cur.fetchone()), "alex_agenda_items", "Itens de agenda desta conta")
+            cur.execute("SELECT COUNT(*) AS total FROM alex_knowledge_documents WHERE owner_id=%s", (owner,))
+            snapshot["metrics"]["knowledge_documents"] = _metric(
+                _count_value(cur.fetchone()), "alex_knowledge_documents", "Documentos de conhecimento desta conta")
+            cur.execute("SELECT COUNT(*) AS total FROM alex_characters WHERE owner_id=%s", (owner,))
+            snapshot["metrics"]["characters"] = _metric(
+                _count_value(cur.fetchone()), "alex_characters", "Personagens persistidos desta conta")
+
+            cur.execute("SELECT status, COUNT(*) AS total FROM alex_projects WHERE owner_id=%s GROUP BY status", (owner,))
+            snapshot["breakdowns"]["projects"] = {str(row["status"]): int(row["total"] or 0) for row in cur.fetchall()}
+            cur.execute("SELECT status, COUNT(*) AS total FROM alex_agenda_items WHERE owner_id=%s GROUP BY status", (owner,))
+            snapshot["breakdowns"]["agenda"] = {str(row["status"]): int(row["total"] or 0) for row in cur.fetchall()}
+            cur.execute("""SELECT category, COUNT(*) AS total FROM alex_memories
+                WHERE owner_id=%s AND (expires_at IS NULL OR expires_at > NOW())
+                GROUP BY category ORDER BY total DESC, category ASC""", (owner,))
+            snapshot["breakdowns"]["memories"] = {str(row["category"] or "general"): int(row["total"] or 0) for row in cur.fetchall()}
+
+            cur.execute("""SELECT id, title, character_id, updated_at FROM alex_conversations
+                WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 8""", (owner,))
+            snapshot["recent"]["conversations"] = cur.fetchall()
+            cur.execute("""SELECT id, name, status, updated_at FROM alex_projects
+                WHERE owner_id=%s ORDER BY updated_at DESC LIMIT 8""", (owner,))
+            snapshot["recent"]["projects"] = cur.fetchall()
+            cur.execute("""SELECT id, title, status, starts_at FROM alex_agenda_items
+                WHERE owner_id=%s ORDER BY starts_at DESC LIMIT 8""", (owner,))
+            snapshot["recent"]["agenda"] = cur.fetchall()
+            cur.execute("""SELECT id, file_name, folder, byte_size, created_at FROM alex_files
+                WHERE owner_id=%s ORDER BY created_at DESC LIMIT 8""", (owner,))
+            snapshot["recent"]["files"] = cur.fetchall()
+    except Exception as exc:
+        print("[ALEX CORE] Indicadores indisponíveis: " + type(exc).__name__)
+        snapshot["database"] = False
+        snapshot["metrics"] = _unavailable_workspace_metrics("Fonte indisponível no momento.")
+        snapshot["breakdowns"] = {"projects": {}, "agenda": {}, "memories": {}}
+        snapshot["recent"] = {"conversations": [], "projects": [], "agenda": [], "files": []}
+    return snapshot
+
+
+def collect_admin_operational_metrics():
+    """Métricas operacionais globais: só a sessão administrativa pode vê-las."""
+    metrics = _unavailable_admin_metrics("Disponível apenas na sessão administrativa.")
+    if not os.environ.get("DATABASE_URL", "").strip():
+        return _unavailable_admin_metrics("PostgreSQL não configurado.")
+    try:
+        agent_store.ensure_schema()
+        with db_connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) AS total FROM alex_agent_tasks WHERE owner_id=%s", (agent_store.OWNER,))
+            metrics["agent_tasks"] = _metric(
+                _count_value(cur.fetchone()), "alex_agent_tasks", "Tarefas de agentes do proprietário administrativo")
+        workers = agent_store.list_worker_heartbeats(stale_after_seconds=45, limit=20)
+        metrics["active_workers"] = _metric(
+            len([worker for worker in workers if worker.get("alive")]),
+            "alex_agent_worker_heartbeats", "Heartbeats ativos do worker")
+    except Exception as exc:
+        print("[ALEX CORE] Métricas de agentes indisponíveis: " + type(exc).__name__)
+        metrics["agent_tasks"] = _unavailable_metric("Fonte de agentes indisponível.", "alex_agent_tasks")
+        metrics["active_workers"] = _unavailable_metric("Heartbeat do worker indisponível.", "alex_agent_worker_heartbeats")
+    try:
+        rows = list_provider_telemetry(50)
+        token_total = 0
+        token_known = False
+        for item in rows:
+            if item.get("input_tokens") is not None or item.get("output_tokens") is not None:
+                token_known = True
+            token_total += max(0, int(item.get("input_tokens") or 0)) + max(0, int(item.get("output_tokens") or 0))
+        metrics["ai_calls"] = _metric(len(rows), "alex_provider_telemetry", "Últimas chamadas registradas pelos provedores")
+        if rows and not token_known:
+            metrics["ai_tokens"] = _unavailable_metric("Os provedores não enviaram contagem de tokens.", "alex_provider_telemetry")
+        else:
+            metrics["ai_tokens"] = _metric(token_total, "alex_provider_telemetry", "Tokens nas últimas 50 chamadas")
+    except Exception as exc:
+        print("[ALEX CORE] Telemetria de indicadores indisponível: " + type(exc).__name__)
+        metrics["ai_calls"] = _unavailable_metric("Telemetria indisponível no momento.", "alex_provider_telemetry")
+        metrics["ai_tokens"] = _unavailable_metric("Telemetria indisponível no momento.", "alex_provider_telemetry")
+    return metrics
+
+
+def _report_rows_from_metrics(metrics, keys):
+    rows = []
+    for key, label in keys:
+        metric = metrics.get(key) or _unavailable_metric("Valor indisponível.")
+        rows.append({
+            "key": key,
+            "label": label,
+            "available": bool(metric.get("available")),
+            "value": metric.get("value") if metric.get("available") else None,
+            "detail": metric.get("detail") or "",
+        })
+    return rows
+
+
+def build_indicators_payload(include_admin=False):
+    snapshot = db_collect_workspace_snapshot()
+    metrics = dict(snapshot["metrics"])
+    if include_admin:
+        metrics.update(collect_admin_operational_metrics())
+    else:
+        metrics.update(_unavailable_admin_metrics(
+            "Telemetria de IA e agentes pertencem ao núcleo administrativo e não são isolados por conta."))
+    return {
+        "ok": True,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "scope": "admin" if include_admin else "account",
+        "database": snapshot["database"],
+        "metrics": metrics,
+        "breakdowns": snapshot["breakdowns"],
+    }
+
+
+def build_reports_payload(include_admin=False):
+    snapshot = db_collect_workspace_snapshot()
+    metrics = dict(snapshot["metrics"])
+    if include_admin:
+        metrics.update(collect_admin_operational_metrics())
+    else:
+        metrics.update(_unavailable_admin_metrics(
+            "Telemetria de IA e agentes pertencem ao núcleo administrativo e não são isolados por conta."))
+    reports = [
+        {
+            "id": "workspace-summary",
+            "title": "Resumo do workspace",
+            "available": snapshot["database"],
+            "detail": "Contagens reais persistidas desta conta." if snapshot["database"] else "PostgreSQL indisponível.",
+            "rows": _report_rows_from_metrics(metrics, (
+                ("conversations", "Conversas"),
+                ("projects", "Projetos"),
+                ("memories", "Memórias ativas"),
+                ("files", "Arquivos"),
+                ("file_bytes", "Bytes armazenados"),
+                ("agenda", "Itens de agenda"),
+                ("knowledge_documents", "Documentos de conhecimento"),
+                ("characters", "Personagens"),
+            )),
+        },
+        {
+            "id": "projects-by-status",
+            "title": "Projetos por status",
+            "available": snapshot["database"],
+            "detail": "Distribuição real dos projetos persistidos." if snapshot["database"] else "PostgreSQL indisponível.",
+            "rows": [
+                {
+                    "key": status,
+                    "label": PROJECT_STATUS_LABELS[status],
+                    "available": snapshot["database"],
+                    "value": int(snapshot["breakdowns"]["projects"].get(status, 0)) if snapshot["database"] else None,
+                    "detail": "",
+                }
+                for status in ("active", "paused", "completed", "archived")
+            ],
+        },
+        {
+            "id": "agenda-by-status",
+            "title": "Agenda por status",
+            "available": snapshot["database"],
+            "detail": "Distribuição real dos itens de agenda." if snapshot["database"] else "PostgreSQL indisponível.",
+            "rows": [
+                {
+                    "key": status,
+                    "label": AGENDA_STATUS_LABELS[status],
+                    "available": snapshot["database"],
+                    "value": int(snapshot["breakdowns"]["agenda"].get(status, 0)) if snapshot["database"] else None,
+                    "detail": "",
+                }
+                for status in ("scheduled", "done", "cancelled")
+            ],
+        },
+        {
+            "id": "recent-activity",
+            "title": "Atividade recente",
+            "available": snapshot["database"],
+            "detail": "Últimos registros persistidos desta conta." if snapshot["database"] else "PostgreSQL indisponível.",
+            "items": {
+                "conversations": snapshot["recent"]["conversations"],
+                "projects": snapshot["recent"]["projects"],
+                "agenda": snapshot["recent"]["agenda"],
+                "files": snapshot["recent"]["files"],
+            },
+        },
+        {
+            "id": "operations",
+            "title": "Operação do núcleo",
+            "available": include_admin and any(metrics.get(key, {}).get("available") for key in ADMIN_METRIC_KEYS),
+            "detail": (
+                "Telemetria administrativa real."
+                if include_admin else
+                "Entre na Administração para incluir tarefas, workers e uso de IA."
+            ),
+            "rows": _report_rows_from_metrics(metrics, (
+                ("agent_tasks", "Tarefas de agentes"),
+                ("active_workers", "Workers ativos"),
+                ("ai_calls", "Chamadas de IA"),
+                ("ai_tokens", "Tokens de IA"),
+            )),
+        },
+    ]
+    return {
+        "ok": True,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "scope": "admin" if include_admin else "account",
+        "database": snapshot["database"],
+        "reports": reports,
+    }
+
 def db_save_conversation(item):
     ensure_db_schema()
     conversation_id = str(item.get("id") or uuid.uuid4())[:100]
@@ -2908,6 +3191,18 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as exc:
                 log_structured("storage_query_failed", level="error", error=type(exc).__name__)
                 self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
+            return
+        if path in ("/api/indicators", "/api/reports"):
+            if not self.require_data_access():
+                return
+            user_token = (self.headers.get("X-Alex-User-Session") or "").strip()
+            include_admin = (not user_token) and self.authorized()
+            try:
+                payload = build_indicators_payload(include_admin) if path == "/api/indicators" else build_reports_payload(include_admin)
+                self.send_json(200, payload)
+            except Exception as exc:
+                print("[ALEX CORE] Falha ao montar indicadores: " + type(exc).__name__)
+                self.send_json(503, {"error": "Não foi possível consultar os indicadores agora."})
             return
         if path == "/api/search":
             if not self.allow_chat_request():
