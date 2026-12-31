@@ -70,12 +70,10 @@ class AgentToolTests(unittest.TestCase):
         args = {"query":"x" * 300}
         self.assertIs(validate_tool_arguments("search_web", args), args)
 
-    @patch("urllib.request.urlopen")
-    def test_web_search_uses_bounded_step_timeout(self, open_url):
-        response=open_url.return_value.__enter__.return_value
-        response.read.return_value=b""
+    @patch("servidor.search_web", return_value=[])
+    def test_web_search_uses_bounded_step_timeout(self, search_web):
         result=run_tool("search_web", {"query":"timeout test"}, timeout_seconds=10)
-        self.assertEqual(open_url.call_args.kwargs["timeout"],10)
+        search_web.assert_called_once_with("timeout test", timeout=10)
         self.assertEqual(result["count"],0)
 
     def test_database_timeouts_are_bounded(self):

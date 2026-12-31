@@ -17,6 +17,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from html import unescape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -56,6 +57,12 @@ import gpu_pool
 PROVIDER_DIAGNOSTICS = threading.local()
 
 ROOT = Path(__file__).resolve().parent
+STATIC_FILE_CACHE = {}
+STATIC_FILE_CACHE_LOCK = threading.Lock()
+SEARCH_CACHE = {}
+SEARCH_CACHE_LOCK = threading.Lock()
+SEARCH_CACHE_TTL_SECONDS = 90
+SEARCH_CACHE_MAX_ITEMS = 64
 
 STATIC_EXTENSIONS = {
     ".css", ".js", ".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico",
@@ -311,6 +318,34 @@ def parse_bing_results(page, limit=6):
     return results
 
 
+def clear_search_cache():
+    with SEARCH_CACHE_LOCK:
+        SEARCH_CACHE.clear()
+
+
+def _search_cache_get(query):
+    key = str(query or "").strip().lower()
+    now = time.monotonic()
+    with SEARCH_CACHE_LOCK:
+        cached = SEARCH_CACHE.get(key)
+        if not cached:
+            return None
+        stored_at, results = cached
+        if now - stored_at >= SEARCH_CACHE_TTL_SECONDS:
+            SEARCH_CACHE.pop(key, None)
+            return None
+        return [dict(item) for item in results]
+
+
+def _search_cache_put(query, results):
+    key = str(query or "").strip().lower()
+    with SEARCH_CACHE_LOCK:
+        if len(SEARCH_CACHE) >= SEARCH_CACHE_MAX_ITEMS:
+            oldest = min(SEARCH_CACHE, key=lambda item: SEARCH_CACHE[item][0])
+            SEARCH_CACHE.pop(oldest, None)
+        SEARCH_CACHE[key] = (time.monotonic(), [dict(item) for item in results])
+
+
 def _fetch_search_page(url, timeout):
     req = urllib.request.Request(url, headers=SEARCH_HEADERS)
     with urllib.request.urlopen(req, timeout=timeout) as response:
@@ -319,8 +354,12 @@ def _fetch_search_page(url, timeout):
     return status, page
 
 
-def search_web(query, timeout=12):
-    """Pesquisa pública com DuckDuckGo e fallback Bing quando o desafio bloqueia a consulta."""
+def search_web(query, timeout=6):
+    """Pesquisa pública em paralelo: HTML, Lite e Bing, com a mesma ordem de preferência."""
+    cached = _search_cache_get(query)
+    if cached is not None:
+        return cached
+    timeout = max(2, min(6, int(timeout)))
     encoded = urllib.parse.urlencode({"q": query})
     attempts = (
         ("https://html.duckduckgo.com/html/?" + encoded, parse_search_results),
@@ -328,19 +367,58 @@ def search_web(query, timeout=12):
         ("https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "setlang": "pt-BR"}), parse_bing_results),
     )
     last_error = None
-    for url, parser in attempts:
-        try:
-            status, page = _fetch_search_page(url, timeout)
-            if search_page_blocked(page, status):
-                last_error = RuntimeError("A pesquisa pública recusou a consulta.")
-                continue
-            results = parser(page)
-            if results:
-                return results
-            last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
-        except Exception as exc:
-            last_error = exc
+    pool = ThreadPoolExecutor(max_workers=3)
+    try:
+        pending = [
+            (pool.submit(_fetch_search_page, url, timeout), parser)
+            for url, parser in attempts
+        ]
+        for future, parser in pending:
+            try:
+                status, page = future.result()
+                if search_page_blocked(page, status):
+                    last_error = RuntimeError("A pesquisa pública recusou a consulta.")
+                    continue
+                results = parser(page)
+                if results:
+                    _search_cache_put(query, results)
+                    return results
+                last_error = RuntimeError("A pesquisa não retornou resultados utilizáveis.")
+            except Exception as exc:
+                last_error = exc
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
     raise RuntimeError("A pesquisa online está indisponível no momento.") from last_error
+
+
+def load_static_asset(target):
+    """Lê o arquivo estático e reutiliza bytes/ETag enquanto mtime e tamanho não mudam."""
+    stat = target.stat()
+    cache_key = (stat.st_mtime_ns, stat.st_size)
+    path_key = str(target)
+    with STATIC_FILE_CACHE_LOCK:
+        cached = STATIC_FILE_CACHE.get(path_key)
+        if cached and cached[0] == cache_key:
+            return cached[1], cached[2]
+    content = target.read_bytes()
+    etag = '"' + hashlib.sha256(content).hexdigest()[:32] + '"'
+    with STATIC_FILE_CACHE_LOCK:
+        STATIC_FILE_CACHE[path_key] = (cache_key, content, etag)
+    return content, etag
+
+
+def etag_matches(header_value, etag):
+    if not header_value or not etag:
+        return False
+    for part in str(header_value).split(","):
+        token = part.strip()
+        if token == "*":
+            return True
+        if token.startswith("W/"):
+            token = token[2:].strip()
+        if token == etag:
+            return True
+    return False
 
 
 def ollama_request(path, payload=None, timeout=30):
@@ -2423,9 +2501,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "Arquivo não encontrado."})
             return
         try:
-            content = target.read_bytes()
+            content, etag = load_static_asset(target)
         except OSError:
             self.send_json(404, {"error": "Arquivo não encontrado."})
+            return
+        cache_control = "no-cache" if target.name in ("index.html", "sw.js") else "public, max-age=3600"
+        if etag_matches(self.headers.get("If-None-Match"), etag):
+            self.send_response(304)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", cache_control)
+            self.send_header("Content-Length", "0")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
             return
         content_type = {
             ".html": "text/html; charset=utf-8",
@@ -2454,7 +2541,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(content)))
-        self.send_header("Cache-Control", "no-cache" if target.name in ("index.html", "sw.js") else "public, max-age=3600")
+        self.send_header("Cache-Control", cache_control)
+        self.send_header("ETag", etag)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")

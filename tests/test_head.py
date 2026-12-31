@@ -33,6 +33,13 @@ class HeadRequestTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn(b'"status": "ok"', response.read())
 
+    def test_head_static_page_includes_etag_without_body(self):
+        request = urllib.request.Request(self.url + "/", method="HEAD")
+        with urllib.request.urlopen(request, timeout=3) as response:
+            self.assertEqual(response.status, 200)
+            self.assertTrue(response.headers.get("ETag"))
+            self.assertEqual(response.read(), b"")
+
 
 if __name__ == "__main__":
     unittest.main()
