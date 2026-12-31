@@ -85,7 +85,7 @@ try {
   await checkResponsive(desktop, "desktop dashboard");
   for (const tab of expectedTabs.slice(1)) {
     await desktop.locator('.nav button[data-page="' + tab + '"]').click();
-    if (tab === "agents" || tab === "memory" || tab === "projects") {
+    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files") {
       await desktop.locator("#adminLogin.page.active").waitFor({ state: "visible" });
       assert.equal(await desktop.locator("#" + tab + ".page.active").count(), 0,
         tab + " workspace must require administrative authentication");
