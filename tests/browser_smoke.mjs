@@ -23,12 +23,19 @@ try {
   assert.equal(response?.status(), 200, "mobile homepage must load");
   await mobile.locator("#dashboard.page.active").waitFor({ state: "visible" });
   await checkResponsive(mobile, "mobile dashboard");
+  for (const tab of ["dashboard", "chat", "agents", "agenda"]) {
+    assert.equal(await mobile.locator('.nav button[data-page="' + tab + '"]').isVisible(), true,
+      "mobile bottom navigation must keep " + tab + " visible");
+  }
+  assert.equal(await mobile.locator("#mobileMenuToggle").isVisible(), true,
+    "mobile bottom navigation must expose the More control");
 
   const expectedTabs = ["dashboard", "chat", "projects", "memory", "files", "tools", "agents", "agenda", "settings"];
   for (const tab of expectedTabs) {
     const nav = mobile.locator('.nav button[data-page="' + tab + '"]');
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
+      if (!(await nav.isVisible())) await mobile.locator("#mobileMenuToggle").click();
       await nav.click();
       if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda") {
         await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });

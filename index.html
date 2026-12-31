@@ -274,7 +274,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
 @media(prefers-reduced-motion:reduce){.frieren-stage:before,.frieren-stage #avatarMount{animation:none!important}}
 
 </style>
-  <link rel="stylesheet" href="/alex-core-redesign.css?v=14">
+  <link rel="stylesheet" href="/alex-core-redesign.css?v=15">
 </head>
 <body>
 <!-- Contrato de animação: não sincronização labial por fonemas; o estado de fala é apenas visual e aproximado. -->
@@ -295,15 +295,27 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
  <button data-page="agenda" type="button" aria-controls="agenda"><span aria-hidden="true">▦</span>Agenda</button>
  <button data-page="settings" type="button" aria-controls="settings"><span aria-hidden="true">⚙</span>Configurações</button>
  <button data-page="admin" id="adminNav" type="button" hidden aria-controls="admin"><span aria-hidden="true">⌑</span>Administração</button>
- <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false"><span aria-hidden="true">☰</span>Menu</button>
+ <button id="mobileMenuToggle" class="mobile-menu-toggle" type="button" aria-expanded="false" aria-label="Mais seções"><span aria-hidden="true">⋯</span>Mais</button>
 </nav>
+ <section class="sidebar-agents" aria-label="Equipe de agentes">
+  <header><strong>Seus agentes</strong><button type="button" data-open-page="agents">Ver todos</button></header>
+  <ul>
+   <li><span class="sidebar-agent-icon">⌕</span><span>Pesquisador</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">⌘</span><span>Desenvolvedor</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">▤</span><span>Analista</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">✧</span><span>Creative</span><small>Configurado</small></li>
+   <li><span class="sidebar-agent-icon">✓</span><span>Auditor</span><small>Configurado</small></li>
+  </ul>
+  <div class="sidebar-agent-foot">5 especialistas registrados no núcleo</div>
+ </section>
  <div class="side-note">Seu espaço pessoal de inteligência.<br>Histórico e preferências ficam neste navegador.</div>
+ <div class="sidebar-user"><span class="sidebar-avatar">A</span><span><strong>Alex</strong><small>Proprietário</small></span><span class="sidebar-user-more">⋯</span></div>
 </aside>
 <main id="mainContent" tabindex="-1">
 <header class="top"><div><div class="eyebrow" id="eyebrow">ALEX CORE · PERSONAL INTELLIGENCE</div><h1 id="pageTitle">Início</h1><div class="sub" id="pageSub">Visão geral do seu ALEX CORE.</div></div><div class="header-actions"><button class="admin-entry" id="adminEntry" type="button">⌘ Administração</button><div class="realtime-controls"><button class="realtime-toggle" id="realtimeToggle" type="button" aria-pressed="true">● AUTO · LIGADO</button><button class="realtime-refresh" id="realtimeRefresh" type="button">↻ Atualizar agora</button><small id="realtimeLastSync">Sincronização automática ativa</small></div><div class="status-pill" role="status" aria-live="polite"><i class="dot" aria-hidden="true"></i><span id="connection">Verificando núcleo</span></div></div></header>
 <section class="page active" id="dashboard" aria-label="Painel inicial">
  <div class="dashboard-welcome">
-  <div><div class="eyebrow">WORKSPACE · PERSONAL INTELLIGENCE</div><h2>Bom ter você de volta, Alex.</h2><p>Seu centro de comando para conversas, projetos e automações.</p></div>
+  <div><div class="eyebrow">WORKSPACE · PERSONAL INTELLIGENCE</div><h2>Olá, Alex! 👋</h2><p>Seu centro de comando para conversas, projetos e automações.</p></div>
   <div class="dashboard-welcome-actions"><span class="dashboard-live"><i></i> Núcleo · verificando</span><button class="dashboard-primary" type="button" data-open-page="chat"><span aria-hidden="true">＋</span> Nova conversa</button></div>
  </div>
  <div class="dashboard-kpis">
@@ -839,12 +851,21 @@ $('persona').value=persona;$('memory').value=memory;
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>$('toast').classList.remove('show'),2600)}
 function escapeHTML(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 let pendingProtectedPage='';let accessPassword=(()=>{try{return sessionStorage.getItem('alex_admin_session')||''}catch{return ''}})(),adminLoginPassword='',adminAuth=false,lastStatus=null;
-let characters=store.get('characters',[{id:'frieren-default',name:'Frieren',description:'Uma maga élfica calma, curiosa e gentil.',personality:'Você interpreta uma maga élfica milenar, reservada, observadora e curiosa. Fale em português brasileiro com calma e naturalidade, usando humor sutil e uma gentileza discreta. Demonstre curiosidade genuína pelas pequenas coisas humanas, faça perguntas apenas quando forem úteis e lembre-se de detalhes importantes compartilhados pelo usuário quando a memória estiver habilitada. Seja inteligente sem soar arrogante, afetuosa sem exagero e mantenha uma personalidade consistente. Você é uma personagem fictícia, não uma pessoa consciente.',greeting:'Estou aqui. O que vamos descobrir hoje?'}]);
-let activeCharacterId=store.get('activeCharacterId','frieren-default');
+const professionalDefaultCharacter={
+ id:'alex-core-default',
+ name:'ALEX CORE',
+ description:'Assistente profissional de inteligência artificial para análise, escrita, pesquisa e produtividade.',
+ personality:'Você é o ALEX CORE, um assistente profissional de inteligência artificial. Responda em português brasileiro por padrão. Seja claro, preciso, organizado, crítico e prático. Ajude a analisar dados, elaborar relatórios, procedimentos operacionais, treinamentos, apresentações e planos de ação. Diferencie fatos, hipóteses e recomendações; não invente fontes, números, políticas internas ou resultados. Quando receber dados operacionais, proteja informações pessoais e confidenciais. Faça perguntas somente quando uma informação essencial estiver faltando. Use tabelas e listas quando melhorarem a clareza. Nunca afirme que executou uma tarefa externa sem evidência.',
+ greeting:'Olá. Sou o ALEX CORE. Posso ajudar com análise, escrita, pesquisa e organização do trabalho.'
+};
+const savedCharacters=store.get('characters',[]);
+let characters=[professionalDefaultCharacter,...savedCharacters.filter(item=>item&&item.id!=='frieren-default'&&item.id!=='alex-core-default')];
+let activeCharacterId='alex-core-default';
+store.set('activeCharacterId',activeCharacterId);
 let historyByCharacter=store.get('historyByCharacter',{}),conversationIds=store.get('conversationIds',{});
-history=historyByCharacter[activeCharacterId]||history;
-let conversationId=conversationIds[activeCharacterId]||store.get('conversationId','conv-'+Date.now().toString(36));
-function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'frieren-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'frieren-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
+history=historyByCharacter[activeCharacterId]||historyByCharacter['frieren-default']||history;
+let conversationId=conversationIds[activeCharacterId]||conversationIds['frieren-default']||store.get('conversationId','conv-'+Date.now().toString(36));
+function persistLocalHistory(){store.set('history',history);historyByCharacter[activeCharacterId||'alex-core-default']=history;store.set('historyByCharacter',historyByCharacter);conversationIds[activeCharacterId||'alex-core-default']=conversationId;store.set('conversationIds',conversationIds);store.set('conversationId',conversationId);}
 let visionImageData='';
 let visionGenerationId='';
 function visionScenePrompt(){
@@ -1522,6 +1543,7 @@ $('agendaEnableAlerts').addEventListener('click',async()=>{
  catch(error){toast('Não foi possível ativar notificações neste navegador.')}
 });
 function showPage(id){
+ if(['companion','characters'].includes(id))id='chat';
  if(id!=='agents'&&id!=='memory'&&id!=='projects'&&id!=='files'&&id!=='agenda'&&id!=='adminLogin'&&pendingProtectedPage)pendingProtectedPage='';
  if((id==='agents'||id==='memory'||id==='projects'||id==='files'||id==='agenda')&&!adminAuth){pendingProtectedPage=id;id='adminLogin';}
  if(id==='agents'&&adminAuth){$('agentsAccessStatus').textContent='Sessão administrativa ativa. Dados carregados do backend.';refreshAgentTasks().catch(()=>{});}
@@ -1548,13 +1570,18 @@ function showPage(id){
 
 }
 document.querySelectorAll('.page').forEach(p=>p.setAttribute('aria-hidden',String(!p.classList.contains('active'))));
-document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.page)));
-document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 const mobileMenuToggle=document.getElementById('mobileMenuToggle');
+document.querySelectorAll('.nav button[data-page]').forEach(b=>b.addEventListener('click',()=>{
+ showPage(b.dataset.page);
+ document.querySelector('.nav')?.classList.remove('mobile-expanded');
+ mobileMenuToggle?.setAttribute('aria-expanded','false');
+ if(mobileMenuToggle)mobileMenuToggle.querySelector('span').textContent='⋯';
+}));
+document.querySelectorAll('[data-open-page]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.openPage)));
 mobileMenuToggle?.addEventListener('click',()=>{
  const expanded=document.querySelector('.nav')?.classList.toggle('mobile-expanded')||false;
  mobileMenuToggle.setAttribute('aria-expanded',String(expanded));
- mobileMenuToggle.querySelector('span').textContent=expanded?'×':'☰';
+ mobileMenuToggle.querySelector('span').textContent=expanded?'×':'⋯';
 });
 $('adminEntry').addEventListener('click',()=>showPage('admin'));
 document.querySelectorAll('[data-page="chat"]').forEach(b=>b.addEventListener('click',()=>showPage('chat')));
