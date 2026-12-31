@@ -87,6 +87,89 @@ OLLAMA = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")
 MAX_BODY = 200_000
 MAX_UPLOAD_BODY = 12_000_000
 MAX_FILE_BYTES = 8 * 1024 * 1024
+API_ROUTE_METHODS = {
+    "/health": {"GET"},
+    "/api/admin/database/backup": {"GET"},
+    "/api/live/voices": {"GET"},
+    "/api/live/session": {"POST"},
+    "/api/files/download": {"GET"},
+    "/api/files": {"GET", "POST", "DELETE"},
+    "/api/creative/assets": {"GET", "POST", "DELETE"},
+    "/api/creative/assets/primary": {"POST"},
+    "/api/creative/assets/review": {"POST"},
+    "/api/creative/generations": {"GET"},
+    "/api/creative/generations/review": {"POST"},
+    "/api/creative/characters": {"GET", "POST"},
+    "/api/creative/characters/versions": {"GET"},
+    "/api/creative/visual-memory": {"GET"},
+    "/api/creative/visual-memory/history": {"GET"},
+    "/api/creative/storage": {"GET"},
+    "/api/creative/gpu/pool": {"GET"},
+    "/api/creative/gpu/jobs": {"GET", "POST"},
+    "/api/creative/gpu/jobs/download": {"GET"},
+    "/api/creative/gpu/worker/heartbeat": {"POST"},
+    "/api/creative/gpu/worker/claim": {"POST"},
+    "/api/creative/gpu/worker/finish": {"POST"},
+    "/api/creative/video/providers": {"GET"},
+    "/api/creative/video/download": {"GET"},
+    "/api/creative/video/tasks": {"GET"},
+    "/api/creative/video/generate": {"POST"},
+    "/api/creative/video-projects": {"GET", "POST"},
+    "/api/creative/video-projects/versions": {"GET"},
+    "/api/creative/pipeline/plan": {"POST"},
+    "/api/creative/scenes/generate": {"POST"},
+    "/api/admin/private/conversation": {"GET"},
+    "/api/admin/chat": {"POST"},
+    "/api/admin/adult/chat": {"POST"},
+    "/api/omnibrain/models": {"GET"},
+    "/api/omnibrain/knowledge": {"GET", "POST"},
+    "/api/omnibrain/research": {"POST"},
+    "/api/omnibrain/evolution": {"POST"},
+    "/api/provider-routing": {"GET"},
+    "/api/provider-telemetry": {"GET"},
+    "/api/provider-test": {"POST"},
+    "/api/status": {"GET"},
+    "/api/agents": {"GET"},
+    "/api/agents/worker": {"GET"},
+    "/api/agents/messages": {"GET"},
+    "/api/agents/reviews": {"GET"},
+    "/api/agents/plans": {"GET"},
+    "/api/agents/memory": {"GET", "POST"},
+    "/api/agents/tools": {"GET"},
+    "/api/agents/tasks": {"GET", "POST"},
+    "/api/agents/task": {"GET"},
+    "/api/agents/plan": {"POST"},
+    "/api/agents/action": {"POST"},
+    "/api/agents/tool": {"POST"},
+    "/api/agents/profile": {"POST"},
+    "/api/agents/control": {"POST"},
+    "/api/memory": {"GET", "POST", "PUT", "DELETE"},
+    "/api/memory/history": {"GET"},
+    "/api/characters": {"GET", "POST", "DELETE"},
+    "/api/conversations": {"GET", "POST", "DELETE"},
+    "/api/projects": {"GET", "POST", "PUT", "DELETE"},
+    "/api/agenda": {"GET", "POST", "PUT", "DELETE"},
+    "/api/search": {"GET"},
+    "/api/private-character-editor": {"GET", "POST"},
+    "/api/chat": {"POST"},
+    "/api/voice/synthesize": {"POST"},
+    "/api/frieren/action": {"POST"},
+    "/api/images/generate": {"POST"},
+    "/api/account/me": {"GET"},
+    "/api/account/register": {"POST"},
+    "/api/account/login": {"POST"},
+    "/api/account/logout": {"POST"},
+}
+
+
+def allowed_methods_for_path(path):
+    methods = API_ROUTE_METHODS.get(path)
+    if not methods:
+        return None
+    allowed = set(methods)
+    if "GET" in allowed:
+        allowed.add("HEAD")
+    return allowed
 CHAT_RATE_LIMIT = 12
 CHAT_RATE_WINDOW = 60
 CHAT_RATE_BUCKETS = {}
@@ -1482,14 +1565,37 @@ class Handler(BaseHTTPRequestHandler):
     def send_error(self, code, message=None, explain=None):
         """API failures must remain JSON even for unsupported HTTP methods."""
         path = urllib.parse.urlsplit(getattr(self, "path", "")).path
-        if path.startswith("/api/"):
+        if path.startswith("/api/") or path == "/health":
+            allowed = allowed_methods_for_path(path)
+            if int(code) == 501 and allowed:
+                self.send_method_not_allowed(allowed)
+                return
             try:
                 phrase = HTTPStatus(code).phrase
             except ValueError:
                 phrase = "Erro HTTP"
-            self.send_json(code, {"error": str(message or phrase)[:240], "status": int(code)})
+            safe_message = str(message or phrase)[:240]
+            if int(code) == 501:
+                safe_message = "Método HTTP não suportado."
+            self.send_json(code, {"error": safe_message, "status": int(code)})
             return
         super().send_error(code, message, explain)
+
+    def send_method_not_allowed(self, allowed):
+        allow = ", ".join(sorted(allowed))
+        self.send_json(
+            405,
+            {"error": "Método HTTP não permitido para esta rota.", "status": 405, "allow": allow},
+            extra_headers={"Allow": allow},
+        )
+
+    def reject_disallowed_api_method(self):
+        path = urllib.parse.urlsplit(getattr(self, "path", "")).path
+        allowed = allowed_methods_for_path(path)
+        if allowed is None or self.command in allowed:
+            return False
+        self.send_method_not_allowed(allowed)
+        return True
 
     def send_audio(self, status, audio, content_type="audio/wav"):
         self.send_response(status)
@@ -1503,7 +1609,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(audio)
 
-    def send_json(self, status, payload):
+    def send_json(self, status, payload, extra_headers=None):
         if int(status) >= 400 and isinstance(payload, dict):
             payload = dict(payload)
             payload.setdefault("status", int(status))
@@ -1514,6 +1620,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Request-ID", getattr(self, "request_id", uuid.uuid4().hex))
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -1691,6 +1799,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urllib.parse.urlsplit(self.path).path
+        if self.reject_disallowed_api_method():
+            return
         if path == "/api/account/me":
             account = user_accounts.authenticate(self.headers.get("X-Alex-User-Session", ""))
             if not account:
@@ -1955,7 +2065,8 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as exc:
                 self.send_json(404, {"error": str(exc)})
             except Exception as exc:
-                self.send_json(503, {"error": str(exc)[:300]})
+                print("[ALEX VIDEO] Download falhou: " + type(exc).__name__, flush=True)
+                self.send_json(503, {"error": "Não foi possível entregar o vídeo."})
             return
         if path == "/api/creative/video/tasks":
             if not self.require_access():
@@ -2193,7 +2304,10 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(200, {"tasks": agent_store.list_tasks(query.get("status", [""])[0])})
                 else:
                     task_id = query.get("id", [""])[0][:100]
-                    task = agent_store.get_task(task_id) if task_id else None
+                    if not task_id:
+                        self.send_json(400, {"error": "Informe o identificador da tarefa."})
+                        return
+                    task = agent_store.get_task(task_id)
                     self.send_json(200 if task else 404, {"task": task} if task else {"error": "Tarefa não encontrada."})
             except Exception as exc:
                 print("[ALEX CORE] Falha ao consultar agentes: " + type(exc).__name__ + ": " + str(exc)[:200])
@@ -2351,6 +2465,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         path = urllib.parse.urlsplit(self.path).path
+        if self.reject_disallowed_api_method():
+            return
         if path not in ("/api/memory", "/api/characters", "/api/conversations", "/api/creative/assets", "/api/projects", "/api/files", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
@@ -2382,13 +2498,18 @@ class Handler(BaseHTTPRequestHandler):
                 deleted = db_delete_character(item_id)
             else:
                 deleted = db_delete_conversation(item_id)
-            self.send_json(200 if deleted else 404, {"ok": deleted})
+            if deleted:
+                self.send_json(200, {"ok": True})
+            else:
+                self.send_json(404, {"ok": False, "error": "Item não encontrado."})
         except Exception as exc:
             print("[ALEX CORE] Falha ao excluir item: " + type(exc).__name__ + ": " + str(exc)[:200])
             self.send_json(503, {"error": "O armazenamento persistente está indisponível."})
 
     def do_PUT(self):
         path = urllib.parse.urlsplit(self.path).path
+        if self.reject_disallowed_api_method():
+            return
         if path not in ("/api/memory", "/api/projects", "/api/agenda"):
             self.send_json(404, {"error": "Rota não encontrada."})
             return
@@ -2441,11 +2562,18 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.send_json(400, {"error": str(exc)[:200]})
         except Exception as exc:
-            print("[ALEX CORE] Falha ao editar memória: " + type(exc).__name__ + ": " + str(exc)[:200])
-            self.send_json(503, {"error": "Não foi possível atualizar a memória persistente."})
+            print("[ALEX CORE] Falha ao editar item persistente: " + type(exc).__name__ + ": " + str(exc)[:200])
+            update_errors = {
+                "/api/agenda": "Não foi possível atualizar o compromisso.",
+                "/api/projects": "Não foi possível atualizar o projeto.",
+                "/api/memory": "Não foi possível atualizar a memória persistente.",
+            }
+            self.send_json(503, {"error": update_errors.get(path, "Não foi possível atualizar o item.")})
 
     def do_POST(self):
         request_path = urllib.parse.urlsplit(self.path).path
+        if self.reject_disallowed_api_method():
+            return
         if request_path in ("/api/account/register", "/api/account/login", "/api/account/logout"):
             content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
             if request_path != "/api/account/logout" and content_type != "application/json":
@@ -2725,7 +2853,7 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/creative/assets/review":
                 try:
                     ok = creative_assets.review_asset(data.get("id"), data.get("decision"))
-                    self.send_json(200 if ok else 404, {"ok": ok})
+                    self.send_json(200 if ok else 404, {"ok": ok} if ok else {"ok": False, "error": "Referência não encontrada."})
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)})
                 except Exception as exc:
@@ -2734,14 +2862,14 @@ class Handler(BaseHTTPRequestHandler):
             if request_path == "/api/creative/assets/primary":
                 try:
                     ok = creative_assets.set_primary_asset(data.get("character_id"), data.get("asset_id"))
-                    self.send_json(200 if ok else 404, {"ok": ok})
+                    self.send_json(200 if ok else 404, {"ok": ok} if ok else {"ok": False, "error": "Referência não encontrada."})
                 except Exception as exc:
                     self.send_json(503, {"error": "Não foi possível selecionar a referência principal."})
                 return
             if request_path == "/api/creative/generations/review":
                 try:
                     ok = creative_assets.review_generation(data.get("id"), data.get("decision"))
-                    self.send_json(200 if ok else 404, {"ok": ok})
+                    self.send_json(200 if ok else 404, {"ok": ok} if ok else {"ok": False, "error": "Geração não encontrada."})
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)})
                 except Exception as exc:
@@ -2926,7 +3054,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(400, {"error": str(exc)[:300]})
                 except Exception as exc:
                     print("[ALEX VIDEO] Não foi possível iniciar tarefa: " + type(exc).__name__, flush=True)
-                    self.send_json(503, {"error": str(exc)[:300]})
+                    self.send_json(503, {"error": "Não foi possível iniciar a geração de vídeo."})
                 return
             if request_path == "/api/creative/video-projects":
                 try:
@@ -3097,7 +3225,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 except Exception as exc:
                     print("[ALEX VISION] Falha na geração: " + type(exc).__name__ + ": " + str(exc)[:400])
-                    self.send_json(502, {"error": "Falha na geração de imagem: " + str(exc)[:350]})
+                    self.send_json(502, {"error": "Falha na geração de imagem."})
                     return
                 return
             if request_path == "/api/agents/control":
@@ -3119,31 +3247,65 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, {"ok": True, "action": action, "paused": agent_worker.PAUSED.is_set(), "stop_requested": agent_worker.STOP.is_set()})
                 return
             if request_path == "/api/agents/memory":
-                agent_id = str(data.get("agent_id", "frieren"))[:80]
-                memory_id = agent_store.save_agent_memory(agent_id, data.get("content", ""), data.get("category", "operational"), data.get("importance", 3))
-                self.send_json(201, {"ok": True, "memory_id": memory_id})
+                try:
+                    agent_id = str(data.get("agent_id", "frieren"))[:80]
+                    memory_id = agent_store.save_agent_memory(agent_id, data.get("content", ""), data.get("category", "operational"), data.get("importance", 3))
+                    self.send_json(201, {"ok": True, "memory_id": memory_id})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao gravar memória do agente: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Memória do agente indisponível."})
                 return
             if request_path == "/api/agents/profile":
-                agent_id = str(data.get("agent_id", "frieren"))[:100]
-                changes = data.get("changes", {})
-                agent = agent_store.update_agent_profile(agent_id, changes)
-                self.send_json(200 if agent else 404, {"ok": bool(agent), "agent": agent} if agent else {"error": "Agente não encontrado."})
+                try:
+                    agent_id = str(data.get("agent_id", "frieren"))[:100]
+                    changes = data.get("changes", {})
+                    agent = agent_store.update_agent_profile(agent_id, changes)
+                    self.send_json(200 if agent else 404, {"ok": bool(agent), "agent": agent} if agent else {"error": "Agente não encontrado."})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao atualizar perfil do agente: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível atualizar o perfil do agente."})
                 return
             if request_path == "/api/agents/tool":
                 if not self.require_access():
                     return
-                tool_name = str(data.get("tool", ""))[:80]
-                result = agent_tools.run_tool(tool_name, data.get("arguments", {}))
-                self.send_json(200, {"ok": True, "tool": tool_name, "result": result})
+                try:
+                    tool_name = str(data.get("tool", ""))[:80]
+                    result = agent_tools.run_tool(tool_name, data.get("arguments", {}))
+                    self.send_json(200, {"ok": True, "tool": tool_name, "result": result})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao executar ferramenta: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível executar a ferramenta."})
                 return
             if request_path == "/api/agents/plan":
-                plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
-                self.send_json(200, {"ok": True, "plan": plan})
+                try:
+                    plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
+                    self.send_json(200, {"ok": True, "plan": plan})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except gemini_provider.GeminiProviderError:
+                    raise
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao planejar tarefa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível montar o plano da tarefa."})
                 return
             if request_path == "/api/agents/tasks":
-                plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
-                task = agent_store.create_task(plan, data.get("priority", "normal"))
-                self.send_json(201, {"ok": True, "task": task})
+                try:
+                    plan = build_intelligent_plan(data.get("title", ""), data.get("description", ""))
+                    task = agent_store.create_task(plan, data.get("priority", "normal"))
+                    self.send_json(201, {"ok": True, "task": task})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except gemini_provider.GeminiProviderError:
+                    raise
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao criar tarefa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
                 return
             if request_path == "/api/agents/action":
                 task_id = str(data.get("task_id", ""))[:100]
@@ -3151,19 +3313,29 @@ class Handler(BaseHTTPRequestHandler):
                 if not task_id:
                     self.send_json(400, {"error": "Informe task_id."})
                     return
-                if action == "advance":
-                    task = agent_store.advance_task(task_id)
-                elif action == "result":
-                    task = agent_store.record_result(task_id, data.get("result", ""))
-                else:
-                    task = agent_store.task_action(task_id, action, actor="admin", note=data.get("note", ""))
-                self.send_json(200 if task else 404, {"ok": bool(task), "task": task} if task else {"error": "Tarefa não encontrada."})
+                try:
+                    if action == "advance":
+                        task = agent_store.advance_task(task_id)
+                    elif action == "result":
+                        task = agent_store.record_result(task_id, data.get("result", ""))
+                    else:
+                        task = agent_store.task_action(task_id, action, actor="admin", note=data.get("note", ""))
+                    self.send_json(200 if task else 404, {"ok": bool(task), "task": task} if task else {"error": "Tarefa não encontrada."})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:250]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao executar ação da tarefa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "O armazenamento dos agentes está indisponível. Verifique o PostgreSQL."})
                 return
             if request_path == "/api/projects":
                 try:
                     project_id = db_save_project(data)
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:200]})
+                    return
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar projeto: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível salvar o projeto."})
                     return
                 self.send_json(201, {"ok": True, "id": project_id})
                 return
@@ -3172,6 +3344,10 @@ class Handler(BaseHTTPRequestHandler):
                     item_id = db_save_agenda_item(data)
                 except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:200]})
+                    return
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar compromisso: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "Não foi possível salvar o compromisso."})
                     return
                 self.send_json(201, {"ok": True, "id": item_id})
                 return
@@ -3184,29 +3360,55 @@ class Handler(BaseHTTPRequestHandler):
                     raw_file = base64lib.b64decode(encoded, validate=True)
                     if len(raw_file) > MAX_FILE_BYTES:
                         raise ValueError("Cada arquivo pode ter no máximo 8 MB.")
+                except (ValueError, base64lib.binascii.Error):
+                    self.send_json(400, {"error": "O conteúdo do arquivo não está em base64 válido."})
+                    return
+                try:
                     file_id = db_save_file(data.get("file_name", ""), data.get("mime_type", ""),
                                            data.get("folder", "Geral"), raw_file)
-                except (ValueError, base64lib.binascii.Error) as exc:
+                except ValueError as exc:
                     self.send_json(400, {"error": str(exc)[:200] or "Arquivo inválido."})
+                    return
+                except Exception as exc:
+                    print("[ALEX FILES] Upload falhou: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "A biblioteca de arquivos está indisponível."})
                     return
                 self.send_json(201, {"ok": True, "id": file_id})
                 return
             if request_path == "/api/memory":
-                memory_id = db_save_memory(
-                    str(data.get("character_id") or "alex-core-default")[:100],
-                    data.get("content", ""), data.get("category", "general"),
-                    data.get("importance", 3), data.get("memory_type", "permanent"),
-                    data.get("expires_in_days", 30)
-                )
-                self.send_json(200, {"ok": True, "id": memory_id})
+                try:
+                    memory_id = db_save_memory(
+                        str(data.get("character_id") or "alex-core-default")[:100],
+                        data.get("content", ""), data.get("category", "general"),
+                        data.get("importance", 3), data.get("memory_type", "permanent"),
+                        data.get("expires_in_days", 30)
+                    )
+                    self.send_json(200, {"ok": True, "id": memory_id})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar memória: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
                 return
             if request_path == "/api/characters":
-                character_id = db_save_character(data)
-                self.send_json(200, {"ok": True, "id": character_id})
+                try:
+                    character_id = db_save_character(data)
+                    self.send_json(200, {"ok": True, "id": character_id})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar personagem: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
                 return
             if request_path == "/api/conversations":
-                conversation_id = db_save_conversation(data)
-                self.send_json(200, {"ok": True, "id": conversation_id})
+                try:
+                    conversation_id = db_save_conversation(data)
+                    self.send_json(200, {"ok": True, "id": conversation_id})
+                except (ValueError, TypeError) as exc:
+                    self.send_json(400, {"error": str(exc)[:200]})
+                except Exception as exc:
+                    print("[ALEX CORE] Falha ao salvar conversa: " + type(exc).__name__, flush=True)
+                    self.send_json(503, {"error": "A memória persistente ainda não está disponível. Verifique DATABASE_URL e o estado do banco."})
                 return
             if request_path == "/api/provider-test":
                 provider_name = str(data.get("provider", "")).lower()
@@ -3452,6 +3654,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise RuntimeError("Nenhum provedor de IA conseguiu responder. " + str(exc) + detail + missing + " Verifique as chaves, cotas e modelos configurados.") from None
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(400, {"error": "O corpo da solicitação não contém JSON válido."})
+        except (ValueError, TypeError) as exc:
+            self.send_json(400, {"error": str(exc)[:240] or "Solicitação inválida."})
         except gemini_provider.GeminiProviderError as exc:
             diagnostics = getattr(PROVIDER_DIAGNOSTICS, "value", None) or {}
             if diagnostics:
