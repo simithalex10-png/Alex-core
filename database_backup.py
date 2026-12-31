@@ -39,7 +39,7 @@ def _run(run, command, timeout, tool_name, env=None):
     if getattr(result, "returncode", 1) != 0:
         stderr = str(getattr(result, "stderr", "") or "").lower()
         if "server version mismatch" in stderr or "is too old" in stderr:
-            raise DatabaseBackupError("O cliente PostgreSQL instalado é antigo demais para este banco. Atualize pg_dump e pg_restore para a versão 18.", 503)
+            raise DatabaseBackupError("O cliente PostgreSQL instalado é antigo demais para este banco. Atualize pg_dump e pg_restore para a mesma versão principal do servidor.", 503)
         raise DatabaseBackupError("A etapa " + tool_name + " falhou. Nenhum backup foi disponibilizado.", 503)
     return result
 
