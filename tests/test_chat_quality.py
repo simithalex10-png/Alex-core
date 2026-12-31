@@ -102,6 +102,24 @@ class ChatQualityContractTests(unittest.TestCase):
         answer = "Hipótese: o serviço está estável."
         self.assertEqual(chat_quality.sanitize_reply(answer, "O serviço está estável?"), answer)
 
+    def test_simple_question_drops_self_introduction_and_keeps_refusal(self):
+        verbose = (
+            "Como ALEX CORE — plataforma de inteligência operacional e conhecimento criada por Alex Simith —, "
+            "informo que não há procedimento oficial disponível. A fonte oficial ou o documento não está disponível."
+        )
+        cleaned = chat_quality.sanitize_reply(verbose, "Qual o procedimento oficial de recebimento de carga?")
+        self.assertNotIn("Alex Simith", cleaned)
+        self.assertNotIn("ALEX CORE", cleaned)
+        self.assertIn("não há procedimento oficial", cleaned.casefold())
+        self.assertIn("documento não está disponível", cleaned.casefold())
+        prompt = chat_quality.build_system_prompt(message="Qual o procedimento oficial de recebimento de carga?")
+        self.assertIn("Não se apresente", prompt)
+        self.assertIn("poucas frases", prompt)
+
+    def test_identity_question_keeps_creator_name(self):
+        answer = "Sou ALEX CORE, criado por Alex Simith."
+        self.assertEqual(chat_quality.sanitize_reply(answer, "Quem é você?"), answer)
+
     def test_missing_key_message_names_exact_env_var(self):
         message = chat_quality.missing_provider_key_message("Google Gemini", "GEMINI_API_KEY")
         self.assertIn("GEMINI_API_KEY", message)
