@@ -1870,7 +1870,7 @@ async function globalSearchRun(query){
  query=String(query||'').trim();if(!query)return;
  const normalized=globalSearchNormalize(query);
  const module=globalSearchModules.find(item=>item.terms.some(term=>normalized===globalSearchNormalize(term)||normalized==='abrir '+globalSearchNormalize(term)));
- if(module){$('globalSearchResults').hidden=true;showPage(module.id);return}
+ if(module){$('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');showPage(module.id);return}
  if(!adminAuth||!accessPassword){globalSearchMessage('Entre na Administração para pesquisar conversas, projetos, memórias, arquivos e tarefas.',true);return}
  globalSearchMessage('Pesquisando nos dados privados…');
  const character=encodeURIComponent(activeCharacterId||'alex-core-default'),encoded=encodeURIComponent(query);
@@ -1894,13 +1894,13 @@ async function globalSearchRun(query){
  globalSearchRender(results,query,requests.some(result=>result.status==='rejected'));
 }
 $('globalSearchForm')?.addEventListener('submit',event=>{event.preventDefault();globalSearchRun($('globalSearch').value).catch(error=>globalSearchMessage(error.message||'Falha na pesquisa.'))});
-$('globalSearchFocus').addEventListener('click',()=>$('globalSearch')?.focus());
+$('globalSearchFocus').addEventListener('click',()=>{document.querySelector('.global-search-wrap')?.classList.add('search-expanded');$('globalSearch')?.focus()});
 $('globalSearch')?.addEventListener('input',()=>{if(!$('globalSearch').value.trim())$('globalSearchResults').hidden=true});
 $('globalSearchResults')?.addEventListener('click',async event=>{
  if(event.target.closest('[data-search-login]')){ $('globalSearchResults').hidden=true;showPage('adminLogin');return }
  const button=event.target.closest('[data-search-kind]');if(!button)return;
  const kind=button.dataset.searchKind,id=button.dataset.searchId,query=button.dataset.searchQuery,title=button.dataset.searchTitle;
- $('globalSearchResults').hidden=true;
+ $('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');
  try{
   if(kind==='conversation'){
    const data=await adminRequest('/api/conversations?id='+encodeURIComponent(id));
@@ -1920,11 +1920,11 @@ $('notificationsButton').addEventListener('click',()=>{
 $('notificationsClose').addEventListener('click',()=>{$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')});
 document.addEventListener('click',event=>{
  if(!event.target.closest('.notifications-wrap')){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false')}
- if(!event.target.closest('.global-search-wrap'))$('globalSearchResults').hidden=true;
+ if(!event.target.closest('.global-search-wrap')){document.querySelector('.global-search-wrap')?.classList.remove('search-expanded');$('globalSearchResults').hidden=true;}
 });
 document.addEventListener('keydown',event=>{
  if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();$('globalSearch')?.focus()}
- if(event.key==='Escape'){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false');$('globalSearchResults').hidden=true}
+ if(event.key==='Escape'){$('notificationsPanel').hidden=true;$('notificationsButton')?.setAttribute('aria-expanded','false');$('globalSearchResults').hidden=true;document.querySelector('.global-search-wrap')?.classList.remove('search-expanded')}
 });
 let creatorHistory=[];
 function renderCreatorHistory(){
