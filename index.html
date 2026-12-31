@@ -327,13 +327,13 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
    <div><span class="dashboard-section-kicker">MEMÓRIA PERSISTENTE</span><h2>Conhecimento do núcleo</h2><p>Consulte, pesquise, registre e edite memórias salvas no PostgreSQL.</p></div>
    <button class="dashboard-primary" id="memoryNewButton" type="button">＋ Nova memória</button>
   </div>
-  <div class="memory-filters"><input id="memorySearch" type="search" placeholder="Pesquisar no conteúdo..." aria-label="Pesquisar memórias"><select id="memoryCategory" aria-label="Filtrar categoria"><option value="">Todas as categorias</option><option value="general">Geral</option><option value="preference">Preferências</option><option value="project">Projetos</option><option value="fact">Fatos</option><option value="instruction">Instruções</option></select><button id="memoryRefresh" type="button" class="memory-secondary">Atualizar</button></div>
+  <div class="memory-filters"><input id="memoryModuleSearch" type="search" placeholder="Pesquisar no conteúdo..." aria-label="Pesquisar memórias"><select id="memoryModuleCategory" aria-label="Filtrar categoria"><option value="">Todas as categorias</option><option value="general">Geral</option><option value="preference">Preferências</option><option value="project">Projetos</option><option value="fact">Fatos</option><option value="instruction">Instruções</option></select><button id="memoryRefresh" type="button" class="memory-secondary">Atualizar</button></div>
   <div id="memoryEditor" class="memory-editor" hidden>
    <div class="memory-editor-heading"><h3 id="memoryEditorTitle">Nova memória</h3><button id="memoryCancel" type="button" class="memory-icon-button" aria-label="Fechar">×</button></div>
    <form id="memoryForm">
     <input type="hidden" id="memoryId">
     <label for="memoryContent">Conteúdo</label><textarea id="memoryContent" rows="4" maxlength="2000" required placeholder="Escreva uma informação que o ALEX CORE deve guardar..."></textarea>
-    <div class="memory-form-grid"><div><label for="memoryCategoryInput">Categoria</label><input id="memoryCategoryInput" maxlength="40" value="general" required></div><div><label for="memoryImportance">Importância</label><select id="memoryImportance"><option value="1">1 · Baixa</option><option value="2">2</option><option value="3" selected>3 · Normal</option><option value="4">4</option><option value="5">5 · Alta</option></select></div><div><label for="memoryType">Duração</label><select id="memoryType"><option value="permanent">Permanente</option><option value="temporary">Temporária</option></select></div><div><label for="memoryExpiry">Expira em (dias)</label><input id="memoryExpiry" type="number" min="1" max="365" value="30"></div></div>
+    <div class="memory-form-grid"><div><label for="memoryModuleCategoryInput">Categoria</label><input id="memoryModuleCategoryInput" maxlength="40" value="general" required></div><div><label for="memoryImportance">Importância</label><select id="memoryImportance"><option value="1">1 · Baixa</option><option value="2">2</option><option value="3" selected>3 · Normal</option><option value="4">4</option><option value="5">5 · Alta</option></select></div><div><label for="memoryModuleType">Duração</label><select id="memoryModuleType"><option value="permanent">Permanente</option><option value="temporary">Temporária</option></select></div><div><label for="memoryModuleExpiry">Expira em (dias)</label><input id="memoryModuleExpiry" type="number" min="1" max="365" value="30"></div></div>
     <div class="memory-form-actions"><button type="button" id="memoryCancelBottom" class="memory-secondary">Cancelar</button><button type="submit" class="dashboard-primary" id="memorySaveButton">Salvar memória</button></div>
    </form>
   </div>
@@ -1107,23 +1107,23 @@ function memoryRender(){
 }
 async function memoryLoad(){
  memoryStatus('Consultando o PostgreSQL...');
- const q=new URLSearchParams({character_id:'frieren-default',q:$('memorySearch').value.trim(),category:$('memoryCategory').value});
+ const q=new URLSearchParams({character_id:'frieren-default',q:$('memoryModuleSearch').value.trim(),category:$('memoryModuleCategory').value});
  try{const data=await memoryRequest('/api/memory?'+q.toString());memoryItems=Array.isArray(data.memories)?data.memories:[];memoryStatus(memoryItems.length+' memória(s) encontrada(s).');memoryRender()}
  catch(error){memoryItems=[];memoryRender();memoryStatus(error.message,true)}
 }
-function memoryEditorClose(){$('memoryEditor').hidden=true;$('memoryForm').reset();$('memoryId').value='';$('memoryImportance').value='3';$('memoryExpiry').value='30';$('memoryCategoryInput').value='general'}
+function memoryEditorClose(){$('memoryEditor').hidden=true;$('memoryForm').reset();$('memoryId').value='';$('memoryImportance').value='3';$('memoryModuleExpiry').value='30';$('memoryModuleCategoryInput').value='general'}
 function memoryEditorOpen(item=null){
- $('memoryEditor').hidden=false;$('memoryEditorTitle').textContent=item?'Editar memória':'Nova memória';$('memoryId').value=item?.id||'';$('memoryContent').value=item?.content||'';$('memoryCategoryInput').value=item?.category||'general';$('memoryImportance').value=String(item?.importance||3);$('memoryType').value=item?.is_permanent===false?'temporary':'permanent';$('memoryExpiry').value='30';$('memoryContent').focus();
+ $('memoryEditor').hidden=false;$('memoryEditorTitle').textContent=item?'Editar memória':'Nova memória';$('memoryId').value=item?.id||'';$('memoryContent').value=item?.content||'';$('memoryModuleCategoryInput').value=item?.category||'general';$('memoryImportance').value=String(item?.importance||3);$('memoryModuleType').value=item?.is_permanent===false?'temporary':'permanent';$('memoryModuleExpiry').value='30';$('memoryContent').focus();
 }
 $('memoryNewButton').addEventListener('click',()=>memoryEditorOpen());
 $('memoryCancel').addEventListener('click',memoryEditorClose);$('memoryCancelBottom').addEventListener('click',memoryEditorClose);
 $('memoryRefresh').addEventListener('click',memoryLoad);
-let memorySearchTimer=null;
-$('memorySearch').addEventListener('input',()=>{clearTimeout(memorySearchTimer);memorySearchTimer=setTimeout(memoryLoad,250)});
-$('memoryCategory').addEventListener('change',memoryLoad);
+let memoryModuleSearchTimer=null;
+$('memoryModuleSearch').addEventListener('input',()=>{clearTimeout(memoryModuleSearchTimer);memoryModuleSearchTimer=setTimeout(memoryLoad,250)});
+$('memoryModuleCategory').addEventListener('change',memoryLoad);
 $('memoryForm').addEventListener('submit',async event=>{
  event.preventDefault();const id=$('memoryId').value;
- const payload={character_id:'frieren-default',content:$('memoryContent').value.trim(),category:$('memoryCategoryInput').value.trim()||'general',importance:Number($('memoryImportance').value),memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value||30)};
+ const payload={character_id:'frieren-default',content:$('memoryContent').value.trim(),category:$('memoryModuleCategoryInput').value.trim()||'general',importance:Number($('memoryImportance').value),memory_type:$('memoryModuleType').value,expires_in_days:Number($('memoryModuleExpiry').value||30)};
  const button=$('memorySaveButton');button.disabled=true;button.textContent='Salvando...';
  try{if(id){payload.id=id;await memoryRequest('/api/memory',{method:'PUT',body:JSON.stringify(payload)})}else await memoryRequest('/api/memory',{method:'POST',body:JSON.stringify(payload)});memoryEditorClose();memoryStatus('Memória salva com sucesso.');await memoryLoad()}
  catch(error){memoryStatus(error.message,true)}
