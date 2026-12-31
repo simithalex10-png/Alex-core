@@ -145,6 +145,17 @@ try {
     {provider:"OpenAI",model:"gpt-6",input_tokens:500,output_tokens:200,result:"success"}
   ]})));
   await mobile.route("**/api/provider-routing", route => route.fulfill(json({providers:[]})));
+  await mobile.route("**/api/incidents**", route => route.fulfill(json({items:[
+    {id:"inc-1",title:"Falha real de teste",status:"open",severity:"high",occurred_at:"2026-12-30T12:00:00Z"},
+    {id:"inc-2",title:"Ocorrência já resolvida",status:"resolved",severity:"low",occurred_at:"2026-12-29T12:00:00Z"}
+  ]})));
+  await mobile.route("**/api/training**", route => route.fulfill(json({items:[
+    {id:"tr-1",title:"Treinamento real de teste",status:"in_progress",updated_at:"2026-12-30T12:00:00Z"}
+  ]})));
+  await mobile.route("**/api/files**", route => route.fulfill(json({files:[
+    {id:"file-1",file_name:"procedimento.pdf",folder:"Operação",created_at:"2026-12-30T12:00:00Z"},
+    {id:"file-2",file_name:"checklist.docx",folder:"Geral",created_at:"2026-12-29T12:00:00Z"}
+  ]})));
 
   await mobile.locator("#accessPassword").fill("ci-test-password");
   await mobile.locator("#accessForm button[type=submit]").click();
@@ -163,6 +174,20 @@ try {
     "dashboard must display project count from the authenticated API");
   assert.equal(await mobile.locator("#dashboardKpiMemories").textContent(), "2",
     "dashboard must display memory count from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardKpiOpenIncidents").textContent(), "1",
+    "dashboard must count only open or investigating incidents from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardKpiTrainings").textContent(), "1",
+    "dashboard must display training count from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardKpiDocuments").textContent(), "2",
+    "dashboard must display document count from the authenticated API");
+  assert.equal(await mobile.locator("#dashboardIncidentList").getByText("Falha real de teste").count(), 1,
+    "dashboard must render the open incident returned by the API");
+  assert.equal(await mobile.locator("#dashboardIncidentList").getByText("Ocorrência já resolvida").count(), 0,
+    "dashboard must not list resolved incidents among open incidents");
+  assert.equal(await mobile.locator("#dashboardTrainingList").getByText("Treinamento real de teste").count(), 1,
+    "dashboard must render persisted trainings");
+  assert.equal(await mobile.locator("#dashboardDocumentList").getByText("procedimento.pdf").count(), 1,
+    "dashboard must render persisted documents");
   assert.equal(await mobile.locator("#dashboardKpiAgents").textContent(), "1",
     "dashboard must display the real worker count");
   assert.notEqual(await mobile.locator("#dashboardKpiUsage").textContent(), "—",
