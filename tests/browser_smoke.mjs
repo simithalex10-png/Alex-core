@@ -30,7 +30,7 @@ try {
     assert.equal(await nav.count(), 1, "main navigation must expose " + tab);
     if (tab !== "dashboard") {
       await nav.click();
-      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files") {
+      if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda") {
         await mobile.locator("#adminLogin.page.active").waitFor({ state: "visible" });
         assert.equal(await mobile.locator("#" + tab + ".page.active").count(), 0,
           tab + " workspace must require administrative authentication");
@@ -85,7 +85,7 @@ try {
   await checkResponsive(desktop, "desktop dashboard");
   for (const tab of expectedTabs.slice(1)) {
     await desktop.locator('.nav button[data-page="' + tab + '"]').click();
-    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files") {
+    if (tab === "agents" || tab === "memory" || tab === "projects" || tab === "files" || tab === "agenda") {
       await desktop.locator("#adminLogin.page.active").waitFor({ state: "visible" });
       assert.equal(await desktop.locator("#" + tab + ".page.active").count(), 0,
         tab + " workspace must require administrative authentication");

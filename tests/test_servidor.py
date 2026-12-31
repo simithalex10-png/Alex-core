@@ -1042,5 +1042,79 @@ class CoreApiTests(unittest.TestCase):
             servidor.normalize_file_metadata("payload.html", "text/html", "Geral", 10)
 
 
+    def test_agenda_api_requires_admin_authentication(self):
+        status, body = self.request("/api/agenda")
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+        status, body = self.request("/api/agenda", {"title": "Reunião"})
+        self.assertEqual(status, 401)
+        self.assertIn("error", body)
+
+    def test_authenticated_agenda_create_and_filtered_list(self):
+        payload = {
+            "title": "Reunião de planejamento",
+            "description": "Revisar entregas do ALEX CORE",
+            "starts_at": "2027-01-05T09:00:00-03:00",
+            "ends_at": "2027-01-05T10:00:00-03:00",
+            "status": "scheduled", "priority": "high", "reminder_minutes": 15,
+        }
+        with patch("servidor.db_save_agenda_item", return_value="agenda-123") as save_item:
+            status, body = self.request("/api/agenda", payload, {"X-Alex-Password": "test-admin-password"})
+        self.assertEqual(status, 201)
+        self.assertEqual(body["id"], "agenda-123")
+        save_item.assert_called_once_with(payload)
+
+        rows = [{"id": "agenda-123", "title": "Reunião de planejamento", "status": "scheduled"}]
+        with patch("servidor.db_list_agenda", return_value=rows) as list_items:
+            status, body = self.request(
+                "/api/agenda?q=planejamento&status=scheduled&from=2027-01-05T03:00:00Z&to=2027-01-06T03:00:00Z",
+                headers={"X-Alex-Password": "test-admin-password"},
+            )
+        self.assertEqual(status, 200)
+        self.assertEqual(body["items"], rows)
+        list_items.assert_called_once_with("planejamento", "scheduled", "2027-01-05T03:00:00Z", "2027-01-06T03:00:00Z")
+
+    def test_authenticated_agenda_update_and_delete(self):
+        session = servidor.create_admin_session_token(servidor.admin_session_signing_secret())
+        payload = {
+            "id": "agenda-123", "title": "Reunião atualizada", "description": "",
+            "starts_at": "2027-01-05T09:00:00Z", "ends_at": "",
+            "status": "done", "priority": "normal", "reminder_minutes": 0,
+        }
+        req = urllib.request.Request(
+            self.base + "/api/agenda", data=json.dumps(payload).encode("utf-8"),
+            method="PUT", headers={"Content-Type": "application/json", "X-Alex-Session": session},
+        )
+        with patch("servidor.db_update_agenda_item", return_value=True) as update_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        update_item.assert_called_once_with("agenda-123", payload)
+
+        req = urllib.request.Request(
+            self.base + "/api/agenda?id=agenda-123", method="DELETE",
+            headers={"X-Alex-Session": session},
+        )
+        with patch("servidor.db_delete_agenda_item", return_value=True) as delete_item:
+            with urllib.request.urlopen(req, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read().decode("utf-8"))["ok"])
+        delete_item.assert_called_once_with("agenda-123")
+
+    def test_agenda_rejects_invalid_time_ranges_and_reminder_values(self):
+        invalid = {
+            "title": "Compromisso inválido",
+            "starts_at": "2027-01-05T10:00:00Z",
+            "ends_at": "2027-01-05T09:00:00Z",
+            "reminder_minutes": 15,
+        }
+        with self.assertRaisesRegex(ValueError, "posterior"):
+            servidor.normalize_agenda_payload(invalid)
+        invalid["ends_at"] = ""
+        invalid["reminder_minutes"] = 7
+        with self.assertRaisesRegex(ValueError, "lembrete"):
+            servidor.normalize_agenda_payload(invalid)
+
+
 if __name__ == "__main__":
     unittest.main()
