@@ -2227,7 +2227,7 @@ $('realtimeToggle')?.addEventListener('click',()=>{
 $('realtimeRefresh')?.addEventListener('click',()=>refreshRealtimeData(true));
 renderRealtimeControls();
 setInterval(()=>{if(realtimeEnabled)refreshRealtimeData(false)},15000);
-renderHistory();mountAvatar();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
+renderHistory();$('adminNav').hidden=true;$('connection').textContent='Núcleo disponível';$('modeTag').textContent='CHAT DISPONÍVEL';$('chatHint').textContent='Chat e personagens disponíveis. A conexão com o provedor será confirmada ao enviar uma mensagem.';if(accessPassword)requestStatus().catch(expireAdminSession)
 if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 /* Adult Character Studio: interface separada, usando somente as APIs administrativas existentes. */
 let studioVideoTaskId='';
@@ -2334,6 +2334,5 @@ $('studioClear').addEventListener('click',()=>{
 </script><script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}
 </script>
-<script type="module" src="/frieren3d-runtime.js">
-</script>
+<!-- Runtime 3D legado preservado no repositório; não carregar na interface profissional principal. -->
 </body></html>
