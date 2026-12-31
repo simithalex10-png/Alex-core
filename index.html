@@ -2334,8 +2334,10 @@ function startVoiceListening(){
 let liveSession=null,liveClient=null,liveTransport=null,liveMediaStream=null,liveAudioElement=null,liveInteractionId=null,liveReceiveTask=null;
 let liveTranscriptBuffers={};
 function livePersona(){
- const rawInstructions=String($('persona')?.value||persona||'').trim();\n const instructions=/frieren/i.test(rawInstructions)?'':rawInstructions;
- const rawNotes=String($('memoryNotes')?.value||'').trim();\n const notes=/frieren/i.test(rawNotes)?'':rawNotes;
+ const rawInstructions=String($('persona')?.value||persona||'').trim();
+ const instructions=/frieren/i.test(rawInstructions)?'':rawInstructions;
+ const rawNotes=String($('memoryNotes')?.value||'').trim();
+ const notes=/frieren/i.test(rawNotes)?'':rawNotes;
  const recent=history.slice(-12).map(item=>(item.role==='user'?'Usuário':'ALEX CORE')+': '+String(item.content||'').slice(0,900)).join('\n');
  return [
   'Você é ALEX CORE, um assistente de IA pessoal e profissional. Converse em português brasileiro natural, com clareza, atenção e ritmo espontâneo. Ajude com trabalho, estudos, projetos, pesquisa e tarefas práticas. Não adote identidade de personagem fictícia, não mencione Frieren ou anime e não invente ações, lembranças ou capacidades.',
