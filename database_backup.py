@@ -26,9 +26,12 @@ def _version_major(output, tool_name):
     return int(match.group(1))
 
 
-def _run(run, command, timeout, tool_name):
+def _run(run, command, timeout, tool_name, env=None):
     try:
-        result = run(command, capture_output=True, text=True, timeout=timeout, check=False)
+        options = {"capture_output": True, "text": True, "timeout": timeout, "check": False}
+        if env is not None:
+            options["env"] = env
+        result = run(command, **options)
     except subprocess.TimeoutExpired:
         raise DatabaseBackupError("O processo de backup excedeu o tempo limite. Nenhum arquivo foi entregue.", 504) from None
     except OSError:
@@ -39,6 +42,43 @@ def _run(run, command, timeout, tool_name):
             raise DatabaseBackupError("O cliente PostgreSQL instalado é antigo demais para este banco. Atualize pg_dump e pg_restore para a versão 18.", 503)
         raise DatabaseBackupError("A etapa " + tool_name + " falhou. Nenhum backup foi disponibilizado.", 503)
     return result
+
+
+def _connection_environment(database_url):
+    """Pass libpq connection fields through environment, never command-line arguments."""
+    url = str(database_url or "").strip()
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme != "postgresql":
+        raise DatabaseBackupError("DATABASE_URL não está configurada para PostgreSQL.", 503)
+    environment = os.environ.copy()
+    if parsed.hostname:
+        environment["PGHOST"] = urllib.parse.unquote(parsed.hostname)
+    if parsed.port:
+        environment["PGPORT"] = str(parsed.port)
+    if parsed.username:
+        environment["PGUSER"] = urllib.parse.unquote(parsed.username)
+    if parsed.password:
+        environment["PGPASSWORD"] = urllib.parse.unquote(parsed.password)
+    database_name = urllib.parse.unquote(parsed.path.lstrip("/"))
+    if database_name:
+        environment["PGDATABASE"] = database_name
+    query = urllib.parse.parse_qs(parsed.query, keep_blank_values=False)
+    option_map = {
+        "sslmode": "PGSSLMODE",
+        "sslrootcert": "PGSSLROOTCERT",
+        "sslcert": "PGSSLCERT",
+        "sslkey": "PGSSLKEY",
+        "connect_timeout": "PGCONNECT_TIMEOUT",
+        "application_name": "PGAPPNAME",
+        "options": "PGOPTIONS",
+        "target_session_attrs": "PGTARGETSESSIONATTRS",
+    }
+    for parameter, variable in option_map.items():
+        if query.get(parameter):
+            environment[variable] = query[parameter][-1]
+    return environment
 
 
 def prepare_backup_archive(database_url, server_version_num, *, which=None, run=None):
@@ -80,10 +120,11 @@ def prepare_backup_archive(database_url, server_version_num, *, which=None, run=
     try:
         dump_path = os.path.join(temp_dir.name, "database.dump")
         archive_path = os.path.join(temp_dir.name, "alex-core-backup.zip")
+        connection_env = _connection_environment(database_url)
         dump_result = _run(run, [
             pg_dump, "--no-owner", "--no-acl", "--format=custom",
-            "--file", dump_path, "--dbname", database_url,
-        ], 300, "pg_dump")
+            "--file", dump_path,
+        ], 300, "pg_dump", env=connection_env)
         if not os.path.isfile(dump_path):
             raise DatabaseBackupError("pg_dump não gerou o arquivo esperado.", 503)
         dump_size = os.path.getsize(dump_path)
