@@ -63,7 +63,7 @@ class UIContractTests(unittest.TestCase):
     def test_current_visual_theme_is_loaded_from_current_stylesheet(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
         css = (ROOT / "alex-core-redesign.css").read_text(encoding="utf-8")
-        self.assertIn("/alex-core-redesign.css?v=17", html)
+        self.assertIn("/alex-core-redesign.css?v=18", html)
         self.assertNotIn("dashboard-service-strip", html)
         self.assertIn('class="mobile-brand"', html)
         self.assertIn("ALEX CORE · Reference fidelity pass · navy / orange", css)
@@ -84,6 +84,15 @@ class UIContractTests(unittest.TestCase):
         self.assertNotIn("1.846", html)
         self.assertNotIn("2.4M", html)
         self.assertNotIn("2,4M", html)
+        self.assertIn("ALEX CORE · corporate orange consistency · light / dark", css)
+        self.assertIn("--ac-primary:#EE4D2D", css)
+        self.assertIn("--ac-accent:#FF6534", css)
+        self.assertIn("--ac-soft:#FFF0EA", css)
+        self.assertIn("--ac-bg:#F5F6F8", css)
+        self.assertIn("--ac-dark-bg:#151922", css)
+        self.assertIn('html[data-theme="dark"]', css)
+        self.assertIn('id="themePreferenceToggle"', html)
+        self.assertIn("function applyTheme(theme)", html)
 
     def test_live_voice_explains_paid_tier_requirement_before_connecting(self):
         html = (ROOT / "index.html").read_text(encoding="utf-8")
