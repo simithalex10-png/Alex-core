@@ -88,6 +88,24 @@ def _connection_environment(database_url):
     return environment
 
 
+def client_tool_status(*, which=None, run=None):
+    """Return non-sensitive pg_dump/pg_restore versions for startup diagnostics."""
+    which = which or shutil.which
+    run = run or subprocess.run
+    result = {}
+    for tool in ("pg_dump", "pg_restore"):
+        path = which(tool)
+        if not path:
+            result[tool] = None
+            continue
+        try:
+            completed = run([path, "--version"], capture_output=True, text=True, timeout=10, check=False)
+            result[tool] = str(completed.stdout or "").strip() if completed.returncode == 0 else None
+        except Exception:
+            result[tool] = None
+    return result
+
+
 def prepare_backup_archive(database_url, server_version_num, *, which=None, run=None):
     """Create a temporary ZIP containing a pg_dump archive, checksum, and restore guide.
 
