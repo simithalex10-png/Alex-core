@@ -94,6 +94,33 @@ try {
   await mobile.locator("#messages").getByText("Resposta simulada do núcleo para o teste.").waitFor({ state: "visible" });
   assert.equal(chatPayload?.message, "Teste funcional do envio de mensagem.",
     "chat form must send the typed message to the server");
+  assert.equal(await mobile.getByRole("button", { name: "Copiar resposta" }).count() > 0, true,
+    "assistant reply must keep the copy control");
+  assert.equal(await mobile.locator("#chatAttachButton").isVisible(), true,
+    "chat composer must expose the attach control");
+  await mobile.locator("#chatHistoryToggle").click();
+  assert.match(await mobile.locator("#chatHistoryList").innerText(), /Entre na sua conta|Nenhuma conversa persistida|Histórico indisponível/,
+    "chat history must show a real empty or auth state, never demo conversations");
+  await mobile.locator("#chatHistoryToggle").click();
+  await mobile.unroute("**/api/chat");
+  await mobile.route("**/api/chat", async route => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        reply: "Informação de documento: use o POP recuperado.",
+        citations: [{ id: "doc-smoke-1", title: "POP Smoke", excerpt: "Trecho real recuperado do documento de teste." }]
+      })
+    });
+  });
+  await prompt.fill("Qual o procedimento citado?");
+  await mobile.locator("#chatForm button[type=submit]").click();
+  await mobile.locator("#messages").getByText("Informação de documento: use o POP recuperado.").waitFor({ state: "visible" });
+  await mobile.locator("[data-citation-id='doc-smoke-1']").click();
+  await mobile.locator("#chatSourcePanel").waitFor({ state: "visible" });
+  assert.match(await mobile.locator("#chatSourceExcerpt").innerText(), /Trecho real recuperado do documento de teste/,
+    "clicking a citation must open the recovered excerpt");
+  await mobile.locator("#chatSourceClose").click();
   await mobile.unroute("**/api/chat");
 
   await mobile.locator("#adminEntry").click();
@@ -245,6 +272,14 @@ try {
     }
     await checkResponsive(desktop, "desktop page " + tab);
   }
+  await desktop.locator('.nav button[data-page="chat"]').click();
+  await desktop.locator("#chat.page.active").waitFor({ state: "visible" });
+  assert.equal(await desktop.locator("#chatHistoryPanel").isVisible(), true,
+    "desktop chat must show the conversation history panel");
+  assert.equal(await desktop.locator("#chatAttachButton").isVisible(), true,
+    "desktop chat must expose the attach control");
+  assert.match(await desktop.locator("#chatHistoryList").innerText(), /Entre na sua conta|Nenhuma conversa persistida|Histórico indisponível/,
+    "desktop chat history must stay empty or authenticated, without demo conversations");
   assert.deepEqual(errors, [], "desktop browser must not emit uncaught JavaScript errors");
 
   console.log("Browser smoke passed: current main navigation, mobile and desktop responsive layout, quick prompt, chat request, and server-gated admin entry.");

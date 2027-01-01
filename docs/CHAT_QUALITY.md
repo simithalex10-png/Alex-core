@@ -22,7 +22,7 @@ Citações usam o formato `[fonte:ID]` e só podem apontar para fontes recuperad
 
 ## RAG e citações
 
-Com sessão administrativa e `DATABASE_URL`, o chat consulta `alex_knowledge_documents` e o texto extraído dos arquivos indexados, e devolve `citations` no JSON. A interface do chat mostra as citações `[fonte:ID]` e o aviso de recusa quando não há fonte. O chat público não lê a base privada.
+Com sessão administrativa e `DATABASE_URL`, o chat consulta `alex_knowledge_documents` e o texto extraído dos arquivos indexados, e devolve `citations` no JSON. A interface do chat mostra as citações `[fonte:ID]` e o aviso de recusa quando não há fonte. Cada citação recuperada é clicável e abre o trecho real (`excerpt`) ou `GET /api/knowledge/source?id=`. O chat público não lê a base privada.
 
 A recuperação atual é lexical (`knowledge_core.rank_documents`), não embeddings.
 
@@ -32,7 +32,7 @@ O contrato padrão continua JSON `{reply, model, provider, citations}`. Clientes
 
 ## Memória
 
-O histórico enviado pelo cliente continua sendo a memória de conversa padrão. Com sessão administrativa, `DATABASE_URL` e `conversation_id`, o servidor recupera a conversa persistida se o cliente omitir `history`.
+O histórico enviado pelo cliente continua sendo a memória de conversa padrão. Com sessão administrativa, `DATABASE_URL` e `conversation_id`, o servidor recupera a conversa persistida se o cliente omitir `history`. A tela de chat lista somente conversas persistidas da conta autenticada; sem sessão ou sem registros, mostra estado vazio. Um arquivo anexado na conversa é gravado em `/api/files` e o texto extraído entra como fonte real.
 
 Memórias, conversas e documentos ainda usam `owner_id='owner'`. Isolamento por conta individual depende da PR #155 e não faz parte desta alteração.
 
