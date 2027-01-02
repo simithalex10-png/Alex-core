@@ -35,6 +35,7 @@ AGENTS = {
         "tools": [
             "analyze_python",
             "draft_code_change",
+            "analyze_text_file",
             "github_list_files",
             "github_read_file",
             "github_create_branch",
@@ -88,8 +89,7 @@ AGENTS = {
         "tools": [
             "analyze_python",
             "analyze_text_file",
-            "github_read_file",
-            "generate_report"
+            "github_read_file"
         ],
         "personality": "Cético, rigoroso e focado em proteção.",
         "instruction": "Audite autenticação, autorização, isolamento, segredos, XSS, CSRF, rate limiting e trilhas de auditoria. Pode bloquear uma entrega quando faltar evidência de segurança."
