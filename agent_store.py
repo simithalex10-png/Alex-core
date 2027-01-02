@@ -290,6 +290,7 @@ def _advance_task_unlocked(task_id, actor="admin"):
         cur.execute("""SELECT s.id,s.step_key,s.title,s.detail,s.agent_id,s.depends_on,s.timeout_seconds
             FROM alex_agent_steps s
             WHERE s.owner_id=%s AND s.task_id=%s AND s.status='pending'
+            AND (s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW())
             AND NOT EXISTS (
                 SELECT 1 FROM jsonb_array_elements_text(s.depends_on) dep(step_key)
                 WHERE NOT EXISTS (SELECT 1 FROM alex_agent_steps d WHERE d.owner_id=s.owner_id
