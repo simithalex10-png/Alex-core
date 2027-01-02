@@ -29,6 +29,41 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
 
 
+    def test_claim_allows_another_independent_step_and_returns_claimed_step_key(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self, rows):
+                self.rows = list(rows)
+                self.statements = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.statements.append(" ".join(str(sql).split()))
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self, cursor): self.cur = cursor
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+
+        first = Cursor([
+            {"status": "running"},
+            {"id": "step-row-2", "step_key": "step-b", "title": "Etapa B",
+             "detail": '{"tool":"search_web","arguments":{"query":"B"}}',
+             "agent_id": "architect", "depends_on": [], "timeout_seconds": 30},
+        ])
+        second = Cursor([{"status": "running"}, {"total": 3, "done": 1}])
+        task_snapshot = {"id": "task-1", "status": "running", "steps": []}
+        with patch("agent_store.ensure_schema"), \\
+             patch("agent_store._connect", side_effect=[Connection(first), Connection(second)]), \\
+             patch("agent_tools.run_tool", return_value={"ok": True}), \\
+             patch("agent_store._task", return_value=task_snapshot):
+            result = agent_store._advance_task_unlocked("task-1", actor="worker")
+
+        self.assertEqual(result["executed_step_key"], "step-b")
+        self.assertFalse(any("COUNT(*) AS active" in sql for sql in first.statements))
+        claim_sql = next(sql for sql in first.statements if "SELECT s.id,s.step_key" in sql)
+        self.assertIn("FOR UPDATE SKIP LOCKED", claim_sql)
+
     def test_runnable_queue_retries_only_postgres_deadlocks(self):
         class Deadlock(Exception):
             sqlstate = "40P01"
