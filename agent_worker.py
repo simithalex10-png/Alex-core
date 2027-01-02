@@ -18,23 +18,10 @@ try:
     HEARTBEAT_INTERVAL = max(5, min(60, int(os.getenv("AGENT_HEARTBEAT_INTERVAL_SECONDS", "15"))))
 except (TypeError, ValueError):
     HEARTBEAT_INTERVAL = 15
+from agent_collaboration import AGENTS, TOOL_AGENT as DEFAULT_TOOL_AGENT, resolve_agent_id
 TOOL_AGENT = {
-    "search_web": ("researcher", "Pesquisador"),
-    "search_memory": ("analyst", "Analista"),
-    "task_history": ("analyst", "Analista"),
-    "compare_tasks": ("analyst", "Analista"),
-    "github_list_files": ("developer", "Desenvolvedor"),
-    "github_read_file": ("developer", "Desenvolvedor"),
-    "github_create_branch": ("developer", "Desenvolvedor"),
-    "github_commit_file": ("developer", "Desenvolvedor"),
-    "github_open_pull_request": ("developer", "Desenvolvedor"),
-    "github_check_ci": ("developer", "Desenvolvedor"),
-    "github_ci_details": ("developer", "Desenvolvedor"),
-    "analyze_python": ("developer", "Desenvolvedor"),
-    "draft_code_change": ("developer", "Desenvolvedor"),
-    "analyze_text_file": ("analyst", "Analista"),
-    "generate_report": ("analyst", "Analista"),
-    "creative_ideation": ("creative", "Creative"),
+    tool: (agent_id, AGENTS[agent_id]["name"])
+    for tool, agent_id in DEFAULT_TOOL_AGENT.items()
 }
 
 
@@ -43,10 +30,13 @@ def _model_review(task, step):
     from servidor import remote_chat
     from agent_collaboration import agent_for_tool, build_review_messages
     spec = json.loads(step.get("detail") or "{}")
-    agent_id = str(step.get("agent_id") or agent_for_tool(spec.get("tool", "")))
-    profile = agent_store.get_agent_profile(agent_id) or {}
+    original_agent_id = str(step.get("agent_id") or agent_for_tool(spec.get("tool", "")))
+    agent_id = resolve_agent_id(original_agent_id)
+    profile = agent_store.get_agent_profile(agent_id) or agent_store.get_agent_profile(original_agent_id) or {}
     memories = agent_store.list_agent_memory(agent_id, step.get("title", ""), 5)
-    messages = build_review_messages(agent_id, task, step, profile, memories)
+    if original_agent_id != agent_id:
+        memories.extend(agent_store.list_agent_memory(original_agent_id, step.get("title", ""), 5))
+    messages = build_review_messages(agent_id, task, step, profile, memories[:5])
     answer, model = remote_chat("gemini", messages)
     review = answer[:1200]
     agent_store.record_agent_message(
@@ -219,13 +209,13 @@ def process_task_once(task_id):
             try:
                 review,model=_model_review(task,step)
                 spec=json.loads(step.get("detail") or "{}")
-                from agent_collaboration import agent_for_tool,AGENTS
-                agent_id=str(step.get("agent_id") or agent_for_tool(spec.get("tool","")))
-                agent_store.record_agent_review(task_id,int(task.get("autonomy_cycle") or 0),
-                    str(step.get("step_key") or ""),agent_id,"step","reviewed",
-                    {"review":review,"model":model})
-                agent_store.record_activity(task_id,AGENTS.get(agent_id,AGENTS["frieren"])["name"],
-                    "step_reviewed","Modelo "+model+": "+review)
+                from agent_collaboration import agent_for_tool, AGENTS, resolve_agent_id
+                agent_id = resolve_agent_id(str(step.get("agent_id") or agent_for_tool(spec.get("tool", ""))))
+                agent_store.record_agent_review(task_id, int(task.get("autonomy_cycle") or 0),
+                    str(step.get("step_key") or ""), agent_id, "step", "reviewed",
+                    {"review": review, "model": model})
+                agent_store.record_activity(task_id, AGENTS[agent_id]["name"],
+                    "step_reviewed", "Modelo " + model + ": " + review)
             except Exception as exc:
                 agent_store.record_activity(task_id,"frieren","review_unavailable",
                     "Etapa executada; revisão do especialista indisponível: "+type(exc).__name__)
