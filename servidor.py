@@ -4668,6 +4668,35 @@ class Handler(BaseHTTPRequestHandler):
             if not message:
                 self.send_json(400, {"error": "Escreva uma mensagem antes de enviar."})
                 return
+            attachments = data.get("attachments", [])
+            if not isinstance(attachments, list) or len(attachments) > 4:
+                self.send_json(400, {"error": "Envie no máximo quatro imagens por mensagem."})
+                return
+            image_parts = []
+            total_image_chars = 0
+            for attachment in attachments:
+                if not isinstance(attachment, dict):
+                    self.send_json(400, {"error": "Anexo de imagem inválido."})
+                    return
+                mime_type = str(attachment.get("mime_type", "")).lower().strip()
+                data_url = str(attachment.get("data_url", ""))
+                if mime_type not in ("image/jpeg", "image/png", "image/webp") or not data_url.startswith("data:" + mime_type + ";base64,"):
+                    self.send_json(400, {"error": "Formato de imagem não permitido. Use PNG, JPEG ou WebP."})
+                    return
+                encoded = data_url.split(",", 1)[1]
+                total_image_chars += len(encoded)
+                if len(encoded) > 3_200_000 or total_image_chars > 10_000_000:
+                    self.send_json(413, {"error": "As imagens excedem o limite de envio. Reduza a quantidade ou o tamanho."})
+                    return
+                try:
+                    decoded = base64.b64decode(encoded, validate=True)
+                except (ValueError, base64.binascii.Error):
+                    self.send_json(400, {"error": "O conteúdo de uma imagem está corrompido."})
+                    return
+                if not decoded or len(decoded) > 2_400_000:
+                    self.send_json(413, {"error": "Cada imagem deve ter até 2,4 MB após a preparação."})
+                    return
+                image_parts.append({"type": "image_url", "image_url": {"url": data_url}})
             persona = str(data.get("persona", ""))[:8000]
             notes = data.get("knowledge", [])
             if not isinstance(notes, list):
@@ -4759,7 +4788,9 @@ class Handler(BaseHTTPRequestHandler):
                 for item in history[-16:]:
                     if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
                         messages.append({"role": item["role"], "content": item["content"][:5000]})
-            messages.append({"role": "user", "content": message})
+            user_content = [{"type": "text", "text": message}]
+            user_content.extend(image_parts)
+            messages.append({"role": "user", "content": user_content if image_parts else message})
             selected = str(data.get("provider", "auto")).lower()
             want_stream = bool(data.get("stream"))
             if selected not in ("auto", "local") and selected not in PROVIDERS:
