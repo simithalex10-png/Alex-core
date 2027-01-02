@@ -3853,7 +3853,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_json(400, {"error": "Cabeçalho de tamanho inválido."})
             return
-        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/creative/assets", "/api/files", "/api/knowledge") else MAX_BODY))
+        body_limit = 32_000 if mcp_route else (45 * 1024 * 1024 if request_path == "/api/creative/gpu/worker/finish" else (MAX_UPLOAD_BODY if request_path in ("/api/chat", "/api/creative/assets", "/api/files", "/api/knowledge") else MAX_BODY))
         if length <= 0 or length > body_limit:
             self.send_json(413 if length > body_limit else 400, {"error": "A mensagem está vazia ou excede o limite permitido."})
             return
