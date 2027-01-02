@@ -1,4 +1,5 @@
 """Integração nativa e defensiva com a API Gemini (stdlib only)."""
+import base64
 import json
 import os
 import re
