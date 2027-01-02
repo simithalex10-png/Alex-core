@@ -29,6 +29,44 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertEqual(len(results), 2)
 
 
+    def test_claim_allows_another_independent_step_and_returns_claimed_step_key(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self, rows):
+                self.rows = list(rows)
+                self.statements = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, *_args): self.statements.append(" ".join(str(sql).split()))
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self, cursor): self.cur = cursor
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+
+        first = Cursor([
+            {"status": "running"},
+            {"id": "step-row-2", "step_key": "step-b", "title": "Etapa B",
+             "detail": '{"tool":"search_web","arguments":{"query":"B"}}',
+             "agent_id": "architect", "depends_on": [], "timeout_seconds": 30},
+        ])
+        second = Cursor([{"status": "running"}, {"total": 3, "done": 1}])
+        task_snapshot = {"id": "task-1", "status": "running", "steps": []}
+        with (
+            patch("agent_tools.run_tool", return_value={"ok": True}),
+            patch("agent_store._connect", side_effect=[Connection(first), Connection(second)]),
+            patch("agent_store.ensure_schema"),
+            patch("agent_store._task", return_value=task_snapshot),
+        ):
+            result = agent_store._advance_task_unlocked("task-1", actor="worker")
+
+        self.assertEqual(result["executed_step_key"], "step-b")
+        self.assertFalse(any("COUNT(*) AS active" in sql for sql in first.statements))
+        claim_sql = next(sql for sql in first.statements if "SELECT s.id,s.step_key" in sql)
+        self.assertIn("FOR UPDATE SKIP LOCKED", claim_sql)
+        self.assertIn("s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW()", claim_sql)
+
     def test_runnable_queue_retries_only_postgres_deadlocks(self):
         class Deadlock(Exception):
             sqlstate = "40P01"
@@ -84,6 +122,36 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             with self.assertRaises(DatabaseError):
                 agent_store.list_runnable_tasks()
             sleep.assert_not_called()
+    def test_terminal_step_failure_cancels_unstarted_steps(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self):
+                self.rows = [{"status": "running"}, {"id": "failed-step", "attempts": 3}]
+                self.statements = []
+                self.args = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args=()):
+                self.statements.append(" ".join(str(sql).split()))
+                self.args.append(args)
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertTrue(agent_store.fail_task("task-1", "permanent failure", step_id="failed-step"))
+        cancellation = next(sql for sql in connection.cur.statements
+                            if "UPDATE alex_agent_steps SET status='cancelled'" in sql)
+        self.assertIn("status='pending'", cancellation)
+        self.assertEqual(connection.cur.args[-1], ("owner", "task-1"))
+
+    def test_worker_discards_results_when_task_has_failed(self):
+        source = __import__("inspect").getsource(agent_store._advance_task_unlocked)
+        self.assertIn('current["status"] in ("cancelled", "failed")', source)
+
     def test_frontend_specialist_can_record_its_own_step_review(self):
         class Cursor:
             rowcount = 1
@@ -159,7 +227,7 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         connection = Connection()
         with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
             self.assertEqual(agent_store.list_pending_audit_tasks(), [])
-        self.assertIn("a.action='ci_waiting'", connection.cur.sql)
+        self.assertIn("a.action IN ('ci_waiting','review_waiting')", connection.cur.sql)
         self.assertIn("INTERVAL '15 seconds'", connection.cur.sql)
 
 
@@ -231,6 +299,31 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
             agent_store.list_worker_heartbeats(stale_after_seconds=9999, limit=999)
         self.assertEqual(connection.cur.args, (300, "owner", 50))
+
+    def test_concurrent_failure_after_terminal_failure_cancels_remaining_running_steps(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self):
+                self.rows = [{"status": "failed"}]
+                self.statements = []
+                self.args = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args=()):
+                self.statements.append(" ".join(str(sql).split()))
+                self.args.append(args)
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertFalse(agent_store.fail_task("task-1", "another worker failed", step_id="step-b"))
+        self.assertIn("UPDATE alex_agent_steps SET status=%s", connection.cur.statements[-1])
+        self.assertEqual(connection.cur.args[-1], ("cancelled", "owner", "task-1"))
+
 
 if __name__ == "__main__":
     unittest.main()

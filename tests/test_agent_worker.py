@@ -108,6 +108,31 @@ class WorkerTests(unittest.TestCase):
         hold.assert_called_once_with("task-1","Falta autorização humana.")
 
 
+    @patch("agent_worker._model_review", return_value=("Revisão da etapa correta.", "gemini-test"))
+    @patch("agent_worker.agent_store.record_agent_review", return_value=True)
+    @patch("agent_worker.agent_store.list_agent_reviews", return_value=[])
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.advance_task")
+    def test_parallel_execution_reviews_the_exact_step_claimed_by_this_worker(
+        self, advance, activity, list_reviews, record_review, model_review
+    ):
+        task = self.task("running")
+        task["steps"] = [
+            {"step_key": "step-a", "title": "Etapa A", "status": "completed",
+             "detail": '{"tool":"search_web","arguments":{"query":"A"}}',
+             "agent_id": "architect", "result": "resultado A"},
+            {"step_key": "step-b", "title": "Etapa B", "status": "completed",
+             "detail": '{"tool":"search_web","arguments":{"query":"B"}}',
+             "agent_id": "architect", "result": "resultado B"},
+        ]
+        task["executed_step_key"] = "step-a"
+        advance.return_value = task
+        result = agent_worker.process_task_once("task-1")
+        self.assertEqual(result["status"], "running")
+        model_review.assert_called_once()
+        self.assertEqual(model_review.call_args.args[1]["step_key"], "step-a")
+        self.assertEqual(record_review.call_args.args[2], "step-a")
+
     def test_tool_routes_to_specialist(self):
         self.assertEqual(agent_worker.TOOL_AGENT["search_web"][0],"architect")
         self.assertEqual(agent_worker.TOOL_AGENT["analyze_python"][0],"backend")
@@ -146,6 +171,78 @@ class WorkerTests(unittest.TestCase):
         record_final.assert_called_once()
         self.assertIn("evidência observada", record_final.call_args.args[1])
         remote.assert_not_called()
+
+
+    @patch("agent_worker._final_report", return_value=("Relatório com evidências.", "ALEX CORE (local)"))
+    @patch("agent_worker.agent_store.record_agent_final", return_value=True)
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.record_agent_message")
+    @patch("agent_worker.agent_store.record_agent_review", return_value=True)
+    @patch("agent_worker._model_review", return_value=("A etapa foi revisada.", "gemini-test"))
+    @patch("agent_worker.agent_store.list_agent_reviews")
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", return_value=(json.dumps({
+        "decision": "complete", "reason": "Todas as evidências foram verificadas.",
+        "evidence_gaps": [], "findings": ["Etapa revisada."]
+    }), "gemini-test"))
+    def test_audit_recovers_missing_specialist_review_before_final_verdict(
+        self, remote, ci_gate, list_reviews, model_review, record_review,
+        record_message, activity, record_final, final_report
+    ):
+        task = self.task("completed")
+        list_reviews.side_effect = [[], [{"review_type": "step", "step_key": "research"}]]
+        result = agent_worker._audit_and_finish(task)
+        self.assertEqual(result, {"status": "completed", "audit": "approved"})
+        model_review.assert_called_once_with(task, task["steps"][0])
+        record_review.assert_called_once()
+        remote.assert_called_once()
+        record_final.assert_called_once_with("task-1", "Relatório com evidências.")
+
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker._model_review", side_effect=RuntimeError("provider offline"))
+    @patch("agent_worker.agent_store.list_agent_reviews", return_value=[])
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", side_effect=AssertionError("auditoria não pode ocorrer sem revisão"))
+    def test_audit_waits_when_specialist_review_cannot_be_persisted(
+        self, remote, ci_gate, list_reviews, model_review, activity
+    ):
+        result = agent_worker._audit_and_finish(self.task("completed"))
+        self.assertEqual(result, {"status": "waiting_reviews", "reason": "step_review_unavailable"})
+        remote.assert_not_called()
+        self.assertTrue(any(call.args[2] == "review_waiting" for call in activity.call_args_list))
+
+
+    @patch("agent_worker._final_report", return_value=("Relatório consolidado.", "ALEX CORE (local)"))
+    @patch("agent_worker.agent_store.record_agent_final", return_value=True)
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.record_agent_message")
+    @patch("agent_worker.agent_store.record_agent_review", return_value=True)
+    @patch("agent_worker._model_review", return_value=("Revisão especializada concluída.", "gemini-test"))
+    @patch("agent_worker.agent_store.list_agent_reviews")
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", return_value=(json.dumps({
+        "decision": "complete", "reason": "As duas etapas têm evidências revisadas.",
+        "evidence_gaps": [], "findings": ["Duas revisões persistidas."]
+    }), "gemini-test"))
+    def test_audit_reviews_every_completed_parallel_step_before_verdict(
+        self, remote, ci_gate, list_reviews, model_review, record_review,
+        record_message, activity, record_final, final_report
+    ):
+        task = self.task("completed")
+        task["steps"].append({
+            "step_key": "second", "title": "Segunda etapa", "status": "completed",
+            "detail": '{"tool":"search_web","arguments":{"query":"B"}}',
+            "agent_id": "architect", "result": "evidência B"
+        })
+        list_reviews.side_effect = [[], [
+            {"review_type": "step", "step_key": "research"},
+            {"review_type": "step", "step_key": "second"}
+        ]]
+        result = agent_worker._audit_and_finish(task)
+        self.assertEqual(result, {"status": "completed", "audit": "approved"})
+        self.assertEqual(model_review.call_count, 2)
+        self.assertEqual(record_review.call_count, 2)
+        remote.assert_called_once()
 
 
 if __name__=="__main__":

@@ -139,6 +139,56 @@ def _audit_and_finish(task):
         agent_store.record_activity(task_id, "frieren", "ci_not_approved", ci_reason)
         return {"status":"paused","reason":"ci_not_approved"}
     existing=agent_store.list_agent_reviews(task_id,100)
+    # Uma missão paralela só pode ser auditada depois que cada etapa concluída
+    # tiver uma revisão especializada persistida. Se uma revisão falhou durante
+    # a execução, a fila de auditoria tenta recuperá-la antes do veredito final.
+    reviewed_keys = {
+        str(r.get("step_key") or "") for r in existing
+        if r.get("review_type") == "step"
+    }
+    for completed_step in task.get("steps", []):
+        if completed_step.get("status") != "completed":
+            continue
+        step_key = str(completed_step.get("step_key") or "")
+        if not step_key or step_key in reviewed_keys:
+            continue
+        try:
+            review, model = _model_review(task, completed_step)
+            spec = json.loads(completed_step.get("detail") or "{}")
+            from agent_collaboration import agent_for_tool, AGENTS, resolve_agent_id
+            reviewer_id = resolve_agent_id(str(
+                completed_step.get("agent_id") or agent_for_tool(spec.get("tool", ""))
+            ))
+            agent_store.record_agent_review(
+                task_id, int(task.get("autonomy_cycle") or 0), step_key,
+                reviewer_id, "step", "reviewed", {"review": review, "model": model}
+            )
+            agent_store.record_activity(
+                task_id, AGENTS[reviewer_id]["name"], "step_reviewed",
+                "Modelo " + model + ": " + review
+            )
+        except Exception as exc:
+            agent_store.record_activity(
+                task_id, "frieren", "review_waiting",
+                "A auditoria aguarda revisão da etapa " + step_key + ": " + type(exc).__name__
+            )
+            return {"status": "waiting_reviews", "reason": "step_review_unavailable"}
+    existing = agent_store.list_agent_reviews(task_id, 100)
+    reviewed_keys = {
+        str(r.get("step_key") or "") for r in existing
+        if r.get("review_type") == "step"
+    }
+    missing_reviews = [
+        str(step.get("step_key") or "") for step in task.get("steps", [])
+        if step.get("status") == "completed"
+        and str(step.get("step_key") or "") not in reviewed_keys
+    ]
+    if missing_reviews:
+        agent_store.record_activity(
+            task_id, "frieren", "review_waiting",
+            "Revisões especializadas ainda não persistidas: " + ", ".join(missing_reviews[:10])
+        )
+        return {"status": "waiting_reviews", "reason": "step_reviews_incomplete"}
     prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
     try:
         if prior:
@@ -201,8 +251,9 @@ def process_task_once(task_id):
     if not task:
         return {"status":"missing"}
     completed=[step for step in task.get("steps",[]) if step.get("status")=="completed"]
-    if completed:
-        step=completed[-1]
+    executed_key = task.get("executed_step_key")
+    step = next((item for item in completed if item.get("step_key") == executed_key), None) if executed_key else (completed[-1] if completed else None)
+    if step:
         reviews=agent_store.list_agent_reviews(task_id,100)
         already=any(r.get("review_type")=="step" and r.get("step_key")==step.get("step_key") for r in reviews)
         if not already:
@@ -236,8 +287,12 @@ def run_worker(poll_seconds=None):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     poll = float(poll_seconds if poll_seconds is not None else os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))
     poll = max(1.0, min(30.0, poll))
-    # Render Free permanece conservador por padrão; no máximo duas tarefas em paralelo.
+    # Render Free permanece conservador por padrão. Em planos/ambientes compatíveis,
+    # a concorrência por missão pode ser habilitada explicitamente via ambiente.
     concurrency = max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1"))))
+    max_parallel_steps_per_task = max(
+        1, min(concurrency, int(os.getenv("AGENT_MAX_PARALLEL_STEPS_PER_TASK", str(concurrency))))
+    )
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -277,24 +332,32 @@ def run_worker(poll_seconds=None):
                         schema_ready_logged = True
                     slots = concurrency - len(in_flight)
                     if slots > 0 and not STOP.is_set():
-                        candidates = agent_store.list_runnable_tasks(limit=5)
-                        active_ids = set(in_flight.values())
-                        for task_id in candidates:
-                            if slots <= 0:
+                        active_counts = {}
+                        for active_task_id in in_flight.values():
+                            active_counts[active_task_id] = active_counts.get(active_task_id, 0) + 1
+                        # Consulta novamente após cada claim: uma missão pode fornecer várias
+                        # etapas independentes, limitadas pela concorrência configurada.
+                        while slots > 0 and not STOP.is_set():
+                            candidates = agent_store.list_runnable_tasks(limit=5)
+                            scheduled = False
+                            for task_id in candidates:
+                                if active_counts.get(task_id, 0) >= max_parallel_steps_per_task:
+                                    continue
+                                in_flight[pool.submit(process_task_once, task_id)] = task_id
+                                active_counts[task_id] = active_counts.get(task_id, 0) + 1
+                                slots -= 1
+                                scheduled = True
                                 break
-                            if task_id in active_ids:
-                                continue
-                            in_flight[pool.submit(process_task_once, task_id)] = task_id
-                            active_ids.add(task_id)
-                            slots -= 1
+                            if not scheduled:
+                                break
                         if slots > 0 and not STOP.is_set():
                             for task_id in agent_store.list_pending_audit_tasks(limit=3):
                                 if slots <= 0:
                                     break
-                                if task_id in active_ids:
+                                if active_counts.get(task_id, 0):
                                     continue
                                 in_flight[pool.submit(process_audit_once, task_id)] = task_id
-                                active_ids.add(task_id)
+                                active_counts[task_id] = 1
                                 slots -= 1
                     if not in_flight:
                         STOP.wait(poll)

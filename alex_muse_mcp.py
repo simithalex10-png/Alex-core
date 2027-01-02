@@ -15,6 +15,8 @@ ALLOWED_TASK_STATUSES = {
 TOOLS = [
     {"name": "alex_status", "description": "Verifica disponibilidade básica do ALEX CORE e do worker de agentes, sem revelar segredos.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "list_agents", "description": "Lista os dez perfis operacionais configurados no ALEX CORE, sem expor memórias, instruções internas ou segredos.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "list_tasks", "description": "Lista tarefas recentes do ALEX CORE. Não retorna segredos nem conteúdo privado de conversas.",
      "inputSchema": {"type": "object", "properties": {"status": {"type": "string", "enum": sorted(ALLOWED_TASK_STATUSES)}}, "additionalProperties": False}},
     {"name": "get_task", "description": "Consulta uma tarefa específica e suas etapas, sem permitir alterações.",
@@ -55,6 +57,15 @@ def _call_tool(name, args):
         import agent_worker
         return {"service": "ALEX CORE", "status": "available", "database_configured": bool(os.environ.get("DATABASE_URL", "").strip()),
                 "worker_running": agent_worker.RUNNING.is_set(), "worker_paused": agent_worker.PAUSED.is_set()}
+    if name == "list_agents":
+        if args:
+            raise ValueError("Esta ferramenta não aceita parâmetros.")
+        from agent_collaboration import AGENTS
+        return {"agents": [
+            {"id": agent_id, "name": profile["name"], "role": profile["role"],
+             "status": "configured", "tool_count": len(profile.get("tools") or [])}
+            for agent_id, profile in AGENTS.items()
+        ]}
     if name == "list_tasks":
         if set(args) - {"status"}:
             raise ValueError("Parâmetro não permitido.")
@@ -114,29 +125,35 @@ def handle(payload, authorization_header, origin_header=None):
         return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Solicitação JSON-RPC inválida."}}
     method = payload["method"]
     request_id = payload.get("id")
+    is_notification = "id" not in payload
     if method == "notifications/initialized":
         return 202, None
     if method == "initialize":
         params = payload.get("params")
         if not isinstance(params, dict) or not isinstance(params.get("protocolVersion"), str):
             return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros de inicialização inválidos."}}
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
+        response = {"jsonrpc": "2.0", "id": request_id, "result": {
             "protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "alex-core-muse-bridge", "version": "1.0.1"}}}
+        return (202, None) if is_notification else (200, response)
     if method == "ping":
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {}}
+        return (202, None) if is_notification else (200, {"jsonrpc": "2.0", "id": request_id, "result": {}})
     if method == "tools/list":
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}}
+        return (202, None) if is_notification else (200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}})
     if method == "tools/call":
         params = payload.get("params")
         if not isinstance(params, dict):
             return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros da ferramenta inválidos."}}
         try:
             result = _call_tool(str(params.get("name") or ""), params.get("arguments", {}))
+            if is_notification:
+                return 202, None
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": _tool_result(result)}
         except Exception as exc:
+            if is_notification:
+                return 202, None
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
                 "isError": True, "content": [{"type": "text", "text": str(exc)[:500]}]}}
-    if request_id is None:
+    if is_notification:
         return 202, None
     return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Método não suportado."}}
