@@ -2911,3 +2911,6 @@ html[data-theme="light"] .report-row span,
 html[data-theme="light"] .report-detail,
 html[data-theme="light"] .report-group p,
 html[data-theme="light"] .report-row small{color:#5c6573}
+
+/* Chat image attachments */
+.chat-composer{gap:8px}.chat-attach-button{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:0 12px;border:1px solid var(--line,rgba(255,255,255,.16));border-radius:12px;color:var(--text,#fff);font-size:13px;font-weight:650;cursor:pointer;white-space:nowrap;background:rgba(255,255,255,.045)}.chat-attach-button:hover{background:rgba(255,255,255,.1)}.chat-photo-input{display:none}.chat-attachments{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chat-image-preview{position:relative;width:66px;height:66px;border:1px solid rgba(255,255,255,.18);border-radius:10px;overflow:hidden;background:#171421}.chat-image-preview img{width:100%;height:100%;object-fit:cover}.chat-image-preview button{position:absolute;right:3px;top:3px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(0,0,0,.78);color:white;font-size:17px;line-height:1;cursor:pointer}@media(max-width:520px){.chat-composer{display:flex;gap:6px}.chat-attach-button{padding:0 9px;min-height:40px}.chat-composer input:not([type=file]){min-width:0}}

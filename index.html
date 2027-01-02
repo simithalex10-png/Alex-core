@@ -864,7 +864,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
   <div class="panel-head"><h2>✧ Conversa</h2><span class="tag" id="modeTag">HÍBRIDO</span></div>
   <div class="chat-toolbar"><select class="select" id="provider" aria-label="Provedor de IA"><option value="auto">Automático</option><option value="gemini">Google Gemini</option><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="groq">Groq</option><option value="deepseek">DeepSeek</option><option value="openrouter">OpenRouter</option><option value="mistral">Mistral</option><option value="together">Together AI</option><option value="local">Local · Ollama</option></select><button class="btn" id="exportChat" type="button" title="Baixar esta conversa">↓ Exportar</button><button class="btn" id="newChat" type="button" title="Começar uma conversa nova">＋ Nova conversa</button></div>
   <div class="quick-prompts" aria-label="Sugestões de conversa"><button class="quick" data-prompt="Me ajude a organizar minhas ideias e transformar uma delas em um plano.">✦ Organizar ideias</button><button class="quick" data-prompt="Explique um assunto difícil de forma clara, com exemplos práticos.">◈ Aprender algo</button><button class="quick" data-prompt="Pesquise informações atuais sobre inteligência artificial e traga fontes.">⌕ Pesquisar</button></div><div class="chat" id="messages" aria-live="polite"><div class="message ai">Olá. Sou o ALEX CORE. Posso conversar com um provedor online configurado no servidor ou com um modelo local, quando o Ollama estiver disponível.</div></div>
-  <form class="composer" id="chatForm"><input id="prompt" maxlength="5000" autocomplete="off" placeholder="Escreva sua mensagem..." aria-label="Mensagem"><button class="btn primary" id="send" type="submit">Enviar</button></form>
+  <div class="chat-attachments" id="chatAttachmentPreview" aria-live="polite"></div><form class="composer chat-composer" id="chatForm"><label class="chat-attach-button" for="chatPhotoInput" title="Anexar fotos" aria-label="Anexar fotos">＋ Foto</label><input id="chatPhotoInput" class="chat-photo-input" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><input id="prompt" maxlength="5000" autocomplete="off" placeholder="Escreva sua mensagem..." aria-label="Mensagem"><button class="btn primary" id="send" type="submit">Enviar</button></form>
   <div class="hint" id="chatHint">Online precisa de internet e pode ter limites. Offline exige Ollama e um modelo instalado no computador que executa o servidor.</div>
  </div>
  <div class="panel settings">
@@ -922,7 +922,7 @@ main{max-width:1510px;padding:36px clamp(18px,4vw,66px)}
     </div>
    </div>
    </details>
-   <form class="composer frieren-composer" id="companionForm"><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para a Frieren"><button class="btn primary" type="submit">Enviar ↗</button></form>
+   <div class="chat-attachments" id="companionAttachmentPreview" aria-live="polite"></div><form class="composer frieren-composer" id="companionForm"><label class="chat-attach-button" for="companionPhotoInput" title="Anexar fotos" aria-label="Anexar fotos">＋ Foto</label><input id="companionPhotoInput" class="chat-photo-input" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><input id="companionPrompt" maxlength="3000" placeholder="Fale com a Frieren..." aria-label="Mensagem para a Frieren"><button class="btn primary" type="submit">Enviar ↗</button></form>
    <div class="foot" id="voiceStatus">A voz depende dos recursos de fala e reconhecimento disponíveis no navegador e da conexão com a IA.</div>
   </div>
  </div>
@@ -3364,10 +3364,24 @@ document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click'
 $('saveSettings').addEventListener('click',async()=>{persona=$('persona').value;memory=$('memoryNotes')?$('memoryNotes').value:'';store.set('persona',persona);store.set('memory',memory);if(accessPassword&&lastStatus?.database&&memory.trim()){try{await adminRequest('/api/memory',{method:'POST',body:JSON.stringify({character_id:activeCharacterId,category:'notes',content:memory,importance:4,memory_type:$('memoryType').value,expires_in_days:Number($('memoryExpiry').value)||30})});toast('Instruções e memória salvas no servidor.')}catch(error){toast('Salvo localmente; servidor: '+error.message)}}else toast('Salvo neste aparelho. Para sincronizar, conecte o banco e entre como administrador.')});
 function resetConversation(){history=[];conversationId='conv-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7);persistLocalHistory();renderHistory();$('speech').textContent='Conversa reiniciada. Estou aqui.';if(frierenAudio){frierenAudio.pause();frierenAudio=null}if(frierenAudioUrl){URL.revokeObjectURL(frierenAudioUrl);frierenAudioUrl=null}toast('Nova conversa iniciada. Suas instruções e notas foram preservadas.')} $('clearChat').addEventListener('click',resetConversation);$('newChat').addEventListener('click',resetConversation);
 function setBusy(on){working=on;$('send').disabled=on;$('send').textContent=on?'Aguarde…':'Enviar'}
-async function talk(message,target='chat'){
- if(working||!message.trim())return;
- const text=message.trim();$('prompt').value='';$('companionPrompt').value='';
- if(target==='companion'&&liveSession){
+let pendingChatImages=[];
+function renderChatImagePreviews(){
+ for(const id of ['chatAttachmentPreview','companionAttachmentPreview']){const box=$(id);if(!box)continue;box.replaceChildren();pendingChatImages.forEach((item,index)=>{const wrap=document.createElement('div');wrap.className='chat-image-preview';const img=document.createElement('img');img.src=item.dataUrl;img.alt=item.name;const remove=document.createElement('button');remove.type='button';remove.textContent='×';remove.setAttribute('aria-label','Remover '+item.name);remove.addEventListener('click',()=>{pendingChatImages.splice(index,1);renderChatImagePreviews()});wrap.append(img,remove);box.appendChild(wrap)})}
+}
+async function prepareChatImage(file){
+ if(!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error('Use uma imagem PNG, JPEG ou WebP.');
+ if(file.size>8*1024*1024)throw Error('Cada foto pode ter no máximo 8 MB.');
+ const source=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Não foi possível ler a foto.'));reader.readAsDataURL(file)});
+ const image=await new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(Error('A imagem não pôde ser aberta.'));img.src=source});
+ const scale=Math.min(1,1600/Math.max(image.naturalWidth,image.naturalHeight));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ const ctx=canvas.getContext('2d');if(!ctx)throw Error('Não foi possível preparar a imagem.');ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ return {name:file.name.slice(0,120),mime_type:'image/jpeg',data_url:canvas.toDataURL('image/jpeg',0.82)};
+}
+for(const id of ['chatPhotoInput','companionPhotoInput'])$(id)?.addEventListener('change',async event=>{const files=[...(event.target.files||[])];event.target.value='';if(pendingChatImages.length+files.length>4){toast('Envie no máximo 4 fotos por mensagem.');return}for(const file of files){try{pendingChatImages.push(await prepareChatImage(file))}catch(error){toast(error.message)}}renderChatImagePreviews()});
+async function talk(message,target='chat',attachments=[]){
+ if(working||(!message.trim()&&!attachments.length))return;
+ const text=message.trim()||'Analise a imagem anexada e descreva o que consegue identificar.';$('prompt').value='';$('companionPrompt').value='';
+ if(target==='companion'&&liveSession&&!attachments.length){
   setBusy(true);
   try{
    await liveSession.send({event_type:'input',text});
@@ -3394,7 +3408,7 @@ async function talk(message,target='chat'){
   if(target==='chat'&&/(pesquis|na internet|notícias|noticias|atualiz|preço|preco|fonte|link|hoje|agora)/i.test(text)){
    try{const sr=await fetch('/api/search?q='+encodeURIComponent(text),{headers:{'Accept':'application/json'},cache:'no-store'});const sd=await readApiJson(sr,'Pesquisa online');research=(sd.results||[]).map(x=>x.title+' | '+x.snippet+' | '+x.url)}catch{research=[]}
   }
-  const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({message:text,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
+  const response=await fetch('/api/chat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',...privateAuthHeaders()},body:JSON.stringify({message:text,attachments,provider:$('provider').value,character_id:activeCharacter()?.id||'alex-core-default',history:history.slice(-17,-1),persona:[persona,activeCharacter()?'Personagem ativo: '+activeCharacter().name+'\\nDescrição: '+activeCharacter().description+'\\nPersonalidade e instruções: '+activeCharacter().personality:''].filter(Boolean).join('\\n\\n'),knowledge:[...(memory?[memory]:[]),...research,...actionKnowledge]})});
   const data=await readApiJson(response,'Conversa com o ALEX CORE');
   const answer=String(data.reply||'O provedor não retornou texto.');
   const visibleAnswer=formatChatDisplay(answer,data,text);
@@ -3406,7 +3420,7 @@ async function talk(message,target='chat'){
  }catch(e){const msg=e.message||'Falha de conexão';if(target==='chat')pending.textContent=msg;else{$('speech').textContent=msg;$('mood').textContent='● Aguardando'}}
  finally{setBusy(false);$('portrait').classList.remove('talking');if(target==='companion')$('mood').textContent='● Tranquila';if(accessPassword)requestStatus().then(()=>{if(pendingProtectedPage){const destination=pendingProtectedPage;pendingProtectedPage='';showPage(destination)}}).catch(expireAdminSession)}
 }
-$('chatForm').addEventListener('submit',e=>{e.preventDefault();talk($('prompt').value,'chat')});$('companionForm').addEventListener('submit',e=>{e.preventDefault();talk($('companionPrompt').value,'companion')});
+$('chatForm').addEventListener('submit',e=>{e.preventDefault();const images=pendingChatImages.slice();pendingChatImages=[];renderChatImagePreviews();talk($('prompt').value,'chat',images)});$('companionForm').addEventListener('submit',e=>{e.preventDefault();const images=pendingChatImages.slice();pendingChatImages=[];renderChatImagePreviews();talk($('companionPrompt').value,'companion',images)});
 async function speakWithBrowser(text){
  if(!('speechSynthesis'in window)||!('SpeechSynthesisUtterance'in window))return false;
  try{

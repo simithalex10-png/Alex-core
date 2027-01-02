@@ -1,4 +1,5 @@
 import io
+import base64
 import json
 import os
 import unittest
@@ -198,6 +199,36 @@ class GeminiProviderTests(unittest.TestCase):
     def test_missing_user_message_is_rejected(self):
         with self.assertRaises(gemini.GeminiProviderError) as ctx:
             gemini.convert_messages([{"role": "system", "content": "somente instrução"}])
+        self.assertEqual(ctx.exception.category, "malformed_request")
+
+    def test_convert_messages_preserves_inline_image(self):
+        encoded = base64.b64encode(b"fake-image-bytes").decode("ascii")
+        payload = gemini.convert_messages([{
+            "role": "user",
+            "content": [
+                {"type": "text", "text": "Descreva esta foto."},
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + encoded}},
+            ],
+        }])
+        parts = payload["contents"][0]["parts"]
+        self.assertEqual(parts[0], {"text": "Descreva esta foto."})
+        self.assertEqual(parts[1]["inline_data"]["mime_type"], "image/jpeg")
+        self.assertEqual(parts[1]["inline_data"]["data"], encoded)
+
+    def test_convert_messages_rejects_invalid_image_data_url(self):
+        with self.assertRaises(gemini.GeminiProviderError) as ctx:
+            gemini.convert_messages([{
+                "role": "user",
+                "content": [{"type": "image_url", "image_url": {"url": "https://example.test/image.jpg"}}],
+            }])
+        self.assertEqual(ctx.exception.category, "malformed_request")
+
+    def test_convert_messages_rejects_corrupt_image_base64(self):
+        with self.assertRaises(gemini.GeminiProviderError) as ctx:
+            gemini.convert_messages([{
+                "role": "user",
+                "content": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,%%%invalid%%%"} }],
+            }])
         self.assertEqual(ctx.exception.category, "malformed_request")
 
 

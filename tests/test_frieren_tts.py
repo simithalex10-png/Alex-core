@@ -69,6 +69,7 @@ class FrierenTtsTests(unittest.TestCase):
             "https://aiplatform.googleapis.com/v1/projects/alex-core-prod/locations/global/publishers/google/models/gemini-3.8-flash-tts:generateContent",
         )
         self.assertEqual(request.call_args.args[1], "oauth-token")
+        self.assertEqual(request.call_args.kwargs["timeout"], 25)
         self.assertEqual(request.call_args.kwargs["payload"]["generationConfig"]["responseModalities"], ["AUDIO"])
         fallback.assert_not_called()
 

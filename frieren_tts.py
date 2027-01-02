@@ -323,6 +323,7 @@ def _request(text, voice=None):
             _vertex_endpoint(project, location, _model_name()),
             token,
             payload=build_tts_payload(text, voice),
+            timeout=25,
         )
     except SpeechSynthesisError as exc:
         vertex_error = exc
@@ -335,6 +336,7 @@ def _request(text, voice=None):
             _gemini_api_endpoint(_fallback_model_name()),
             api_key,
             payload=fallback_payload,
+            timeout=30,
         )
         result["_alex_tts_provider"] = "gemini-api-fallback"
         return result
