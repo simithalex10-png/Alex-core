@@ -1,17 +1,10 @@
 """Validação de planos multiagente e dependências DAG do ALEX CORE."""
 import json
 
-AGENT_IDS = {"frieren", "researcher", "developer", "analyst", "creative", "auditor"}
-TOOL_OWNERS = {
-    "search_web": "researcher", "search_memory": "analyst",
-    "task_history": "analyst", "compare_tasks": "analyst",
-    "github_list_files": "developer", "github_read_file": "developer",
-    "github_create_branch": "developer", "github_commit_file": "developer",
-    "github_open_pull_request": "developer", "github_check_ci": "developer",
-    "github_ci_details": "developer",
-    "draft_code_change": "developer", "analyze_text_file": "analyst",
-    "generate_report": "analyst", "creative_ideation": "creative", "plan_task": "frieren",
-}
+from agent_collaboration import AGENT_IDS, TOOL_AGENT, allowed_tool
+
+# Mapa do especialista padrão, mantido para compatibilidade com consumidores existentes.
+TOOL_OWNERS = dict(TOOL_AGENT)
 
 def validate_plan_steps(steps, max_steps=8):
     """Valida especialistas, ferramentas, dependências e ciclos antes de persistir."""
@@ -31,7 +24,7 @@ def validate_plan_steps(steps, max_steps=8):
         key = keys[i-1]
         tool = str(step.get("tool") or "")
         agent = str(step.get("agent_id") or TOOL_OWNERS.get(tool, "frieren"))
-        if agent not in AGENT_IDS or TOOL_OWNERS.get(tool) != agent:
+        if agent not in AGENT_IDS or not allowed_tool(agent, tool):
             raise ValueError("Especialista não autorizado para a ferramenta da subtarefa.")
         args = step.get("arguments")
         validate_tool_arguments(tool, args)

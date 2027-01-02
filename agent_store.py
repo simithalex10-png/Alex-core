@@ -137,24 +137,23 @@ def ensure_schema():
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
                 WHERE status='running' AND owner_id=%s AND task_id IN
                 (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""", (OWNER,OWNER))
-            cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
-                VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
-                ON CONFLICT(owner_id,id) DO NOTHING""",
-                ("frieren", OWNER, "Frieren", "primary_agent",
-                 "Maga élfica fictícia, calma, observadora, curiosa e gentil. Personalidade simulada e persistente.",
-                 json.dumps({"avatar":"frieren-default","autonomy":"approval_gated"})))
-            specialists = [
-                ("researcher","Pesquisador","research","Curioso, metódico e orientado a fontes verificáveis."),
-                ("developer","Desenvolvedor","engineering","Cuidadoso com código, testes e alterações pequenas."),
-                ("analyst","Analista","analysis","Objetivo, quantitativo e atento a evidências."),
-                ("creative","Creative","creative","Imaginativo, estruturado e fiel ao briefing; distingue propostas de fatos."),
-                ("auditor","Auditor","security","Cético, rigoroso e focado em riscos e conformidade."),
-            ]
-            for agent_id,name,role,personality in specialists:
+            from agent_collaboration import AGENTS, LEGACY_AGENT_ALIASES
+            for agent_id, profile in AGENTS.items():
                 cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
                     VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
                     ON CONFLICT(owner_id,id) DO NOTHING""",
-                    (agent_id,OWNER,name,role,personality,json.dumps({"autonomy":"approval_gated"})))
+                    (agent_id, OWNER, profile["name"], profile["role"],
+                     profile["personality"],
+                     json.dumps({"autonomy":"approval_gated","tools":profile["tools"]}, ensure_ascii=False)))
+            # Atualiza apenas a personalidade padrão antiga da Frieren; personalizações do admin são preservadas.
+            cur.execute("""UPDATE alex_agents SET role='coordinator',personality=%s,updated_at=NOW()
+                WHERE owner_id=%s AND id='frieren' AND personality LIKE 'Maga élfica fictícia%'""",
+                (AGENTS["frieren"]["personality"], OWNER))
+            legacy_ids = list(LEGACY_AGENT_ALIASES)
+            if legacy_ids:
+                # Mantém perfis e histórico antigos para compatibilidade, sem apagar dados.
+                cur.execute("""UPDATE alex_agents SET status='inactive',updated_at=NOW()
+                    WHERE owner_id=%s AND id=ANY(%s)""", (OWNER, legacy_ids))
         _READY = True
 
 
@@ -404,11 +403,15 @@ def fail_task(task_id, message, actor="system"):
 def record_agent_review(task_id, cycle, step_key, reviewer_agent_id, review_type, decision, content):
     """Persiste revisão idempotente e impede o agente avaliado de assinar sua própria auditoria."""
     ensure_schema()
-    reviewer = str(reviewer_agent_id)[:80]
+    from agent_collaboration import AGENT_IDS, LEGACY_AGENT_ALIASES, resolve_agent_id
+    reviewer_raw = str(reviewer_agent_id)[:80]
+    if reviewer_raw not in set(AGENT_IDS) | set(LEGACY_AGENT_ALIASES):
+        raise ValueError("Revisor inválido.")
+    reviewer = resolve_agent_id(reviewer_raw)
     kind = str(review_type)[:40]
-    if kind == "audit" and reviewer != "auditor":
-        raise PermissionError("Somente o Auditor pode registrar uma auditoria.")
-    if kind == "step" and reviewer not in ("researcher","developer","analyst","creative","auditor","frieren"):
+    if kind == "audit" and reviewer != "security":
+        raise PermissionError("Somente Security pode registrar uma auditoria.")
+    if kind == "step" and reviewer not in AGENT_IDS:
         raise ValueError("Revisor inválido.")
     if decision not in ("reviewed","approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
         raise ValueError("Decisão de revisão inválida.")
@@ -431,7 +434,7 @@ def hold_task_for_audit(task_id, reason):
         if cur.rowcount:
             cur.execute("UPDATE alex_agent_runs SET status='paused' WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','completed')",(OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-                VALUES(%s,%s,'auditor','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
+                VALUES(%s,%s,'security','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
 
 
@@ -443,7 +446,7 @@ def reject_task_after_audit(task_id, reason):
         if cur.rowcount:
             cur.execute("UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','paused','completed')",(str(reason)[:1000],OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-                VALUES(%s,%s,'auditor','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
+                VALUES(%s,%s,'security','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
 
 
@@ -530,7 +533,7 @@ def list_agents():
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,name,role,personality,status,config,created_at,updated_at
-            FROM alex_agents WHERE owner_id=%s ORDER BY created_at""", (OWNER,))
+            FROM alex_agents WHERE owner_id=%s AND status='active' ORDER BY created_at""", (OWNER,))
         return cur.fetchall()
 
 
