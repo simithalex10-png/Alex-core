@@ -40,12 +40,12 @@ Papéis:
 - architect: arquitetura, dependências e decisões técnicas.
 - backend: Python, APIs, autenticação e integrações.
 - frontend: HTML, CSS, JavaScript, acessibilidade e experiência mobile.
-- database: PostgreSQL, integridade, migrações e recuperação.
+- database (Database): PostgreSQL, integridade, migrações e recuperação.
 - mcp: protocolos MCP, schemas, gateway e conectores.
 - security: autenticação, autorização, isolamento e auditoria.
 - quality: procedimentos, auditorias, checklists e planos de ação.
 - analytics: indicadores, tendências e relatórios.
-- qa_devops: testes, CI, observabilidade e validação de publicação.
+- qa_devops (QA/DevOps): testes, CI, observabilidade e validação de publicação.
 Escolha especialistas conforme suas funções. Use dependências somente quando necessárias.
 Não delegue uma ferramenta a um especialista sem permissão. Cada argumento deve vir do objetivo,
 sem inventar evidência. Faça subtarefas independentes quando puderem rodar em paralelo.
