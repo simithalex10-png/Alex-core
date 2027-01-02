@@ -60,7 +60,6 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             patch("agent_store._task", return_value=task_snapshot),
         ):
             result = agent_store._advance_task_unlocked("task-1", actor="worker")
-            result = agent_store._advance_task_unlocked("task-1", actor="worker")
 
         self.assertEqual(result["executed_step_key"], "step-b")
         self.assertFalse(any("COUNT(*) AS active" in sql for sql in first.statements))
