@@ -173,5 +173,44 @@ class WorkerTests(unittest.TestCase):
         remote.assert_not_called()
 
 
+    @patch("agent_worker._final_report", return_value=("Relatório com evidências.", "ALEX CORE (local)"))
+    @patch("agent_worker.agent_store.record_agent_final", return_value=True)
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.record_agent_message")
+    @patch("agent_worker.agent_store.record_agent_review", return_value=True)
+    @patch("agent_worker._model_review", return_value=("A etapa foi revisada.", "gemini-test"))
+    @patch("agent_worker.agent_store.list_agent_reviews")
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", return_value=(json.dumps({
+        "decision": "complete", "reason": "Todas as evidências foram verificadas.",
+        "evidence_gaps": [], "findings": ["Etapa revisada."]
+    }), "gemini-test"))
+    def test_audit_recovers_missing_specialist_review_before_final_verdict(
+        self, remote, ci_gate, list_reviews, model_review, record_review,
+        record_message, activity, record_final, final_report
+    ):
+        task = self.task("completed")
+        list_reviews.side_effect = [[], [{"review_type": "step", "step_key": "research"}]]
+        result = agent_worker._audit_and_finish(task)
+        self.assertEqual(result, {"status": "completed", "audit": "approved"})
+        model_review.assert_called_once_with(task, task["steps"][0])
+        record_review.assert_called_once()
+        remote.assert_called_once()
+        record_final.assert_called_once_with("task-1", "Relatório com evidências.")
+
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker._model_review", side_effect=RuntimeError("provider offline"))
+    @patch("agent_worker.agent_store.list_agent_reviews", return_value=[])
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", side_effect=AssertionError("auditoria não pode ocorrer sem revisão"))
+    def test_audit_waits_when_specialist_review_cannot_be_persisted(
+        self, remote, ci_gate, list_reviews, model_review, activity
+    ):
+        result = agent_worker._audit_and_finish(self.task("completed"))
+        self.assertEqual(result, {"status": "waiting_reviews", "reason": "step_review_unavailable"})
+        remote.assert_not_called()
+        self.assertTrue(any(call.args[2] == "review_waiting" for call in activity.call_args_list))
+
+
 if __name__=="__main__":
     unittest.main()
