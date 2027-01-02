@@ -15,6 +15,8 @@ ALLOWED_TASK_STATUSES = {
 TOOLS = [
     {"name": "alex_status", "description": "Verifica disponibilidade básica do ALEX CORE e do worker de agentes, sem revelar segredos.",
      "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
+    {"name": "list_agents", "description": "Lista os dez perfis operacionais configurados no ALEX CORE, sem expor memórias, instruções internas ou segredos.",
+     "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}},
     {"name": "list_tasks", "description": "Lista tarefas recentes do ALEX CORE. Não retorna segredos nem conteúdo privado de conversas.",
      "inputSchema": {"type": "object", "properties": {"status": {"type": "string", "enum": sorted(ALLOWED_TASK_STATUSES)}}, "additionalProperties": False}},
     {"name": "get_task", "description": "Consulta uma tarefa específica e suas etapas, sem permitir alterações.",
@@ -55,6 +57,15 @@ def _call_tool(name, args):
         import agent_worker
         return {"service": "ALEX CORE", "status": "available", "database_configured": bool(os.environ.get("DATABASE_URL", "").strip()),
                 "worker_running": agent_worker.RUNNING.is_set(), "worker_paused": agent_worker.PAUSED.is_set()}
+    if name == "list_agents":
+        if args:
+            raise ValueError("Esta ferramenta não aceita parâmetros.")
+        from agent_collaboration import AGENTS
+        return {"agents": [
+            {"id": agent_id, "name": profile["name"], "role": profile["role"],
+             "status": "configured", "tool_count": len(profile.get("tools") or [])}
+            for agent_id, profile in AGENTS.items()
+        ]}
     if name == "list_tasks":
         if set(args) - {"status"}:
             raise ValueError("Parâmetro não permitido.")
