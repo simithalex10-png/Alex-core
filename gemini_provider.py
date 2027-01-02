@@ -56,17 +56,44 @@ def convert_messages(messages):
             continue
         role = str(item.get("role", "user")).lower()
         content = item.get("content", "")
+        parts = []
         if isinstance(content, list):
-            content = "".join(str(part.get("text", "")) for part in content if isinstance(part, dict))
-        content = str(content or "").strip()
-        if not content:
-            continue
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text" and isinstance(part.get("text"), str):
+                    text_value = part["text"].strip()
+                    if text_value:
+                        parts.append({"text": text_value})
+                elif part.get("type") == "image_url":
+                    image_url = part.get("image_url", {})
+                    url = image_url.get("url", "") if isinstance(image_url, dict) else ""
+                    match = re.fullmatch(r"data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)", str(url))
+                    if not match:
+                        raise GeminiProviderError("malformed_request", "O anexo de imagem possui formato inválido ou não suportado.")
+                    mime_type, encoded = match.groups()
+                    if len(encoded) > 3_200_000:
+                        raise GeminiProviderError("malformed_request", "A imagem anexada excede o limite permitido.")
+                    try:
+                        raw = base64.b64decode(encoded, validate=True)
+                    except (ValueError, base64.binascii.Error):
+                        raise GeminiProviderError("malformed_request", "O conteúdo da imagem anexada está corrompido.") from None
+                    if not raw or len(raw) > 2_400_000:
+                        raise GeminiProviderError("malformed_request", "A imagem anexada excede o limite permitido.")
+                    parts.append({"inline_data": {"mime_type": mime_type, "data": encoded}})
+            if not parts:
+                continue
+        else:
+            text_value = str(content or "").strip()
+            if not text_value:
+                continue
+            parts = [{"text": text_value}]
         if role == "system":
-            system_parts.append(content)
+            system_parts.extend(part["text"] for part in parts if "text" in part)
         elif role in ("assistant", "model"):
-            contents.append({"role": "model", "parts": [{"text": content}]})
+            contents.append({"role": "model", "parts": parts})
         elif role in ("user", "function"):
-            contents.append({"role": "user", "parts": [{"text": content}]})
+            contents.append({"role": "user", "parts": parts})
     if not contents:
         raise GeminiProviderError("malformed_request", "A solicitação não contém mensagem de usuário válida.")
     payload = {"contents": contents, "generationConfig": {"maxOutputTokens": int(os.environ.get("GEMINI_MAX_OUTPUT_TOKENS", "2048"))}}
