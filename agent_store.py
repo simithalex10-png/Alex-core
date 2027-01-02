@@ -137,24 +137,19 @@ def ensure_schema():
             cur.execute("""UPDATE alex_agent_runs SET status='queued',finished_at=NULL
                 WHERE status='running' AND owner_id=%s AND task_id IN
                 (SELECT id FROM alex_agent_tasks WHERE owner_id=%s AND status='approved')""", (OWNER,OWNER))
-            cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
-                VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
-                ON CONFLICT(owner_id,id) DO NOTHING""",
-                ("frieren", OWNER, "Frieren", "primary_agent",
-                 "Maga élfica fictícia, calma, observadora, curiosa e gentil. Personalidade simulada e persistente.",
-                 json.dumps({"avatar":"frieren-default","autonomy":"approval_gated"})))
-            specialists = [
-                ("researcher","Pesquisador","research","Curioso, metódico e orientado a fontes verificáveis."),
-                ("developer","Desenvolvedor","engineering","Cuidadoso com código, testes e alterações pequenas."),
-                ("analyst","Analista","analysis","Objetivo, quantitativo e atento a evidências."),
-                ("creative","Creative","creative","Imaginativo, estruturado e fiel ao briefing; distingue propostas de fatos."),
-                ("auditor","Auditor","security","Cético, rigoroso e focado em riscos e conformidade."),
-            ]
-            for agent_id,name,role,personality in specialists:
+            from agent_collaboration import AGENTS, LEGACY_AGENT_ALIASES
+            for agent_id, profile in AGENTS.items():
                 cur.execute("""INSERT INTO alex_agents(id,owner_id,name,role,personality,status,config)
                     VALUES(%s,%s,%s,%s,%s,'active',%s::jsonb)
                     ON CONFLICT(owner_id,id) DO NOTHING""",
-                    (agent_id,OWNER,name,role,personality,json.dumps({"autonomy":"approval_gated"})))
+                    (agent_id, OWNER, profile["name"], profile["role"],
+                     profile["personality"],
+                     json.dumps({"autonomy":"approval_gated","tools":profile["tools"]}, ensure_ascii=False)))
+            legacy_ids = list(LEGACY_AGENT_ALIASES)
+            if legacy_ids:
+                # Mantém perfis e histórico antigos para compatibilidade, sem apagar dados.
+                cur.execute("""UPDATE alex_agents SET status='inactive',updated_at=NOW()
+                    WHERE owner_id=%s AND id=ANY(%s)""", (OWNER, legacy_ids))
         _READY = True
 
 
@@ -530,7 +525,7 @@ def list_agents():
     ensure_schema()
     with _connect() as conn, conn.cursor() as cur:
         cur.execute("""SELECT id,name,role,personality,status,config,created_at,updated_at
-            FROM alex_agents WHERE owner_id=%s ORDER BY created_at""", (OWNER,))
+            FROM alex_agents WHERE owner_id=%s AND status='active' ORDER BY created_at""", (OWNER,))
         return cur.fetchall()
 
 
