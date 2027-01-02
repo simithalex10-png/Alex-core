@@ -46,6 +46,32 @@ class MuseMCPTests(unittest.TestCase):
         self.assertEqual(body["result"]["serverInfo"]["name"], "alex-core-muse-bridge")
         self.assertTrue(body["result"]["capabilities"]["tools"])
 
+    def test_jsonrpc_notifications_are_processed_without_responses(self):
+        for method, params in (
+            ("ping", None),
+            ("tools/list", None),
+            ("tools/call", {"name": "list_agents", "arguments": {}}),
+        ):
+            payload = {"jsonrpc": "2.0", "method": method}
+            if params is not None:
+                payload["params"] = params
+            with self.subTest(method=method):
+                if method == "tools/call":
+                    with patch("alex_muse_mcp._call_tool", return_value={"agents": []}) as call:
+                        status, body = alex_muse_mcp.handle(payload, "Bearer test-secret")
+                    call.assert_called_once_with("list_agents", {})
+                else:
+                    status, body = alex_muse_mcp.handle(payload, "Bearer test-secret")
+                self.assertEqual(status, 202)
+                self.assertIsNone(body)
+
+    def test_unknown_jsonrpc_notification_has_no_response(self):
+        status, body = alex_muse_mcp.handle(
+            {"jsonrpc": "2.0", "method": "unknown/notification"},
+            "Bearer test-secret")
+        self.assertEqual(status, 202)
+        self.assertIsNone(body)
+
     def test_initialize_requires_protocol_version(self):
         status, body = alex_muse_mcp.handle(
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
