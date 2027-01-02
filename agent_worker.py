@@ -201,8 +201,9 @@ def process_task_once(task_id):
     if not task:
         return {"status":"missing"}
     completed=[step for step in task.get("steps",[]) if step.get("status")=="completed"]
-    if completed:
-        step=completed[-1]
+    executed_key = task.get("executed_step_key")
+    step = next((item for item in completed if item.get("step_key") == executed_key), None) if executed_key else (completed[-1] if completed else None)
+    if step:
         reviews=agent_store.list_agent_reviews(task_id,100)
         already=any(r.get("review_type")=="step" and r.get("step_key")==step.get("step_key") for r in reviews)
         if not already:
@@ -236,8 +237,12 @@ def run_worker(poll_seconds=None):
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
     poll = float(poll_seconds if poll_seconds is not None else os.getenv("AGENT_WORKER_POLL_SECONDS", "3"))
     poll = max(1.0, min(30.0, poll))
-    # Render Free permanece conservador por padrão; no máximo duas tarefas em paralelo.
+    # Render Free permanece conservador por padrão. Em planos/ambientes compatíveis,
+    # a concorrência por missão pode ser habilitada explicitamente via ambiente.
     concurrency = max(1, min(2, int(os.getenv("AGENT_MAX_CONCURRENCY", "1"))))
+    max_parallel_steps_per_task = max(
+        1, min(concurrency, int(os.getenv("AGENT_MAX_PARALLEL_STEPS_PER_TASK", str(concurrency))))
+    )
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
@@ -277,24 +282,32 @@ def run_worker(poll_seconds=None):
                         schema_ready_logged = True
                     slots = concurrency - len(in_flight)
                     if slots > 0 and not STOP.is_set():
-                        candidates = agent_store.list_runnable_tasks(limit=5)
-                        active_ids = set(in_flight.values())
-                        for task_id in candidates:
-                            if slots <= 0:
+                        active_counts = {}
+                        for active_task_id in in_flight.values():
+                            active_counts[active_task_id] = active_counts.get(active_task_id, 0) + 1
+                        # Consulta novamente após cada claim: uma missão pode fornecer várias
+                        # etapas independentes, limitadas pela concorrência configurada.
+                        while slots > 0 and not STOP.is_set():
+                            candidates = agent_store.list_runnable_tasks(limit=5)
+                            scheduled = False
+                            for task_id in candidates:
+                                if active_counts.get(task_id, 0) >= max_parallel_steps_per_task:
+                                    continue
+                                in_flight[pool.submit(process_task_once, task_id)] = task_id
+                                active_counts[task_id] = active_counts.get(task_id, 0) + 1
+                                slots -= 1
+                                scheduled = True
                                 break
-                            if task_id in active_ids:
-                                continue
-                            in_flight[pool.submit(process_task_once, task_id)] = task_id
-                            active_ids.add(task_id)
-                            slots -= 1
+                            if not scheduled:
+                                break
                         if slots > 0 and not STOP.is_set():
                             for task_id in agent_store.list_pending_audit_tasks(limit=3):
                                 if slots <= 0:
                                     break
-                                if task_id in active_ids:
+                                if active_counts.get(task_id, 0):
                                     continue
                                 in_flight[pool.submit(process_audit_once, task_id)] = task_id
-                                active_ids.add(task_id)
+                                active_counts[task_id] = 1
                                 slots -= 1
                     if not in_flight:
                         STOP.wait(poll)
