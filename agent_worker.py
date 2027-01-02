@@ -150,10 +150,10 @@ def _audit_and_finish(task):
             audit_raw,audit_model=remote_chat("gemini",build_audit_messages(task))
             completed_keys=[str(s.get("step_key") or "") for s in task.get("steps",[]) if s.get("status")=="completed"]
             audit=parse_audit_decision(audit_raw,completed_keys)
-            agent_store.record_agent_review(task_id,cycle,"__mission__","auditor","audit",audit["decision"],{**audit,"model":audit_model})
-            agent_store.record_agent_message(task_id,"auditor","frieren","review",
+            agent_store.record_agent_review(task_id,cycle,"__mission__","security","audit",audit["decision"],{**audit,"model":audit_model})
+            agent_store.record_agent_message(task_id,"security","frieren","review",
                 "Auditoria do ciclo "+str(cycle)+": "+json.dumps(audit,ensure_ascii=False)[:3000])
-            agent_store.record_activity(task_id,"auditor","mission_audited",
+            agent_store.record_activity(task_id,"security","mission_audited",
                 "Modelo "+audit_model+"; decisão "+audit["decision"]+": "+audit["reason"])
     except Exception as exc:
         agent_store.hold_task_for_audit(task_id,"Auditoria independente indisponível ou inválida: "+type(exc).__name__)
@@ -180,7 +180,7 @@ def _audit_and_finish(task):
                 agent_store.hold_task_for_audit(task_id,"Frieren não encontrou subtarefas seguras para resolver as lacunas.")
                 return {"status":"paused","reason":"no_safe_replan"}
             outcome=agent_store.append_replan(task_id,steps,audit["reason"],max_cycles=3)
-            agent_store.record_agent_message(task_id,"frieren","auditor","handoff",
+            agent_store.record_agent_message(task_id,"frieren","security","handoff",
                 "Novo plano do ciclo "+str(outcome["cycle"])+" usando "+model+": "+str(outcome["added"])+" subtarefas.")
             return {"status":"approved","replanned":outcome}
         except Exception as exc:
