@@ -53,10 +53,13 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         ])
         second = Cursor([{"status": "running"}, {"total": 3, "done": 1}])
         task_snapshot = {"id": "task-1", "status": "running", "steps": []}
-        with patch("agent_store.ensure_schema"), \\
-             patch("agent_store._connect", side_effect=[Connection(first), Connection(second)]), \\
-             patch("agent_tools.run_tool", return_value={"ok": True}), \\
-             patch("agent_store._task", return_value=task_snapshot):
+        with (
+            patch("agent_store.ensure_schema"),
+            patch("agent_store._connect", side_effect=[Connection(first), Connection(second)]),
+            patch("agent_tools.run_tool", return_value={"ok": True}),
+            patch("agent_store._task", return_value=task_snapshot),
+        ):
+            result = agent_store._advance_task_unlocked("task-1", actor="worker")
             result = agent_store._advance_task_unlocked("task-1", actor="worker")
 
         self.assertEqual(result["executed_step_key"], "step-b")
