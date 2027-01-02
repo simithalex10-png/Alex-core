@@ -65,6 +65,7 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         self.assertFalse(any("COUNT(*) AS active" in sql for sql in first.statements))
         claim_sql = next(sql for sql in first.statements if "SELECT s.id,s.step_key" in sql)
         self.assertIn("FOR UPDATE SKIP LOCKED", claim_sql)
+        self.assertIn("s.next_attempt_at IS NULL OR s.next_attempt_at<=NOW()", claim_sql)
 
     def test_runnable_queue_retries_only_postgres_deadlocks(self):
         class Deadlock(Exception):
