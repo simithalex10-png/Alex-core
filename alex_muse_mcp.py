@@ -125,29 +125,35 @@ def handle(payload, authorization_header, origin_header=None):
         return 400, {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Solicitação JSON-RPC inválida."}}
     method = payload["method"]
     request_id = payload.get("id")
+    is_notification = "id" not in payload
     if method == "notifications/initialized":
         return 202, None
     if method == "initialize":
         params = payload.get("params")
         if not isinstance(params, dict) or not isinstance(params.get("protocolVersion"), str):
             return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros de inicialização inválidos."}}
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
+        response = {"jsonrpc": "2.0", "id": request_id, "result": {
             "protocolVersion": PROTOCOL_VERSION, "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "alex-core-muse-bridge", "version": "1.0.1"}}}
+        return (202, None) if is_notification else (200, response)
     if method == "ping":
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {}}
+        return (202, None) if is_notification else (200, {"jsonrpc": "2.0", "id": request_id, "result": {}})
     if method == "tools/list":
-        return 200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}}
+        return (202, None) if is_notification else (200, {"jsonrpc": "2.0", "id": request_id, "result": {"tools": TOOLS}})
     if method == "tools/call":
         params = payload.get("params")
         if not isinstance(params, dict):
             return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32602, "message": "Parâmetros da ferramenta inválidos."}}
         try:
             result = _call_tool(str(params.get("name") or ""), params.get("arguments", {}))
+            if is_notification:
+                return 202, None
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": _tool_result(result)}
         except Exception as exc:
+            if is_notification:
+                return 202, None
             return 200, {"jsonrpc": "2.0", "id": request_id, "result": {
                 "isError": True, "content": [{"type": "text", "text": str(exc)[:500]}]}}
-    if request_id is None:
+    if is_notification:
         return 202, None
     return 200, {"jsonrpc": "2.0", "id": request_id, "error": {"code": -32601, "message": "Método não suportado."}}
