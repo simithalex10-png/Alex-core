@@ -399,11 +399,15 @@ def fail_task(task_id, message, actor="system"):
 def record_agent_review(task_id, cycle, step_key, reviewer_agent_id, review_type, decision, content):
     """Persiste revisão idempotente e impede o agente avaliado de assinar sua própria auditoria."""
     ensure_schema()
-    reviewer = str(reviewer_agent_id)[:80]
+    from agent_collaboration import AGENT_IDS, LEGACY_AGENT_ALIASES, resolve_agent_id
+    reviewer_raw = str(reviewer_agent_id)[:80]
+    if reviewer_raw not in set(AGENT_IDS) | set(LEGACY_AGENT_ALIASES):
+        raise ValueError("Revisor inválido.")
+    reviewer = resolve_agent_id(reviewer_raw)
     kind = str(review_type)[:40]
-    if kind == "audit" and reviewer != "auditor":
-        raise PermissionError("Somente o Auditor pode registrar uma auditoria.")
-    if kind == "step" and reviewer not in ("researcher","developer","analyst","creative","auditor","frieren"):
+    if kind == "audit" and reviewer != "security":
+        raise PermissionError("Somente Security pode registrar uma auditoria.")
+    if kind == "step" and reviewer not in AGENT_IDS:
         raise ValueError("Revisor inválido.")
     if decision not in ("reviewed","approved","approved_with_notes","rejected","awaiting_evidence","complete","replan","reject"):
         raise ValueError("Decisão de revisão inválida.")
