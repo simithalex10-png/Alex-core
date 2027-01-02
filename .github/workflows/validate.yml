@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feat/gpu-hybrid-zero-cost, feat/gpu-worker-runtime]
   pull_request:
-    branches: [main]
+    branches: [main, 'autopilot/**']
 
 permissions:
   contents: read
