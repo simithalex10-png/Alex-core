@@ -57,9 +57,22 @@ class MuseMCPTests(unittest.TestCase):
         status, body = self.request("tools/list")
         self.assertEqual(status, 200)
         names = {tool["name"] for tool in body["result"]["tools"]}
-        self.assertEqual(names, {"alex_status", "list_tasks", "get_task", "submit_task"})
+        self.assertEqual(names, {"alex_status", "list_agents", "list_tasks", "get_task", "submit_task"})
         self.assertNotIn("deploy", names)
         self.assertNotIn("shell", names)
+
+    def test_list_agents_exposes_only_safe_profile_metadata(self):
+        from agent_collaboration import AGENTS
+        status, body = self.request("tools/call", {"name": "list_agents", "arguments": {}})
+        self.assertEqual(status, 200)
+        payload = body["result"]["content"][0]["text"]
+        import json
+        agents = json.loads(payload)["agents"]
+        self.assertEqual({item["id"] for item in agents}, set(AGENTS))
+        self.assertEqual(len(agents), 10)
+        for item in agents:
+            self.assertEqual(set(item), {"id", "name", "role", "status", "tool_count"})
+            self.assertEqual(item["status"], "configured")
 
     def test_task_reads_only_expose_operational_metadata(self):
         sensitive = {
