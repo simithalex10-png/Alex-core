@@ -129,7 +129,7 @@ class SuiteGapsHttpSecurityTests(unittest.TestCase):
         connection = http.client.HTTPConnection(self.host, self.port, timeout=5)
         connection.putrequest("POST", "/api/chat")
         connection.putheader("Content-Type", "application/json")
-        connection.putheader("Content-Length", str(servidor.MAX_BODY + 1))
+        connection.putheader("Content-Length", str(servidor.MAX_UPLOAD_BODY + 1))
         connection.endheaders()
         connection.send(b"{}")
         response = connection.getresponse()
