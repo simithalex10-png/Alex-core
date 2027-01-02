@@ -328,7 +328,7 @@ def _advance_task_unlocked(task_id, actor="admin"):
         cur.execute("SELECT status FROM alex_agent_tasks WHERE owner_id=%s AND id=%s FOR UPDATE", (OWNER,task_id))
         current = cur.fetchone()
         if not current or current["status"] not in ("approved","running"):
-            interrupted = "cancelled" if current and current["status"] == "cancelled" else "pending"
+            interrupted = "cancelled" if current and current["status"] in ("cancelled", "failed") else "pending"
             cur.execute("UPDATE alex_agent_steps SET status=%s,updated_at=NOW() WHERE id=%s AND owner_id=%s AND status='running'", (interrupted,step["id"],OWNER))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
                 VALUES(%s,%s,'executor','step_interrupted',%s)""", (task_id,OWNER,"Resultado descartado porque a tarefa foi pausada ou cancelada durante a etapa."))
@@ -399,6 +399,10 @@ def fail_task(task_id, message, actor="system", step_id=None):
                 WHERE owner_id=%s AND id=%s AND status IN ('approved','running')""",(str(message)[:1000],OWNER,task_id))
             cur.execute("""UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s
                 WHERE task_id=%s AND owner_id=%s AND status IN ('queued','running')""",(str(message)[:1000],task_id,OWNER))
+            # Etapas ainda não iniciadas não podem permanecer pendentes em uma missão terminal.
+            # Etapas em execução são encerradas pelo próprio worker ao observar o estado failed.
+            cur.execute("""UPDATE alex_agent_steps SET status='cancelled',updated_at=NOW()
+                WHERE owner_id=%s AND task_id=%s AND status='pending'""",(OWNER,task_id))
             action="failed"
             detail=str(message)[:500]
         cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
