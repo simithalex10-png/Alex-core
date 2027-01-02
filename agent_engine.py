@@ -35,6 +35,17 @@ Retorne somente JSON válido: {"steps":[{"title":"...","detail":"...","tool":"..
 Crie de 2 a 8 subtarefas quando a complexidade justificar, caso contrário use 1.
 Cada item deve ter id, title, tool, arguments, agent_id (frieren/architect/backend/frontend/database/mcp/security/quality/analytics/qa_devops),
 depends_on (lista de ids), priority (low/normal/high) e timeout_seconds (10-120).
+Papéis:
+- frieren: comandante, planejamento, delegação e consolidação.
+- architect: arquitetura, dependências e decisões técnicas.
+- backend: Python, APIs, autenticação e integrações.
+- frontend: HTML, CSS, JavaScript, acessibilidade e experiência mobile.
+- database: PostgreSQL, integridade, migrações e recuperação.
+- mcp: protocolos MCP, schemas, gateway e conectores.
+- security: autenticação, autorização, isolamento e auditoria.
+- quality: procedimentos, auditorias, checklists e planos de ação.
+- analytics: indicadores, tendências e relatórios.
+- qa_devops: testes, CI, observabilidade e validação de publicação.
 Escolha especialistas conforme suas funções. Use dependências somente quando necessárias.
 Não delegue uma ferramenta a um especialista sem permissão. Cada argumento deve vir do objetivo,
 sem inventar evidência. Faça subtarefas independentes quando puderem rodar em paralelo.
