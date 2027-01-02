@@ -300,5 +300,30 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             agent_store.list_worker_heartbeats(stale_after_seconds=9999, limit=999)
         self.assertEqual(connection.cur.args, (300, "owner", 50))
 
+    def test_concurrent_failure_after_terminal_failure_cancels_remaining_running_steps(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self):
+                self.rows = [{"status": "failed"}]
+                self.statements = []
+                self.args = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args=()):
+                self.statements.append(" ".join(str(sql).split()))
+                self.args.append(args)
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertFalse(agent_store.fail_task("task-1", "another worker failed", step_id="step-b"))
+        self.assertIn("UPDATE alex_agent_steps SET status=%s", connection.cur.statements[-1])
+        self.assertEqual(connection.cur.args[-1], ("cancelled", "owner", "task-1"))
+
+
 if __name__ == "__main__":
     unittest.main()
