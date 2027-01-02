@@ -122,6 +122,36 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
             with self.assertRaises(DatabaseError):
                 agent_store.list_runnable_tasks()
             sleep.assert_not_called()
+    def test_terminal_step_failure_cancels_unstarted_steps(self):
+        class Cursor:
+            rowcount = 1
+            def __init__(self):
+                self.rows = [{"status": "running"}, {"id": "failed-step", "attempts": 3}]
+                self.statements = []
+                self.args = []
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def execute(self, sql, args=()):
+                self.statements.append(" ".join(str(sql).split()))
+                self.args.append(args)
+            def fetchone(self): return self.rows.pop(0)
+        class Connection:
+            def __init__(self): self.cur = Cursor()
+            def __enter__(self): return self
+            def __exit__(self, *_args): return False
+            def cursor(self): return self.cur
+        connection = Connection()
+        with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
+            self.assertTrue(agent_store.fail_task("task-1", "permanent failure", step_id="failed-step"))
+        cancellation = next(sql for sql in connection.cur.statements
+                            if "UPDATE alex_agent_steps SET status='cancelled'" in sql)
+        self.assertIn("status='pending'", cancellation)
+        self.assertEqual(connection.cur.args[-1], ("owner", "task-1"))
+
+    def test_worker_discards_results_when_task_has_failed(self):
+        source = __import__("inspect").getsource(agent_store._advance_task_unlocked)
+        self.assertIn('current["status"] in ("cancelled", "failed")', source)
+
     def test_frontend_specialist_can_record_its_own_step_review(self):
         class Cursor:
             rowcount = 1
