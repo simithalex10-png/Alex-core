@@ -43,6 +43,7 @@ import research_core
 import evolution_core
 import knowledge_core
 import knowledge_library
+import logistics_knowledge
 import character_core
 import frieren_persona
 import rpg_runtime
@@ -4689,6 +4690,9 @@ class Handler(BaseHTTPRequestHandler):
                         extra_blocks.append(rpg_context)
             if character_id == "frieren-default":
                 extra_blocks.append(frieren_persona.build_frieren_persona_prompt())
+            logistics_context = logistics_knowledge.build_logistics_context(message)
+            if logistics_context:
+                extra_blocks.append(logistics_context)
             if character_id in agent_tools.PRIVATE_MEMORY_NAMESPACES:
                 self.send_json(403, {"error": "O chat público não pode acessar memórias de ambientes privados."})
                 return
