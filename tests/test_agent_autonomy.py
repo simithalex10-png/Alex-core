@@ -24,11 +24,11 @@ class MissionAuditTests(unittest.TestCase):
             parse_audit_decision("complete", ["research"])
 
     def test_replan_steps_are_validated(self):
-        raw=json.dumps({"steps":[{"id":"verify","title":"Verificar","tool":"search_web","agent_id":"researcher","arguments":{"query":"fonte oficial"},"depends_on":[]}]})
+        raw=json.dumps({"steps":[{"id":"verify","title":"Verificar","tool":"search_web","agent_id":"architect","arguments":{"query":"fonte oficial"},"depends_on":[]}]})
         self.assertEqual(validate_replan_payload(raw)[0]["id"],"verify")
 
     def test_replan_rejects_unknown_tool(self):
-        raw=json.dumps({"steps":[{"id":"bad","title":"Shell","tool":"shell","agent_id":"developer","arguments":{"command":"id"}}]})
+        raw=json.dumps({"steps":[{"id":"bad","title":"Shell","tool":"shell","agent_id":"backend","arguments":{"command":"id"}}]})
         with self.assertRaises(ValueError):
             validate_replan_payload(raw)
 
