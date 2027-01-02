@@ -4792,6 +4792,8 @@ class Handler(BaseHTTPRequestHandler):
             user_content.extend(image_parts)
             messages.append({"role": "user", "content": user_content if image_parts else message})
             selected = str(data.get("provider", "auto")).lower()
+            if image_parts:
+                selected = "gemini"  # Vision multimodal implementada e validada no adaptador Gemini.
             want_stream = bool(data.get("stream"))
             if selected not in ("auto", "local") and selected not in PROVIDERS:
                 self.send_json(400, {"error": "Provedor selecionado inválido."})
