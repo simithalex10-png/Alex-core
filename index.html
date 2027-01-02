@@ -3379,9 +3379,9 @@ async function prepareChatImage(file){
 }
 for(const id of ['chatPhotoInput','companionPhotoInput'])$(id)?.addEventListener('change',async event=>{const files=[...(event.target.files||[])];event.target.value='';if(pendingChatImages.length+files.length>4){toast('Envie no máximo 4 fotos por mensagem.');return}for(const file of files){try{pendingChatImages.push(await prepareChatImage(file))}catch(error){toast(error.message)}}renderChatImagePreviews()});
 async function talk(message,target='chat',attachments=[]){
- if(working||!message.trim())return;
- const text=message.trim();$('prompt').value='';$('companionPrompt').value='';
- if(target==='companion'&&liveSession){
+ if(working||(!message.trim()&&!attachments.length))return;
+ const text=message.trim()||'Analise a imagem anexada e descreva o que consegue identificar.';$('prompt').value='';$('companionPrompt').value='';
+ if(target==='companion'&&liveSession&&!attachments.length){
   setBusy(true);
   try{
    await liveSession.send({event_type:'input',text});
