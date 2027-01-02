@@ -368,7 +368,7 @@ def fail_task(task_id, message, actor="system", step_id=None):
         if not task or task["status"] not in ("approved","running"):
             cur.execute("""UPDATE alex_agent_steps SET status=%s,updated_at=NOW()
                 WHERE owner_id=%s AND task_id=%s AND status='running'""",
-                ("cancelled" if task and task["status"]=="cancelled" else "pending",OWNER,task_id))
+                ("cancelled" if task and task["status"] in ("cancelled","failed") else "pending",OWNER,task_id))
             return False
         if step_id:
             cur.execute("""SELECT id,attempts FROM alex_agent_steps
