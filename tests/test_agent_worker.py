@@ -212,5 +212,38 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(any(call.args[2] == "review_waiting" for call in activity.call_args_list))
 
 
+    @patch("agent_worker._final_report", return_value=("Relatório consolidado.", "ALEX CORE (local)"))
+    @patch("agent_worker.agent_store.record_agent_final", return_value=True)
+    @patch("agent_worker.agent_store.record_activity")
+    @patch("agent_worker.agent_store.record_agent_message")
+    @patch("agent_worker.agent_store.record_agent_review", return_value=True)
+    @patch("agent_worker._model_review", return_value=("Revisão especializada concluída.", "gemini-test"))
+    @patch("agent_worker.agent_store.list_agent_reviews")
+    @patch("agent_worker._pull_request_ci_gate", return_value=("approved", ""))
+    @patch("servidor.remote_chat", return_value=(json.dumps({
+        "decision": "complete", "reason": "As duas etapas têm evidências revisadas.",
+        "evidence_gaps": [], "findings": ["Duas revisões persistidas."]
+    }), "gemini-test"))
+    def test_audit_reviews_every_completed_parallel_step_before_verdict(
+        self, remote, ci_gate, list_reviews, model_review, record_review,
+        record_message, activity, record_final, final_report
+    ):
+        task = self.task("completed")
+        task["steps"].append({
+            "step_key": "second", "title": "Segunda etapa", "status": "completed",
+            "detail": '{"tool":"search_web","arguments":{"query":"B"}}',
+            "agent_id": "architect", "result": "evidência B"
+        })
+        list_reviews.side_effect = [[], [
+            {"review_type": "step", "step_key": "research"},
+            {"review_type": "step", "step_key": "second"}
+        ]]
+        result = agent_worker._audit_and_finish(task)
+        self.assertEqual(result, {"status": "completed", "audit": "approved"})
+        self.assertEqual(model_review.call_count, 2)
+        self.assertEqual(record_review.call_count, 2)
+        remote.assert_called_once()
+
+
 if __name__=="__main__":
     unittest.main()
