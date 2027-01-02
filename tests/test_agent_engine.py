@@ -46,7 +46,7 @@ class IntelligentPlanTests(unittest.TestCase):
     def test_planner_prompt_exposes_only_guarded_github_operations(self, remote):
         remote.return_value = (json.dumps({"steps": [
             {"id": "read", "title": "Ler código", "tool": "github_read_file",
-             "agent_id": "developer", "arguments": {"path": "README.md"}}
+             "agent_id": "backend", "arguments": {"path": "README.md"}}
         ]}), "gemini-test")
         plan = build_intelligent_plan("Revisar o projeto", "Leia a documentação do projeto.")
         prompt = remote.call_args.args[1][1]["content"]
