@@ -139,6 +139,56 @@ def _audit_and_finish(task):
         agent_store.record_activity(task_id, "frieren", "ci_not_approved", ci_reason)
         return {"status":"paused","reason":"ci_not_approved"}
     existing=agent_store.list_agent_reviews(task_id,100)
+    # Uma missão paralela só pode ser auditada depois que cada etapa concluída
+    # tiver uma revisão especializada persistida. Se uma revisão falhou durante
+    # a execução, a fila de auditoria tenta recuperá-la antes do veredito final.
+    reviewed_keys = {
+        str(r.get("step_key") or "") for r in existing
+        if r.get("review_type") == "step"
+    }
+    for completed_step in task.get("steps", []):
+        if completed_step.get("status") != "completed":
+            continue
+        step_key = str(completed_step.get("step_key") or "")
+        if not step_key or step_key in reviewed_keys:
+            continue
+        try:
+            review, model = _model_review(task, completed_step)
+            spec = json.loads(completed_step.get("detail") or "{}")
+            from agent_collaboration import agent_for_tool, AGENTS, resolve_agent_id
+            reviewer_id = resolve_agent_id(str(
+                completed_step.get("agent_id") or agent_for_tool(spec.get("tool", ""))
+            ))
+            agent_store.record_agent_review(
+                task_id, int(task.get("autonomy_cycle") or 0), step_key,
+                reviewer_id, "step", "reviewed", {"review": review, "model": model}
+            )
+            agent_store.record_activity(
+                task_id, AGENTS[reviewer_id]["name"], "step_reviewed",
+                "Modelo " + model + ": " + review
+            )
+        except Exception as exc:
+            agent_store.record_activity(
+                task_id, "frieren", "review_waiting",
+                "A auditoria aguarda revisão da etapa " + step_key + ": " + type(exc).__name__
+            )
+            return {"status": "waiting_reviews", "reason": "step_review_unavailable"}
+    existing = agent_store.list_agent_reviews(task_id, 100)
+    reviewed_keys = {
+        str(r.get("step_key") or "") for r in existing
+        if r.get("review_type") == "step"
+    }
+    missing_reviews = [
+        str(step.get("step_key") or "") for step in task.get("steps", [])
+        if step.get("status") == "completed"
+        and str(step.get("step_key") or "") not in reviewed_keys
+    ]
+    if missing_reviews:
+        agent_store.record_activity(
+            task_id, "frieren", "review_waiting",
+            "Revisões especializadas ainda não persistidas: " + ", ".join(missing_reviews[:10])
+        )
+        return {"status": "waiting_reviews", "reason": "step_reviews_incomplete"}
     prior=next((r for r in existing if int(r.get("cycle") or 0)==cycle and r.get("review_type")=="audit"),None)
     try:
         if prior:
