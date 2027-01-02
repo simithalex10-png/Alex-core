@@ -227,7 +227,7 @@ class AgentExecutionConcurrencyTests(unittest.TestCase):
         connection = Connection()
         with patch("agent_store.ensure_schema"), patch("agent_store._connect", return_value=connection):
             self.assertEqual(agent_store.list_pending_audit_tasks(), [])
-        self.assertIn("a.action='ci_waiting'", connection.cur.sql)
+        self.assertIn("a.action IN ('ci_waiting','review_waiting')", connection.cur.sql)
         self.assertIn("INTERVAL '15 seconds'", connection.cur.sql)
 
 
