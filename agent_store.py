@@ -145,6 +145,10 @@ def ensure_schema():
                     (agent_id, OWNER, profile["name"], profile["role"],
                      profile["personality"],
                      json.dumps({"autonomy":"approval_gated","tools":profile["tools"]}, ensure_ascii=False)))
+            # Atualiza apenas a personalidade padrão antiga da Frieren; personalizações do admin são preservadas.
+            cur.execute("""UPDATE alex_agents SET role='coordinator',personality=%s,updated_at=NOW()
+                WHERE owner_id=%s AND id='frieren' AND personality LIKE 'Maga élfica fictícia%'""",
+                (AGENTS["frieren"]["personality"], OWNER))
             legacy_ids = list(LEGACY_AGENT_ALIASES)
             if legacy_ids:
                 # Mantém perfis e histórico antigos para compatibilidade, sem apagar dados.
@@ -430,7 +434,7 @@ def hold_task_for_audit(task_id, reason):
         if cur.rowcount:
             cur.execute("UPDATE alex_agent_runs SET status='paused' WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','completed')",(OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-                VALUES(%s,%s,'auditor','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
+                VALUES(%s,%s,'security','awaiting_evidence',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
 
 
@@ -442,7 +446,7 @@ def reject_task_after_audit(task_id, reason):
         if cur.rowcount:
             cur.execute("UPDATE alex_agent_runs SET status='failed',finished_at=NOW(),error=%s WHERE owner_id=%s AND task_id=%s AND status IN ('running','queued','paused','completed')",(str(reason)[:1000],OWNER,task_id))
             cur.execute("""INSERT INTO alex_agent_activity(task_id,owner_id,actor,action,detail)
-                VALUES(%s,%s,'auditor','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
+                VALUES(%s,%s,'security','mission_rejected',%s)""",(task_id,OWNER,str(reason)[:1000]))
         return cur.rowcount == 1
 
 
